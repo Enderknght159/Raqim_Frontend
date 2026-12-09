@@ -31,6 +31,7 @@ Widget _app(Widget home) {
 Future<void> _openFilter(
   WidgetTester tester, {
   StudentFilter initial = const StudentFilter(),
+  bool? showCounters,
   void Function(StudentFilter?)? onResult,
 }) async {
   tester.view.physicalSize = const Size(500, 1200);
@@ -48,6 +49,7 @@ Future<void> _openFilter(
                 context,
                 filter: initial,
                 teams: _teams,
+                showCounters: showCounters,
               );
               onResult?.call(result);
             },
@@ -77,10 +79,7 @@ void main() {
       await _openFilter(tester);
 
       expect(find.text('فلاتر متقدمة'), findsOneWidget);
-      expect(
-        find.byKey(const Key('student-filter-team-picker')),
-        findsNothing,
-      );
+      expect(find.byKey(const Key('student-filter-team-picker')), findsNothing);
 
       await _expandAdvanced(tester);
       expect(
@@ -212,6 +211,9 @@ void main() {
     testWidgets('counter controls stay absent while the capability is off', (
       tester,
     ) async {
+      AdminCapabilities.current = const AdminCapabilities(
+        studentCounters: false,
+      );
       await _openFilter(tester);
       await _expandAdvanced(tester);
 
@@ -262,59 +264,130 @@ void main() {
       await _openFilter(tester, onResult: (value) => result = value);
       await _expandAdvanced(tester);
 
-      final pagesIncrease = find.byKey(
-        const Key('student-filter-counter-pages-inc'),
+      final pagesField = find.byKey(
+        const Key('student-filter-counter-pages-field'),
       );
-      await tester.ensureVisible(pagesIncrease);
-      await tester.tap(pagesIncrease);
-      await tester.pump();
-      await tester.tap(pagesIncrease);
+      await tester.ensureVisible(pagesField);
+      await tester.enterText(pagesField, '15');
       await tester.pump();
 
-      final sessionsIncrease = find.byKey(
-        const Key('student-filter-counter-attendance-inc'),
+      final sessionsField = find.byKey(
+        const Key('student-filter-counter-attendance-field'),
       );
-      await tester.ensureVisible(sessionsIncrease);
-      await tester.tap(sessionsIncrease);
+      await tester.ensureVisible(sessionsField);
+      await tester.enterText(sessionsField, '3');
       await tester.pump();
 
       expect(find.text('تطبيق (1)'), findsOneWidget);
       await tester.tap(find.byKey(const Key('student-filter-apply')));
       await tester.pumpAndSettle();
 
-      expect(result!.minPages, 10);
-      expect(result!.minSessions, 1);
+      expect(result!.minPages, 15);
+      expect(result!.minSessions, 3);
       expect(result!.minTestedJuz, isNull);
       expect(result!.activeCount, 1);
       expect(result!.isDefault, isFalse);
     });
 
+    testWidgets('counter minimums are clearable back to «أي»', (tester) async {
+      AdminCapabilities.current = const AdminCapabilities(
+        studentCounters: true,
+      );
+      StudentFilter? result;
+      await _openFilter(
+        tester,
+        initial: const StudentFilter(minPages: 20, minTestedJuz: 2),
+        onResult: (value) => result = value,
+      );
+      await _expandAdvanced(tester);
+
+      final clearPages = find.byKey(
+        const Key('student-filter-counter-pages-clear'),
+      );
+      await tester.ensureVisible(clearPages);
+      await tester.tap(clearPages);
+      await tester.pump();
+
+      // The other minimum is untouched, the cleared one returns to null.
+      expect(
+        find.byKey(const Key('student-filter-counter-juz-clear')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('student-filter-apply')));
+      await tester.pumpAndSettle();
+
+      expect(result!.minPages, isNull);
+      expect(result!.minTestedJuz, 2);
+      expect(result!.activeCount, 1);
+    });
+
+    testWidgets(
+      'counters from the server show controls before the flag flips',
+      (tester) async {
+        // Capability off, but the screen saw real counters → controls are real.
+        await _openFilter(tester, showCounters: true);
+        await _expandAdvanced(tester);
+
+        expect(
+          find.byKey(const Key('student-filter-counter-pages-field')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('student-filter-counter-juz-field')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('فلاتر الصفحات والجلسات والأجزاء غير متاحة بعد.'),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets('an old server keeps the honest note even with the flag on', (
+      tester,
+    ) async {
+      AdminCapabilities.current = const AdminCapabilities(
+        studentCounters: true,
+      );
+      await _openFilter(tester, showCounters: false);
+      await _expandAdvanced(tester);
+
+      expect(
+        find.byKey(const Key('student-filter-counter-pages-field')),
+        findsNothing,
+      );
+      expect(
+        find.text('فلاتر الصفحات والجلسات والأجزاء غير متاحة بعد.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('counter minimums stay absent when the capability is off', (
       tester,
     ) async {
+      AdminCapabilities.current = const AdminCapabilities(
+        studentCounters: false,
+      );
       await _openFilter(tester);
       await _expandAdvanced(tester);
 
       expect(
-        find.byKey(const Key('student-filter-counter-pages-inc')),
+        find.byKey(const Key('student-filter-counter-pages-field')),
         findsNothing,
       );
       expect(
-        find.byKey(const Key('student-filter-counter-attendance-inc')),
+        find.byKey(const Key('student-filter-counter-attendance-field')),
         findsNothing,
       );
       expect(
-        find.byKey(const Key('student-filter-counter-juz-inc')),
+        find.byKey(const Key('student-filter-counter-juz-field')),
         findsNothing,
       );
     });
   });
 
   group('StudentFilter', () {
-    AdminStudentRow row({
-      String team = 'حلقة أ',
-      StudentCounters? counters,
-    }) {
+    AdminStudentRow row({String team = 'حلقة أ', StudentCounters? counters}) {
       return AdminStudentRow(
         id: 1,
         name: 'طالب',
@@ -347,11 +420,7 @@ void main() {
       // Rows that only carry the joined display string still count as a team.
       expect(
         const StudentFilter(noTeam: true).matches(
-          const AdminStudentRow(
-            id: 2,
-            name: 'طالب',
-            teamNames: 'حلقة أ',
-          ),
+          const AdminStudentRow(id: 2, name: 'طالب', teamNames: 'حلقة أ'),
         ),
         isFalse,
       );

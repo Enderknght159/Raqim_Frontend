@@ -1,9 +1,12 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:raqim/features/admin/data/admin_api_repository.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
+import 'package:raqim/features/auth/domain/auth_session.dart';
 import 'package:raqim/features/student/data/local/demo_seed.dart';
 import 'package:raqim/features/student/data/local/student_database.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_recipient_resolver.dart';
@@ -210,4 +213,142 @@ void main() {
       expect(recipients, hasLength(2));
     });
   });
+
+  group('phase 3 /phones identity', () {
+    test('one grouped call, names/teams used, zero profile reads', () async {
+      _mockSettings(allPhonesDefault: true);
+      final adapter = _PhoneRecordingAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://raqim.test'))
+        ..httpClientAdapter = adapter;
+      final repository = AdminApiRepository(dio, ApiSession());
+      final book = WhatsAppPhoneBook(repository);
+      final resolver = WhatsAppRecipientResolver(repository, phoneBook: book);
+
+      final recipients = await resolver.forStudents([1, 3]);
+
+      expect(adapter.phoneCalls, 1);
+      expect(
+        adapter.paths.where((path) => path.startsWith('/students')),
+        isEmpty,
+      );
+      final query = adapter.phoneQuery!;
+      expect(query['studentIds'], '1,3');
+      expect(query['types'], 'parent,student');
+
+      expect(book.identityFor(1)?.name, 'أحمد');
+      expect(book.identityFor(1)?.teamNames, 'حلقة أ');
+      expect(recipients.map((recipient) => recipient.name), ['أحمد', 'تامر']);
+      expect(recipients.map((recipient) => recipient.phoneE164), [
+        '+963944111111',
+        '+963944333333',
+      ]);
+    });
+
+    test(
+      'old payload without identity keeps the bounded name fallback',
+      () async {
+        _mockSettings(allPhonesDefault: true);
+        final adapter = _PhoneRecordingAdapter(includeIdentity: false);
+        final dio = Dio(BaseOptions(baseUrl: 'https://raqim.test'))
+          ..httpClientAdapter = adapter;
+        final repository = AdminApiRepository(dio, ApiSession());
+        final book = WhatsAppPhoneBook(repository);
+        final resolver = WhatsAppRecipientResolver(repository, phoneBook: book);
+
+        final recipients = await resolver.forStudents([1]);
+
+        expect(adapter.phoneCalls, 1);
+        // One batch `/students?ids=` read, still no per-student profile.
+        expect(adapter.studentBatchCalls, 1);
+        expect(adapter.profileCalls, 0);
+        expect(book.identityFor(1), isNull);
+        expect(recipients.single.name, 'أحمد');
+      },
+    );
+  });
+}
+
+class _PhoneRecordingAdapter implements HttpClientAdapter {
+  _PhoneRecordingAdapter({this.includeIdentity = true});
+
+  final bool includeIdentity;
+  final List<RequestOptions> requests = [];
+  RequestOptions? _phoneRequest;
+  int phoneCalls = 0;
+  int studentBatchCalls = 0;
+  int profileCalls = 0;
+
+  Map<String, dynamic>? get phoneQuery => _phoneRequest?.queryParameters;
+  List<String> get paths => [for (final request in requests) request.path];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final path = options.uri.path;
+    final dynamic body;
+    if (path == '/phones') {
+      phoneCalls++;
+      _phoneRequest = options;
+      body = _phoneRows;
+    } else if (path == '/students') {
+      studentBatchCalls++;
+      body = {
+        'count': 2,
+        'next': null,
+        'previous': null,
+        'results': [
+          {'id': 1, 'name': 'أحمد', 'teams': <dynamic>[]},
+          {'id': 3, 'name': 'تامر', 'teams': <dynamic>[]},
+        ],
+      };
+    } else if (path.startsWith('/students/')) {
+      profileCalls++;
+      body = <String, dynamic>{};
+    } else {
+      body = <String, dynamic>{};
+    }
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  List<Map<String, dynamic>> get _phoneRows => [
+    _row(1, 'أحمد', 'حلقة أ', '+963944111111', 'parent', true),
+    _row(3, 'تامر', 'حلقة أ', '+963944333333', 'parent', true),
+  ];
+
+  Map<String, dynamic> _row(
+    int id,
+    String name,
+    String team,
+    String number,
+    String type,
+    bool primary,
+  ) {
+    return {
+      'studentId': id,
+      if (includeIdentity) ...{
+        'name': name,
+        'yearOfBirth': 2012,
+        'teams': [
+          {'id': 3, 'name': team},
+        ],
+      },
+      'number': number,
+      'phone': number,
+      'type': type,
+      'isPrimary': primary,
+    };
+  }
 }

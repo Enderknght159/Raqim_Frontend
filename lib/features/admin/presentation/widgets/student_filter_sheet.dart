@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -11,8 +12,11 @@ import '../../domain/student_filters.dart';
 
 /// Staged student filter sheet: quick chips first, advanced fields collapsed.
 ///
-/// [showCounters] defaults to [AdminCapabilities.current.studentCounters];
-/// when it is false every counter control is omitted (never disabled zeros).
+/// [showCounters] defaults to [AdminCapabilities.current.studentCounters]; the
+/// screen overrides it with “counters actually arrived” so a new server can be
+/// used before the flag flips, and an old server keeps the honest
+/// «غير متاحة بعد» note. When false every counter control is omitted (never
+/// disabled zeros).
 /// Returns the applied [StudentFilter] (sort included) or `null`.
 Future<StudentFilter?> showStudentFilterSheet(
   BuildContext context, {
@@ -136,9 +140,8 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
     }
   }
 
-  void _setMinPages(int? value) => _update(
-    _draft.copyWith(minPages: value, clearMinPages: value == null),
-  );
+  void _setMinPages(int? value) =>
+      _update(_draft.copyWith(minPages: value, clearMinPages: value == null));
 
   void _setMinSessions(int? value) => _update(
     _draft.copyWith(minSessions: value, clearMinSessions: value == null),
@@ -348,20 +351,19 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                           const SizedBox(height: 16),
                           if (widget.showCounters) ...[
                             _label('المؤشرات (الحد الأدنى)'),
-                            _counterStepper(
+                            _counterField(
                               id: 'pages',
                               label: 'الصفحات المحفوظة',
                               value: _draft.minPages,
-                              step: 5,
                               onChanged: _setMinPages,
                             ),
-                            _counterStepper(
+                            _counterField(
                               id: 'attendance',
                               label: 'الجلسات المحضورة',
                               value: _draft.minSessions,
                               onChanged: _setMinSessions,
                             ),
-                            _counterStepper(
+                            _counterField(
                               id: 'juz',
                               label: 'الأجزاء المختبرة',
                               value: _draft.minTestedJuz,
@@ -415,67 +417,23 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
     );
   }
 
-  /// Minimum-counter row. `null` renders «أي» (no minimum) and never a fake 0.
-  Widget _counterStepper({
+  /// Minimum-counter field. Empty renders the «أي» hint (no minimum) and never
+  /// a fake 0; the clear icon removes the minimum explicitly.
+  Widget _counterField({
     required String id,
     required String label,
     required int? value,
     required ValueChanged<int?> onChanged,
-    int step = 1,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final current = value;
     return Padding(
       key: Key('student-filter-counter-$id'),
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: tokens.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          IconButton(
-            key: Key('student-filter-counter-$id-dec'),
-            tooltip: 'إنقاص',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.remove_circle_outline, size: 20),
-            onPressed: current == null
-                ? null
-                : () {
-                    final next = current - step;
-                    onChanged(next <= 0 ? null : next);
-                  },
-          ),
-          Container(
-            constraints: const BoxConstraints(minWidth: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: tokens.surfaceSubtle,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: tokens.borderStructural),
-            ),
-            child: Text(
-              current == null ? 'أي' : '$current',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: current == null ? tokens.textMuted : tokens.brandText,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          IconButton(
-            key: Key('student-filter-counter-$id-inc'),
-            tooltip: 'زيادة',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.add_circle_outline, size: 20),
-            onPressed: () => onChanged((current ?? 0) + step),
-          ),
-        ],
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _MinValueField(
+        fieldKey: Key('student-filter-counter-$id-field'),
+        clearKey: Key('student-filter-counter-$id-clear'),
+        label: label,
+        value: value,
+        onChanged: onChanged,
       ),
     );
   }
@@ -516,6 +474,91 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
         fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
       onSelected: (_) => onTap(),
+    );
+  }
+}
+
+/// Numeric minimum field: blank = no minimum, digits only, clearable.
+class _MinValueField extends StatefulWidget {
+  const _MinValueField({
+    required this.fieldKey,
+    required this.clearKey,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final Key clearKey;
+  final String label;
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<_MinValueField> createState() => _MinValueFieldState();
+}
+
+class _MinValueFieldState extends State<_MinValueField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: _text(widget.value),
+  );
+
+  static String _text(int? value) => value == null ? '' : '$value';
+
+  @override
+  void didUpdateWidget(covariant _MinValueField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = _text(widget.value);
+    if (_controller.text != next) {
+      _controller.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _commit(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      widget.onChanged(null);
+      return;
+    }
+    final parsed = int.tryParse(trimmed);
+    widget.onChanged(parsed == null || parsed <= 0 ? null : parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return TextField(
+      key: widget.fieldKey,
+      controller: _controller,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      textInputAction: TextInputAction.next,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        hintText: 'أي',
+        isDense: true,
+        suffixIcon: widget.value == null
+            ? null
+            : IconButton(
+                key: widget.clearKey,
+                tooltip: 'مسح',
+                icon: Icon(Icons.close, size: 18, color: tokens.textMuted),
+                onPressed: () {
+                  _controller.clear();
+                  widget.onChanged(null);
+                },
+              ),
+      ),
+      onChanged: _commit,
     );
   }
 }

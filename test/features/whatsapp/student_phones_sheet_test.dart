@@ -95,10 +95,13 @@ class _CountingRepository extends AdminLocalRepository {
   bool failBatches = false;
 
   @override
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  }) async {
     phoneBatchCalls++;
     if (failBatches) throw const ApiException(statusCode: 403);
-    return super.phonesForStudents(ids);
+    return super.phonesForStudents(ids, types: types);
   }
 
   @override
@@ -130,22 +133,25 @@ void main() {
   });
 
   group('WhatsAppPhoneBook batch resolution', () {
-    test('uses phonesForStudents and studentsByIds, not profiles', () async {
-      final fixture = await _fixture();
-      final repo = _CountingRepository(fixture.db);
-      final resolver = WhatsAppRecipientResolver(repo);
+    test(
+      'uses phonesForStudents identity, not profiles or name batches',
+      () async {
+        final fixture = await _fixture();
+        final repo = _CountingRepository(fixture.db);
+        final resolver = WhatsAppRecipientResolver(repo);
 
-      final recipients = await resolver.forStudents([1, 3, 4]);
+        final recipients = await resolver.forStudents([1, 3, 4]);
 
-      expect(repo.phoneBatchCalls, 1);
-      expect(repo.nameBatchCalls, 1);
-      expect(repo.profileCalls, 0);
-      expect(
-        recipients.map((recipient) => recipient.phoneE164),
-        contains('+201001112233'),
-      );
-      expect(recipients.first.name, 'عبد الرحمن محمود');
-    });
+        expect(repo.phoneBatchCalls, 1);
+        expect(repo.nameBatchCalls, 0);
+        expect(repo.profileCalls, 0);
+        expect(
+          recipients.map((recipient) => recipient.phoneE164),
+          contains('+201001112233'),
+        );
+        expect(recipients.first.name, 'عبد الرحمن محمود');
+      },
+    );
 
     test('normalises local numbers and drops landline only', () async {
       final fixture = await _fixture();
@@ -175,7 +181,9 @@ void main() {
         final recipients = await WhatsAppRecipientResolver(
           repo,
         ).forStudents(ids);
-        expect(repo.nameBatchCalls, 1);
+        // The profile fallback already carried the identity, so no extra
+        // `/students?ids=` name batch is needed either.
+        expect(repo.nameBatchCalls, 0);
         expect(recipients, isNotEmpty);
         expect(repo.maxInFlight, lessThanOrEqualTo(4));
       },
@@ -258,6 +266,50 @@ void main() {
 
       expect(find.text('لا يوجد طلاب'), findsOneWidget);
       expect(find.byType(WhatsAppAction), findsNothing);
+    });
+
+    testWidgets('falls back to the phone identity name and team', (
+      tester,
+    ) async {
+      final fixture = await _fixture();
+      await tester.pumpWidget(
+        _host(
+          StudentPhonesSheet(
+            repository: fixture.repo,
+            students: const [
+              AdminStudentRow(id: 1, name: '', teamNames: ''),
+              AdminStudentRow(id: 3, name: 'خالد إبراهيم', teamNames: ''),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // `/phones` carried the name for the nameless row, without a new read.
+      expect(find.text('عبد الرحمن محمود'), findsOneWidget);
+      expect(find.textContaining('حلقة القرآن - أ'), findsOneWidget);
+      expect(find.text('خالد إبراهيم'), findsOneWidget);
+      expect(find.text('حلقة القرآن - ب'), findsOneWidget);
+    });
+
+    testWidgets('fits 320px with a long E.164 number', (tester) async {
+      final fixture = await _fixture();
+      await fixture.addPhone(1, '0944123456789', 'parent');
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final student = (await fixture.repo.studentsByIds([1])).single;
+
+      await tester.pumpWidget(
+        _host(
+          StudentPhonesSheet(repository: fixture.repo, students: [student]),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('+963944123456789'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

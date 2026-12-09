@@ -1,5 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,8 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:raqim/core/storage/secure_storage.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/features/admin/data/admin_api_repository.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
+import 'package:raqim/features/admin/domain/admin_capabilities.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
+import 'package:raqim/features/admin/domain/student_filters.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_students_screen.dart';
 import 'package:raqim/features/admin/presentation/widgets/selection_action_bar.dart';
@@ -66,6 +71,8 @@ class _EmptyBarcodeRepo extends AdminLocalRepository {
     String? query,
     int? teamId,
     bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
     int page = 1,
     int pageSize = 30,
   }) async {
@@ -105,6 +112,8 @@ class _StaticListRepo extends AdminLocalRepository {
     String? query,
     int? teamId,
     bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
     int page = 1,
     int pageSize = 30,
   }) async {
@@ -118,6 +127,142 @@ class _StaticListRepo extends AdminLocalRepository {
 
   @override
   Future<List<AdminTeamRow>> teams() async => const [];
+}
+
+AdminStudentRow _recRow(int i) {
+  final hasTeam = i % 5 != 0;
+  return AdminStudentRow(
+    id: i,
+    name: 'طالب $i',
+    teamNames: hasTeam ? 'حلقة أ' : '',
+    teamList: hasTeam ? const ['حلقة أ'] : const [],
+    teamIds: hasTeam ? const [1] : const [],
+    barcode: 'B-$i',
+    yearOfBirth: 2000 + (i % 10),
+    counters: StudentCounters(
+      memorizedPages: i,
+      attendedSessions: i * 2,
+      testedJuz: i % 5,
+    ),
+  );
+}
+
+/// Records exactly what the screen asks the repository for, so the tests can
+/// prove the server path, the filter carried on every page, and the bulk calls.
+class _RecordingStudentsRepo extends AdminLocalRepository {
+  _RecordingStudentsRepo(super._database, {List<AdminStudentRow>? rows})
+    : rows = rows ?? [for (var i = 1; i <= 45; i++) _recRow(i)];
+
+  final List<AdminStudentRow> rows;
+
+  final pageCalls =
+      <({StudentFilter? filter, int page, bool includeCounters})>[];
+  final List<StudentFilter?> fullReads = [];
+  final activeCalls = <({List<int> ids, bool active})>[];
+  final addCalls = <({int teamId, List<int> ids})>[];
+  final removeCalls = <({int teamId, List<int> ids})>[];
+  AdminBulkStudentResult bulkResult = const AdminBulkStudentResult(updated: 2);
+
+  @override
+  Future<PagedResult<AdminStudentRow>> studentsPage({
+    String? query,
+    int? teamId,
+    bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    pageCalls.add((
+      filter: filter,
+      page: page,
+      includeCounters: includeCounters,
+    ));
+    final activeFilter = filter;
+    List<AdminStudentRow> filtered;
+    if (activeFilter == null) {
+      filtered = List<AdminStudentRow>.of(rows);
+    } else {
+      filtered = rows.where(activeFilter.matches).toList()
+        ..sort(activeFilter.compare);
+    }
+    final start = (page - 1) * pageSize;
+    final end = (start + pageSize).clamp(0, filtered.length);
+    final items = start >= filtered.length
+        ? <AdminStudentRow>[]
+        : filtered.sublist(start, end);
+    return PagedResult(
+      items: items,
+      page: page,
+      hasMore: end < filtered.length,
+      total: filtered.length,
+    );
+  }
+
+  @override
+  Future<PagedResult<AdminStudentRow>?> studentsPageCached({
+    String? query,
+    int? teamId,
+    bool? active,
+    int page = 1,
+    int pageSize = 30,
+  }) async => null;
+
+  @override
+  Future<List<AdminStudentRow>> students({
+    String? query,
+    int? teamId,
+    StudentFilter? filter,
+    bool includeCounters = false,
+  }) async {
+    fullReads.add(filter);
+    return List<AdminStudentRow>.of(rows);
+  }
+
+  @override
+  Future<List<AdminTeamRow>> teams() async => const [
+    AdminTeamRow(
+      id: 1,
+      name: 'حلقة أ',
+      typeName: 'تحفيظ',
+      teacherName: 'أحمد',
+      studentsCount: 36,
+    ),
+    AdminTeamRow(
+      id: 2,
+      name: 'حلقة ب',
+      typeName: 'تحفيظ',
+      teacherName: 'محمود',
+      studentsCount: 4,
+    ),
+  ];
+
+  @override
+  Future<AdminBulkStudentResult> bulkSetStudentsActive(
+    List<int> studentIds,
+    bool active,
+  ) async {
+    activeCalls.add((ids: studentIds, active: active));
+    return bulkResult;
+  }
+
+  @override
+  Future<AdminBulkStudentResult> bulkAddStudentsToTeam(
+    int teamId,
+    List<int> studentIds,
+  ) async {
+    addCalls.add((teamId: teamId, ids: studentIds));
+    return bulkResult;
+  }
+
+  @override
+  Future<AdminBulkStudentResult> bulkRemoveStudentsFromTeam(
+    int teamId,
+    List<int> studentIds,
+  ) async {
+    removeCalls.add((teamId: teamId, ids: studentIds));
+    return bulkResult;
+  }
 }
 
 class _FakeAuthRepository extends AuthRepository {
@@ -179,6 +324,8 @@ Future<void> _openScreen(
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  setUp(() => AdminCapabilities.current = const AdminCapabilities());
+  tearDown(() => AdminCapabilities.current = const AdminCapabilities());
 
   testWidgets('long-press enters selection and shows the contextual header', (
     tester,
@@ -584,4 +731,415 @@ void main() {
     expect(find.text('تم تعطيل 1'), findsOneWidget);
     expect(find.text('معطّل'), findsWidgets);
   });
+
+  testWidgets('the default list uses the paginated server path with counters', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    expect(repo.pageCalls, isNotEmpty);
+    final call = repo.pageCalls.first;
+    expect(call.page, 1);
+    expect(call.includeCounters, isTrue);
+    expect(call.filter, isNotNull);
+    expect(call.filter!.query, isEmpty);
+    // No full read for a filter the server can express.
+    expect(repo.fullReads, isEmpty);
+  });
+
+  testWidgets('load-more carries the same filter to page 2', (tester) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    // Facet that must survive the page change (text search, server `q`).
+    await tester.enterText(find.byType(TextField).first, 'طالب');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(repo.pageCalls.last.page, 1);
+    expect(repo.pageCalls.last.filter!.query, 'طالب');
+
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+
+    expect(repo.pageCalls.length, greaterThanOrEqualTo(2));
+    final last = repo.pageCalls.last;
+    expect(last.page, 2);
+    expect(last.includeCounters, isTrue);
+    expect(last.filter!.query, 'طالب');
+  });
+
+  testWidgets('filter facets are mapped onto the server query', (tester) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.tap(find.byKey(const Key('students-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-filter-advanced-toggle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-filter-team-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حلقة أ').last);
+    await tester.pumpAndSettle();
+
+    final pagesField = find.byKey(
+      const Key('student-filter-counter-pages-field'),
+    );
+    await tester.ensureVisible(pagesField);
+    await tester.enterText(pagesField, '10');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('student-filter-apply')));
+    await tester.pumpAndSettle();
+
+    final filter = repo.pageCalls.last.filter!;
+    expect(filter.teamId, 1);
+    expect(filter.minPages, 10);
+    final query = filter.toQuery();
+    expect(query['teamIds'], '1');
+    expect(query['minPages'], 10);
+    expect(query['counters'], isNull); // counters is added by the repository
+    expect(repo.pageCalls.last.page, 1);
+  });
+
+  testWidgets('clearing the filter resets to page 1 on the server path', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.tap(find.byKey(const Key('students-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-filter-quick-disabled')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('student-filter-apply')));
+    await tester.pumpAndSettle();
+    expect(repo.pageCalls.last.filter!.active, isFalse);
+
+    await tester.tap(find.byKey(const Key('students-clear-filters')));
+    await tester.pumpAndSettle();
+
+    final last = repo.pageCalls.last;
+    expect(last.page, 1);
+    expect(last.filter!.active, isNull);
+    expect(last.filter!.activeCount, 0);
+  });
+
+  testWidgets('counter sorts are mapped to the server sort key', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.tap(find.byKey(const Key('students-sort-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الصفحات المحفوظة'));
+    await tester.pumpAndSettle();
+
+    final filter = repo.pageCalls.last.filter!;
+    expect(filter.sort, StudentSort.pagesDesc);
+    expect(filter.toQuery()['sort'], 'pages');
+    expect(filter.toQuery()['order'], 'desc');
+    expect(repo.pageCalls.last.page, 1);
+    expect(find.text('طالب 45'), findsOneWidget);
+  });
+
+  testWidgets('«بلا حلقة» keeps the single full read', (tester) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+    final before = repo.pageCalls.length;
+
+    await tester.tap(find.text('بلا حلقة'));
+    await tester.pumpAndSettle();
+
+    expect(repo.pageCalls.length, before);
+    expect(repo.fullReads, isNotEmpty);
+    final tiles = tester
+        .widgetList<AdminStudentTile>(find.byType(AdminStudentTile))
+        .toList();
+    expect(tiles, isNotEmpty);
+    expect(tiles.every((tile) => tile.student.teamList.isEmpty), isTrue);
+  });
+
+  testWidgets('an old server without counters stays honest', (tester) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(
+      db,
+      rows: [
+        for (var i = 1; i <= 3; i++)
+          AdminStudentRow(
+            id: i,
+            name: 'طالب $i',
+            teamNames: 'حلقة أ',
+            teamList: const ['حلقة أ'],
+            teamIds: const [1],
+            barcode: 'B-$i',
+          ),
+      ],
+    );
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    expect(find.byType(AdminStudentTile), findsWidgets);
+    expect(find.byIcon(Icons.menu_book_outlined), findsNothing);
+
+    await tester.tap(find.byKey(const Key('students-filter-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-filter-advanced-toggle')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('student-filter-counter-pages-field')),
+      findsNothing,
+    );
+    expect(
+      find.text('فلاتر الصفحات والجلسات والأجزاء غير متاحة بعد.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('bulk add calls the bulk endpoint and summarises skips', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db)
+      ..bulkResult = const AdminBulkStudentResult(
+        updated: 2,
+        skipped: [
+          AdminBulkSkip(id: 9, reason: 'forbidden'),
+          AdminBulkSkip(id: 10, reason: 'typeConflict'),
+        ],
+      );
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.longPress(find.byType(AdminStudentTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SelectionActionBar.moreKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إضافة إلى حلقة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-team-option-1')));
+    await tester.pumpAndSettle();
+
+    expect(repo.addCalls.single.teamId, 1);
+    expect(repo.addCalls.single.ids, [1]);
+    expect(find.textContaining('تمت إضافة 2'), findsOneWidget);
+    expect(find.textContaining('تُخطّي 2'), findsOneWidget);
+    expect(find.textContaining('تعارض نوع 1'), findsOneWidget);
+  });
+
+  testWidgets('bulk remove calls the bulk endpoint after confirmation', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db)
+      ..bulkResult = const AdminBulkStudentResult(updated: 1);
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.longPress(find.byType(AdminStudentTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SelectionActionBar.moreKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إزالة من حلقة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-team-option-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-confirm-action')));
+    await tester.pumpAndSettle();
+
+    expect(repo.removeCalls.single.teamId, 1);
+    expect(repo.removeCalls.single.ids, [1]);
+    expect(find.text('تمت إزالة 1'), findsOneWidget);
+  });
+
+  testWidgets('bulk activation uses one call and shows skipped reasons', (
+    tester,
+  ) async {
+    _phone(tester);
+    final db = StudentDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _RecordingStudentsRepo(db)
+      ..bulkResult = const AdminBulkStudentResult(
+        updated: 0,
+        skipped: [AdminBulkSkip(id: 1, reason: 'forbidden')],
+      );
+    await _openScreen(tester, _Repos(repo, StudentLocalRepository(db)));
+
+    await tester.longPress(find.byType(AdminStudentTile).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(SelectionActionBar.moreKey));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تعطيل'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('student-confirm-action')));
+    await tester.pumpAndSettle();
+
+    expect(repo.activeCalls.single.ids, [1]);
+    expect(repo.activeCalls.single.active, isFalse);
+    expect(find.textContaining('تم تعطيل 0'), findsOneWidget);
+    expect(find.textContaining('بلا صلاحية 1'), findsOneWidget);
+  });
+
+  group('server page contract', () {
+    late _PageAdapter adapter;
+    late AdminApiRepository repository;
+
+    setUp(() {
+      adapter = _PageAdapter();
+      final dio = Dio(BaseOptions(baseUrl: 'https://raqim.test'))
+        ..httpClientAdapter = adapter;
+      repository = AdminApiRepository(dio, ApiSession());
+    });
+
+    test('sends every filter key and keeps them on page 2', () async {
+      const filter = StudentFilter(
+        teamIds: [3],
+        yearFrom: 2005,
+        yearTo: 2012,
+        active: true,
+        hasBarcode: true,
+        minPages: 10,
+        minSessions: 2,
+        minTestedJuz: 1,
+        sort: StudentSort.pagesDesc,
+      );
+
+      final first = await repository.studentsPage(
+        filter: filter,
+        includeCounters: true,
+        page: 1,
+        pageSize: 30,
+      );
+
+      final firstQuery = adapter.requests.last.queryParameters;
+      expect(adapter.requests.last.path, '/students');
+      expect(firstQuery['page'], 1);
+      expect(firstQuery['page_size'], 30);
+      expect(firstQuery['teamIds'], '3');
+      expect(firstQuery['yearFrom'], 2005);
+      expect(firstQuery['yearTo'], 2012);
+      expect(firstQuery['active'], 'true');
+      expect(firstQuery['hasBarcode'], 1);
+      expect(firstQuery['minPages'], 10);
+      expect(firstQuery['minSessions'], 2);
+      expect(firstQuery['minTestedJuz'], 1);
+      expect(firstQuery['sort'], 'pages');
+      expect(firstQuery['order'], 'desc');
+      expect(firstQuery['counters'], 1);
+      expect(first.hasMore, isTrue);
+      expect(first.items.first.counters?.memorizedPages, 10);
+
+      final second = await repository.studentsPage(
+        filter: filter,
+        includeCounters: true,
+        page: 2,
+        pageSize: 30,
+      );
+
+      final secondQuery = adapter.requests.last.queryParameters;
+      expect(secondQuery['page'], 2);
+      expect(secondQuery['teamIds'], '3');
+      expect(secondQuery['minPages'], 10);
+      expect(secondQuery['sort'], 'pages');
+      expect(second.hasMore, isFalse);
+    });
+
+    test('old server omitting counters leaves them null, never zero', () async {
+      adapter.omitCounters = true;
+
+      final page = await repository.studentsPage(
+        filter: const StudentFilter(),
+        includeCounters: true,
+      );
+
+      expect(adapter.requests.last.queryParameters['counters'], 1);
+      expect(page.items, isNotEmpty);
+      expect(page.items.every((row) => row.counters == null), isTrue);
+    });
+  });
+}
+
+/// Serves `/students` pages and records the query of every request.
+class _PageAdapter implements HttpClientAdapter {
+  final List<RequestOptions> requests = [];
+  bool omitCounters = false;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    final page = int.tryParse('${options.queryParameters['page']}') ?? 1;
+    final body = <String, dynamic>{
+      'count': 3,
+      'next': page == 1 ? 'https://raqim.test/students?page=2' : null,
+      'previous': page == 1 ? null : 'https://raqim.test/students?page=1',
+      'results': [
+        if (page == 1) ...[
+          _row(1, withCounters: !omitCounters),
+          _row(2, withCounters: !omitCounters),
+        ] else
+          _row(3, withCounters: !omitCounters),
+      ],
+    };
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  static Map<String, dynamic> _row(int id, {required bool withCounters}) => {
+    'id': id,
+    'name': 'طالب $id',
+    'yearOfBirth': 2010 + id,
+    'barcode': 'B-$id',
+    'active': true,
+    'teams': [
+      {'id': 3, 'name': 'حلقة أ'},
+    ],
+    if (withCounters)
+      'counters': {
+        'memorizedPages': 10 * id,
+        'attendedSessions': 3 * id,
+        'testedJuz': id,
+        'sessionsHeld': 4 * id,
+      },
+  };
+
+  @override
+  void close({bool force = false}) {}
 }

@@ -46,6 +46,7 @@ typedef _AttendanceData = ({
   List<AdminSessionMember> members,
   List<AdminSessionRecord> records,
   SessionSummary? summary,
+  SessionPermissions? permissions,
 });
 
 /// Local (bottom-sheet) filter state for the session list.
@@ -125,8 +126,17 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       members: bundle.roster,
       records: bundle.records,
       summary: bundle.summary,
+      permissions: bundle.permissions,
     );
   }
+
+  /// Record-only supervisors get a 200 with empty roster/attendance and
+  /// `permissions.attendance == false`. Old servers omit `permissions`; their
+  /// 403 fallback leaves the profile capability as the only signal.
+  static bool _recordOnly(_AttendanceData data, bool canViewAttendance) =>
+      data.permissions != null
+      ? !data.permissions!.attendance
+      : !canViewAttendance;
 
   void _reload() {
     if (!mounted) return;
@@ -155,6 +165,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   Widget build(BuildContext context) {
     final canSendAbsence = _canSendAbsenceNotice(context);
     final canViewAttendance = canViewModule(context, 'attendance');
+    final canViewRecords =
+        canViewModule(context, 'memorization') ||
+        canViewModule(context, 'matn') ||
+        canViewModule(context, 'points');
     return AsyncView<AdminSessionRow>(
       future: _sessionFuture,
       cacheKey: 'admin-session-row-${widget.sessionId}',
@@ -211,51 +225,63 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                           child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                    children: [
-                      if (canViewAttendance) ...[
-                        AsyncSection<_AttendanceData>(
-                          cacheKey:
-                              'admin-session-attendance-${widget.sessionId}',
-                          cacheTtl: Duration.zero,
-                          revision: _revision,
-                          skeleton: const SectionSkeleton(height: 96, lines: 3),
-                          load: _loadAttendance,
-                          builder: (context, data) => Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _attendanceBar(
-                                context,
-                                data,
-                                canSendAbsence: canSendAbsence,
-                                canRegister: canEditModule(
-                                  context,
-                                  'attendance',
+                              if (canViewAttendance || canViewRecords) ...[
+                                AsyncSection<_AttendanceData>(
+                                  cacheKey:
+                                      'admin-session-attendance-${widget.sessionId}',
+                                  cacheTtl: Duration.zero,
+                                  revision: _revision,
+                                  skeleton: const SectionSkeleton(
+                                    height: 96,
+                                    lines: 3,
+                                  ),
+                                  load: _loadAttendance,
+                                  builder: (context, data) =>
+                                      _recordOnly(data, canViewAttendance)
+                                      ? _recordOnlySection(context, data)
+                                      : Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            _attendanceBar(
+                                              context,
+                                              data,
+                                              canSendAbsence: canSendAbsence,
+                                              canRegister: canEditModule(
+                                                context,
+                                                'attendance',
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            _attendanceList(context, data),
+                                            const SizedBox(height: 12),
+                                            _summarySection(context, data),
+                                          ],
+                                        ),
                                 ),
-                              ),
-                              const SizedBox(height: 12),
-                              _attendanceList(context, data),
-                              const SizedBox(height: 12),
-                              _summarySection(context, data),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _recordSection(context),
-                      if (canViewAttendance) ...[
-                        const SizedBox(height: 12),
-                        AsyncSection<List<AdminSessionRecord>>(
-                          cacheKey: 'admin-session-records-${widget.sessionId}',
-                          cacheTtl: Duration.zero,
-                          revision: _revision,
-                          delay: const Duration(milliseconds: 80),
-                          skeleton: const SectionSkeleton(height: 64, lines: 2),
-                          load: () =>
-                              _loadBundle().then((bundle) => bundle.records),
-                          builder: (context, records) =>
-                              SessionRecordsSection(records: records),
-                        ),
-                      ],
+                                const SizedBox(height: 12),
+                              ],
+                              _recordSection(context),
+                              if (canViewAttendance || canViewRecords) ...[
+                                const SizedBox(height: 12),
+                                AsyncSection<List<AdminSessionRecord>>(
+                                  cacheKey:
+                                      'admin-session-records-${widget.sessionId}',
+                                  cacheTtl: Duration.zero,
+                                  revision: _revision,
+                                  delay: const Duration(milliseconds: 80),
+                                  skeleton: const SectionSkeleton(
+                                    height: 64,
+                                    lines: 2,
+                                  ),
+                                  load: () => _loadBundle().then(
+                                    (bundle) => bundle.records,
+                                  ),
+                                  builder: (context, records) =>
+                                      SessionRecordsSection(records: records),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -283,6 +309,101 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   // The roster is the source of truth; session.total can read 0.
   int _absentCount(_AttendanceData data) =>
       _roster(data).where((m) => !m.present).length;
+
+  /// Record-only supervisor (G7): the bundle is a 200 with empty
+  /// roster/attendance, so the attendance UI is replaced by a quiet state and
+  /// the session records. No retry, no 403, no empty-looking roster.
+  Widget _recordOnlySection(BuildContext context, _AttendanceData data) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final counts = data.summary?.records;
+    final entries = <({String label, int count})>[
+      if (counts != null) ...[
+        (label: 'حفظ', count: counts.memorizations),
+        (label: 'متون', count: counts.matn),
+        (label: 'معاملات', count: counts.transactions),
+        (label: 'تلاوات', count: counts.recitations),
+        (label: 'تجويد', count: counts.tajweed),
+        (label: 'اختبارات', count: counts.tests),
+      ],
+    ].where((entry) => entry.count > 0).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          key: const ValueKey('session-attendance-denied'),
+          color: tokens.surfaceSubtle,
+          child: Row(
+            children: [
+              Icon(Icons.lock_outline, size: 20, color: tokens.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'لا صلاحية للحضور',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'يمكنك الاطلاع على سجلات الجلسة فقط',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (entries.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionHeader(
+                  icon: Icons.summarize_outlined,
+                  title: 'ملخص السجلات',
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final entry in entries)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tokens.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: tokens.borderStructural),
+                        ),
+                        child: Text(
+                          '${entry.label} ${formatNumber(entry.count)}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: tokens.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   static Color _categoryColor(AppTokens tokens, AttendanceCategory c) =>
       switch (c) {
@@ -517,7 +638,8 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       sort: _sort,
       query: _searchController.text,
     );
-    final hasPages = views.any((view) => view.pages != null);
+    final hasPages =
+        views.any((view) => view.hasStats) || data.records.isNotEmpty;
     final visibleRows = [for (final view in visible) _memberAsRow(view.member)];
     int countOf(AttendanceCategory c) =>
         members.where((m) => _categoryOf(m, data) == c).length;
@@ -545,81 +667,88 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                     )
                   : LayoutBuilder(
                       builder: (context, constraints) {
-                  final wide = constraints.maxWidth >= 420;
-                  return Row(
-                    children: [
-                      const Expanded(
-                        child: SectionHeader(
-                          icon: Icons.people_outline,
-                          title: 'قائمة اليوم',
-                        ),
-                      ),
-                      if (visibleRows.isNotEmpty)
-                        if (constraints.maxWidth >= 360)
-                          TextButton(
-                            key: const ValueKey('session-selection-start'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(0, 40),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
+                        final wide = constraints.maxWidth >= 420;
+                        return Row(
+                          children: [
+                            const Expanded(
+                              child: SectionHeader(
+                                icon: Icons.people_outline,
+                                title: 'قائمة اليوم',
                               ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            onPressed: () => _startSelection(visibleRows.first),
-                            child: const Text('تحديد'),
-                          )
-                        else
-                          IconButton(
-                            key: const ValueKey('session-selection-start'),
-                            tooltip: 'تحديد',
-                            icon: const Icon(Icons.checklist, size: 20),
-                            onPressed: () => _startSelection(visibleRows.first),
-                          ),
-                      IconButton(
-                        key: const ValueKey('session-sort-button'),
-                        tooltip: 'ترتيب',
-                        onPressed: () => _openSort(context),
-                        icon: Icon(
-                          Icons.sort,
-                          size: 20,
-                          color: _sort == SessionListSort.roster
-                              ? tokens.textMuted
-                              : tokens.brandText,
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('session-filter-button'),
-                        tooltip: 'تصفية',
-                        onPressed: () =>
-                            _openFilter(context, hasPages: hasPages),
-                        icon: Badge(
-                          isLabelVisible: _filterCount > 0,
-                          label: Text('$_filterCount'),
-                          child: Icon(
-                            Icons.filter_list,
-                            size: 20,
-                            color: _filterCount > 0
-                                ? tokens.brandText
-                                : tokens.textMuted,
-                          ),
-                        ),
-                      ),
-                      if (wide)
-                        TextButton(
-                          onPressed: () => _showAll(context, data),
-                          child: const Text('عرض الكل'),
-                        )
-                      else
-                        IconButton(
-                          key: const ValueKey('session-show-all-button'),
-                          tooltip: 'عرض الكل',
-                          onPressed: () => _showAll(context, data),
-                          icon: const Icon(Icons.open_in_full, size: 20),
-                        ),
-                    ],
-                  );
-                },
-              ),
+                            if (visibleRows.isNotEmpty)
+                              if (constraints.maxWidth >= 360)
+                                TextButton(
+                                  key: const ValueKey(
+                                    'session-selection-start',
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(0, 40),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () =>
+                                      _startSelection(visibleRows.first),
+                                  child: const Text('تحديد'),
+                                )
+                              else
+                                IconButton(
+                                  key: const ValueKey(
+                                    'session-selection-start',
+                                  ),
+                                  tooltip: 'تحديد',
+                                  icon: const Icon(Icons.checklist, size: 20),
+                                  onPressed: () =>
+                                      _startSelection(visibleRows.first),
+                                ),
+                            IconButton(
+                              key: const ValueKey('session-sort-button'),
+                              tooltip: 'ترتيب',
+                              onPressed: () => _openSort(context),
+                              icon: Icon(
+                                Icons.sort,
+                                size: 20,
+                                color: _sort == SessionListSort.roster
+                                    ? tokens.textMuted
+                                    : tokens.brandText,
+                              ),
+                            ),
+                            IconButton(
+                              key: const ValueKey('session-filter-button'),
+                              tooltip: 'تصفية',
+                              onPressed: () =>
+                                  _openFilter(context, hasPages: hasPages),
+                              icon: Badge(
+                                isLabelVisible: _filterCount > 0,
+                                label: Text('$_filterCount'),
+                                child: Icon(
+                                  Icons.filter_list,
+                                  size: 20,
+                                  color: _filterCount > 0
+                                      ? tokens.brandText
+                                      : tokens.textMuted,
+                                ),
+                              ),
+                            ),
+                            if (wide)
+                              TextButton(
+                                onPressed: () => _showAll(context, data),
+                                child: const Text('عرض الكل'),
+                              )
+                            else
+                              IconButton(
+                                key: const ValueKey('session-show-all-button'),
+                                tooltip: 'عرض الكل',
+                                onPressed: () => _showAll(context, data),
+                                icon: const Icon(Icons.open_in_full, size: 20),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
             ),
             const SizedBox(height: 6),
             _filterGroup(tokens, countOf),
@@ -808,14 +937,9 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
           icon: Icons.stars_outlined,
         ),
         (
-          value: SessionListSort.pages,
-          label: 'الصفحات المحفوظة',
-          icon: Icons.menu_book_outlined,
-        ),
-        (
           value: SessionListSort.records,
-          label: 'عدد السجلات',
-          icon: Icons.receipt_long_outlined,
+          label: 'تسميعات',
+          icon: Icons.menu_book_outlined,
         ),
         (
           value: SessionListSort.recitations,
@@ -1006,16 +1130,18 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final selected = _selection.contains(m.studentId);
     final showStats =
         _sort == SessionListSort.points ||
-        _sort == SessionListSort.pages ||
         _sort == SessionListSort.records ||
         _sort == SessionListSort.recitations ||
         _sort == SessionListSort.tests ||
         _pointsFilter != SessionPointsFilter.all ||
         _pagesFilter != SessionPagesFilter.all;
-    final statLine = [
-      if (view.points > 0) '${view.points} نقطة',
-      if (view.pages != null) '${view.pages} صفحة' else '${view.records} سجل',
-    ].join(' · ');
+    final statParts = [
+      if (view.points > 0) '${formatNumber(view.points)} نقطة',
+      if (view.pages > 0) '${formatNumber(view.pages)} تسميع',
+      if (view.recitations > 0) '${formatNumber(view.recitations)} تلاوة',
+      if (view.tests > 0) '${formatNumber(view.tests)} اختبار',
+    ];
+    final statLine = statParts.isEmpty ? 'لا سجلات' : statParts.join(' · ');
     final row = _memberAsRow(m);
 
     void toggle() => _selection.toggle(m.studentId, row);
@@ -1370,6 +1496,25 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final total = math.max(math.max(roster.length, present), 0);
     final absent = _absentCount(data);
     final percent = total == 0 ? 0.0 : (present / total) * 100;
+    final summary = data.summary;
+    final points = summary == null
+        ? const <String>[]
+        : [
+            if (summary.earlyPoints != null)
+              'مبكر ${formatNumber(summary.earlyPoints!)}',
+            if (summary.midPoints != null)
+              'في الوقت ${formatNumber(summary.midPoints!)}',
+            if (summary.latePoints != null)
+              'متأخر ${formatNumber(summary.latePoints!)}',
+          ];
+    final windows = summary == null
+        ? const <String>[]
+        : [
+            if ((summary.earlyUntil ?? '').trim().isNotEmpty)
+              'مبكر حتى ${_clock(summary.earlyUntil!)}',
+            if ((summary.lateFrom ?? '').trim().isNotEmpty)
+              'متأخر من ${_clock(summary.lateFrom!)}',
+          ];
 
     return AppCard(
       child: Column(
@@ -1424,9 +1569,34 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
               ),
             ],
           ),
+          if (points.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              'نقاط الحضور: ${points.join(' · ')}',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: tokens.textMuted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+          if (windows.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'وقت الحضور: ${windows.join(' · ')}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  /// `HH:mm:ss` / `HH:mm` → `HH:mm`; anything else is left untouched.
+  static String _clock(String value) {
+    final trimmed = value.trim();
+    return trimmed.length >= 5 ? trimmed.substring(0, 5) : trimmed;
   }
 
   Widget _attendanceRatioBar({
@@ -1571,13 +1741,15 @@ class _FilterIconChip extends StatelessWidget {
 }
 
 /// Sort options for the session attendance list.
+///
+/// `records` is the backend roster `pages` field: memorization **records** in
+/// this session (not distinct page units), labelled «تسميعات».
 enum SessionListSort {
   roster,
   name,
   arrival,
   category,
   points,
-  pages,
   records,
   recitations,
   tests,
@@ -1586,37 +1758,37 @@ enum SessionListSort {
 /// Points filter for the session attendance list.
 enum SessionPointsFilter { all, withPoints, withoutPoints }
 
-/// Pages filter for the session attendance list.
+/// Memorization-records filter («تسميعات») for the session list.
 enum SessionPagesFilter { all, withPages, withoutPages }
 
-/// One roster row enriched with client-side session stats.
+/// One roster row enriched with session stats from the single bundle payload.
 ///
-/// Everything is derived from the single bundle payload: `roster[].points`,
-/// `records[].pages` and the record kinds. No extra reads and no N+1.
+/// The phase-3 bundle sends `roster[].pages/recitations/tests` (real zeros).
+/// When a row predates that contract, the same values are derived from
+/// `records[].kind`; no extra reads and no N+1 either way.
 @visibleForTesting
 class SessionMemberView {
   const SessionMemberView({
     required this.member,
     required this.category,
     required this.points,
-    required this.records,
     required this.pages,
-    required this.memorizations,
     required this.recitations,
     required this.tests,
+    required this.hasStats,
   });
 
   final AdminSessionMember member;
   final AttendanceCategory? category;
   final int points;
-  final int records;
 
-  /// Sum of `record.pages` for this student; null when no record exposed a
-  /// page unit (the UI then shows «N سجل» instead of inventing pages).
-  final int? pages;
-  final int memorizations;
+  /// Memorization records in this session (backend `pages`). A zero is real.
+  final int pages;
   final int recitations;
   final int tests;
+
+  /// True when the backend delivered roster stats for this row.
+  final bool hasStats;
 }
 
 /// Builds the per-student stats from the bundle roster/records/attendance.
@@ -1633,28 +1805,23 @@ List<SessionMemberView> buildSessionMemberViews({
   final categoryByStudent = <int, AttendanceCategory>{
     for (final row in attendance) row.studentId: row.category,
   };
-  int countKind(List<AdminSessionRecord> list, Set<String> kinds) =>
-      list.where((record) => kinds.contains(record.kind)).length;
+  int countKind(List<AdminSessionRecord> list, String kind) =>
+      list.where((record) => record.kind == kind).length;
 
   return [
     for (final member in roster)
       () {
         final list = recordsByStudent[member.studentId] ?? const [];
-        final pageValues = [
-          for (final record in list)
-            if (record.pages != null) record.pages!,
-        ];
         return SessionMemberView(
           member: member,
           category: member.category ?? categoryByStudent[member.studentId],
           points: member.points,
-          records: list.length,
-          pages: pageValues.isEmpty
-              ? null
-              : pageValues.fold<int>(0, (sum, value) => sum + value),
-          memorizations: countKind(list, const {'memorization'}),
-          recitations: countKind(list, const {'recitation'}),
-          tests: countKind(list, const {'test'}),
+          // Backend stats win; null means «not sent», so derive from the
+          // records the bundle already carries (mirrors the server rules).
+          pages: member.pages ?? countKind(list, 'memorization'),
+          recitations: member.recitations ?? countKind(list, 'recitation'),
+          tests: member.tests ?? countKind(list, 'test'),
+          hasStats: member.hasStats,
         );
       }(),
   ];
@@ -1689,9 +1856,9 @@ List<SessionMemberView> composeSessionMemberViews(
     }
     switch (pagesFilter) {
       case SessionPagesFilter.withPages:
-        if (view.pages == null || view.pages! <= 0) return false;
+        if (view.pages <= 0) return false;
       case SessionPagesFilter.withoutPages:
-        if (view.pages != null && view.pages! > 0) return false;
+        if (view.pages > 0) return false;
       case SessionPagesFilter.all:
         break;
     }
@@ -1728,15 +1895,8 @@ List<SessionMemberView> composeSessionMemberViews(
         return categoryRank(a.category).compareTo(categoryRank(b.category));
       case SessionListSort.points:
         return b.points.compareTo(a.points);
-      case SessionListSort.pages:
-        final aPages = a.pages;
-        final bPages = b.pages;
-        if (aPages == null && bPages == null) return 0;
-        if (aPages == null) return 1;
-        if (bPages == null) return -1;
-        return bPages.compareTo(aPages);
       case SessionListSort.records:
-        return b.records.compareTo(a.records);
+        return b.pages.compareTo(a.pages);
       case SessionListSort.recitations:
         return b.recitations.compareTo(a.recitations);
       case SessionListSort.tests:
@@ -1873,7 +2033,7 @@ class _SessionFilterSheetState extends State<_SessionFilterSheet> {
               ),
               if (widget.hasPages) ...[
                 const SizedBox(height: 14),
-                _label(context, 'الصفحات'),
+                _label(context, 'تسميعات'),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -1887,14 +2047,14 @@ class _SessionFilterSheetState extends State<_SessionFilterSheet> {
                     ),
                     _choice(
                       key: const ValueKey('session-filter-pages-with'),
-                      label: 'له صفحات',
+                      label: 'له تسميعات',
                       selected: _pages == SessionPagesFilter.withPages,
                       onSelected: () =>
                           setState(() => _pages = SessionPagesFilter.withPages),
                     ),
                     _choice(
                       key: const ValueKey('session-filter-pages-without'),
-                      label: 'بلا صفحات',
+                      label: 'بلا تسميعات',
                       selected: _pages == SessionPagesFilter.withoutPages,
                       onSelected: () => setState(
                         () => _pages = SessionPagesFilter.withoutPages,

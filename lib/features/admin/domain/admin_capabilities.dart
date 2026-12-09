@@ -1,12 +1,14 @@
 /// Backend-dependent UI gates.
 ///
-/// All flags default to `false`; nothing may render a zero/fake placeholder
-/// while a flag is off. Flip them (wave 5) when the backend contract ships.
+/// Phase 3 (2026-12-09) flipped the three flags on: the backend at `4d5b445`
+/// serves counters/filters, course student stats and roster stats. The flags
+/// stay overridable so tests can still model an old server; consumers must keep
+/// tolerating null/missing fields and hide/omit rather than show a fake zero.
 class AdminCapabilities {
   const AdminCapabilities({
-    this.studentCounters = false,
-    this.courseStudentStats = false,
-    this.sessionRosterPages = false,
+    this.studentCounters = true,
+    this.courseStudentStats = true,
+    this.sessionRosterPages = true,
   });
 
   /// Overridable in tests. Restore the default with

@@ -8,6 +8,7 @@ import '../../student/domain/models/student_models.dart';
 import '../../student/domain/quran_units.dart';
 import '../../student/domain/student_stats.dart';
 import '../domain/admin_models.dart';
+import '../domain/student_filters.dart';
 import 'admin_repository.dart';
 
 /// Admin/supervisor repository over the shared local database. Provides the
@@ -253,6 +254,206 @@ class AdminLocalRepository implements AdminRepository {
     ]);
   }
 
+  /// Course students tab over the local demo data.
+  ///
+  /// Mirrors the API contract: rank over the full course set (competition
+  /// ranking), stats scoped to the course sessions, nullable stats only when a
+  /// fallback cannot compute them (never here).
+  @override
+  Future<PagedResult<AdminCourseStudentRow>> courseStudents(
+    int courseId, {
+    bool includeStats = true,
+    String? sort,
+    String? order,
+    CourseStudentFilter? filters,
+    int page = 1,
+    int pageSize = 200,
+  }) async {
+    final course = await (_database.select(
+      _database.courses,
+    )..where((t) => t.id.equals(courseId))).getSingleOrNull();
+    final sessions = await (_database.select(
+      _database.sessions,
+    )..where((t) => t.courseId.equals(courseId))).get();
+    final sessionIds = sessions.map((s) => s.id).toList();
+    final now = DateTime.now();
+    final pastSessionIds = [
+      for (final session in sessions)
+        if (!session.date.isAfter(now)) session.id,
+    ];
+    final attendance = sessionIds.isEmpty
+        ? const <db.Attendance>[]
+        : await (_database.select(
+            _database.attendances,
+          )..where((t) => t.sessionId.isIn(sessionIds))).get();
+    final pastAttendance = [
+      for (final row in attendance)
+        if (pastSessionIds.contains(row.sessionId)) row,
+    ];
+    final memorizations = sessionIds.isEmpty
+        ? const <db.Memorization>[]
+        : await (_database.select(
+            _database.memorizations,
+          )..where((t) => t.sessionId.isIn(sessionIds))).get();
+    final transactions = sessionIds.isEmpty
+        ? const <db.Transaction>[]
+        : await (_database.select(
+            _database.transactions,
+          )..where((t) => t.sessionId.isIn(sessionIds))).get();
+    final certificates = await (_database.select(
+      _database.certificates,
+    )..where((t) => t.courseId.equals(courseId))).get();
+
+    final ids = {
+      ...attendance.map((a) => a.studentId),
+      ...memorizations.map((m) => m.studentId),
+      ...transactions.map((t) => t.studentId),
+    }.toList();
+    final studentRows = ids.isEmpty
+        ? const <db.Student>[]
+        : await (_database.select(
+            _database.students,
+          )..where((t) => t.id.isIn(ids))).get();
+    final byId = {for (final s in studentRows) s.id: s};
+    final teamNames = await _teamNamesByStudent();
+    final teamIds = await _teamIdsByStudent();
+    final links = await _database.select(_database.studentTeams).get();
+    final teamsByStudent = <int, Set<int>>{};
+    for (final link in links) {
+      teamsByStudent.putIfAbsent(link.studentId, () => {}).add(link.teamId);
+    }
+
+    final rows = <AdminCourseStudentRow>[];
+    for (final id in ids) {
+      final student = byId[id];
+      if (student == null) continue;
+      final attended = pastAttendance
+          .where((row) => row.studentId == id)
+          .map((row) => row.sessionId)
+          .toSet()
+          .length;
+      final sessionsCount = pastSessionIds.length;
+      final percent = sessionsCount == 0
+          ? 0.0
+          : (attended / sessionsCount) * 100;
+      final pages = memorizations
+          .where((row) => row.studentId == id)
+          .map((row) => row.page)
+          .toSet()
+          .length;
+      final tested = <int>{};
+      for (final certificate in certificates) {
+        if (certificate.studentId != id) continue;
+        for (var juz = certificate.startJuz; juz <= certificate.endJuz; juz++) {
+          tested.add(juz);
+        }
+      }
+      final points = course == null
+          ? 0
+          : await _studentPoints(
+              id,
+              course: _mapCourse(course),
+              sessionIds: sessionIds,
+            );
+      rows.add(
+        AdminCourseStudentRow(
+          student: AdminStudentRow(
+            id: student.id,
+            name: student.name,
+            teamNames: (teamNames[student.id] ?? const <String>[]).join(' · '),
+            barcode: student.barcode,
+            yearOfBirth: student.yearOfBirth,
+            active: student.active,
+            teamList: teamNames[student.id] ?? const [],
+            teamIds: teamIds[student.id] ?? const [],
+          ),
+          rank: 0,
+          points: points,
+          attendedSessions: attended,
+          sessionsCount: sessionsCount,
+          attendancePercent: double.parse(percent.toStringAsFixed(2)),
+          memorizedPages: pages,
+          testedJuz: tested.length,
+        ),
+      );
+    }
+    rows.sort((a, b) => b.points.compareTo(a.points));
+    // Competition ranking over the full set before filters/pagination.
+    var rank = 0;
+    for (var index = 0; index < rows.length; index++) {
+      if (index == 0 || rows[index].points != rows[index - 1].points) {
+        rank = index + 1;
+      }
+      rows[index] = AdminCourseStudentRow(
+        student: rows[index].student,
+        rank: rank,
+        points: rows[index].points,
+        attendedSessions: rows[index].attendedSessions,
+        sessionsCount: rows[index].sessionsCount,
+        attendancePercent: rows[index].attendancePercent,
+        memorizedPages: rows[index].memorizedPages,
+        testedJuz: rows[index].testedJuz,
+      );
+    }
+
+    var filtered = rows;
+    if (filters != null) {
+      final query = filters.query.trim().toLowerCase();
+      final teamFilter = filters.teamIds.where((id) => id > 0).toSet();
+      filtered = [
+        for (final row in rows)
+          if ((query.isEmpty || row.name.toLowerCase().contains(query)) &&
+              (teamFilter.isEmpty ||
+                  (teamsByStudent[row.id] ?? const <int>{})
+                      .any(teamFilter.contains)) &&
+              (filters.minPoints == null ||
+                  row.points >= filters.minPoints!) &&
+              (filters.minAttendance == null ||
+                  (row.attendancePercent ?? 0) >= filters.minAttendance!) &&
+              (filters.minPages == null ||
+                  (row.memorizedPages ?? 0) >= filters.minPages!) &&
+              (filters.minJuz == null ||
+                  (row.testedJuz ?? 0) >= filters.minJuz!) &&
+              (filters.hasPoints == null ||
+                  (row.points > 0) == filters.hasPoints))
+            row,
+      ];
+    }
+    final descending = (order ?? 'desc') != 'asc';
+    int compareNullable(int? a, int? b) {
+      if (a == null && b == null) return 0;
+      if (a == null) return 1;
+      if (b == null) return -1;
+      return descending ? b.compareTo(a) : a.compareTo(b);
+    }
+
+    filtered.sort((a, b) {
+      final value = switch (sort) {
+        'attendance' => compareNullable(
+          a.attendancePercent?.round(),
+          b.attendancePercent?.round(),
+        ),
+        'pages' => compareNullable(a.memorizedPages, b.memorizedPages),
+        'juz' => compareNullable(a.testedJuz, b.testedJuz),
+        'name' => a.name.compareTo(b.name),
+        _ => compareNullable(a.points, b.points),
+      };
+      return value == 0 ? a.name.compareTo(b.name) : value;
+    });
+
+    final start = (page - 1) * pageSize;
+    final end = (start + pageSize).clamp(0, filtered.length);
+    final items = start >= filtered.length
+        ? const <AdminCourseStudentRow>[]
+        : filtered.sublist(start, end);
+    return PagedResult(
+      items: items,
+      page: page,
+      hasMore: end < filtered.length,
+      total: filtered.length,
+    );
+  }
+
   /// Most recent session across all courses (E1 quick shortcut).
   @override
   Future<AdminSessionRow?> lastSession() async {
@@ -323,11 +524,18 @@ class AdminLocalRepository implements AdminRepository {
     String? query,
     int? teamId,
     bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
     int page = 1,
     int pageSize = 30,
   }) async {
-    var all = await students(query: query, teamId: teamId);
-    if (active != null) {
+    var all = await students(
+      query: query,
+      teamId: teamId,
+      filter: filter,
+      includeCounters: includeCounters,
+    );
+    if (filter == null && active != null) {
       all = all.where((row) => row.active == active).toList();
     }
     final start = (page - 1) * pageSize;
@@ -355,10 +563,15 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<List<AdminStudentRow>> students({String? query, int? teamId}) async {
-    var rowQuery = _database.select(_database.students);
-    final rows = await rowQuery.get();
+  Future<List<AdminStudentRow>> students({
+    String? query,
+    int? teamId,
+    StudentFilter? filter,
+    bool includeCounters = false,
+  }) async {
+    final rows = await _database.select(_database.students).get();
     final teamNames = await _teamNamesByStudent();
+    final teamIds = await _teamIdsByStudent();
 
     var mapped = rows.map((s) {
       final names = teamNames[s.id] ?? const <String>[];
@@ -370,9 +583,13 @@ class AdminLocalRepository implements AdminRepository {
         yearOfBirth: s.yearOfBirth,
         active: s.active,
         teamList: names,
+        teamIds: teamIds[s.id] ?? const [],
       );
     }).toList();
 
+    if (filter != null) {
+      return mapped.where(filter.matches).toList()..sort(filter.compare);
+    }
     if (query != null && query.trim().isNotEmpty) {
       mapped = mapped.where((r) => studentMatchesQuery(r, query)).toList();
     }
@@ -413,28 +630,63 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  }) async {
     final unique = <int>{
       for (final id in ids)
         if (id > 0) id,
     };
     if (unique.isEmpty) return const [];
+    final wantedTypes = {
+      for (final type in (types ?? const <String>[]))
+        if (type.trim().isNotEmpty) type.trim(),
+    };
     final rows =
         await (_database.select(
             _database.phones,
           )..where((t) => t.studentId.isIn(unique))).get()
           ..sort((a, b) => a.id.compareTo(b.id));
+    final students =
+        await (_database.select(
+          _database.students,
+        )..where((t) => t.id.isIn(unique))).get();
+    final studentById = {for (final s in students) s.id: s};
+    final links =
+        await (_database.select(
+          _database.studentTeams,
+        )..where((t) => t.studentId.isIn(unique))).get();
+    final teamIds = links.map((l) => l.teamId).toSet().toList();
+    final teams = teamIds.isEmpty
+        ? const <db.Team>[]
+        : await (_database.select(
+            _database.teams,
+          )..where((t) => t.id.isIn(teamIds))).get();
+    final teamById = {for (final t in teams) t.id: t};
+    final teamsByStudent = <int, List<AdminTeamRef>>{};
+    for (final link in links) {
+      final team = teamById[link.teamId];
+      if (team == null) continue;
+      teamsByStudent
+          .putIfAbsent(link.studentId, () => [])
+          .add(AdminTeamRef(id: team.id, name: team.name));
+    }
     final primaryParentSeen = <int>{};
     return [
       for (final row in rows)
-        AdminPhoneRow(
-          studentId: row.studentId,
-          number: row.phone,
-          type: row.type,
-          // `isPrimary` = the first parent phone of that student.
-          isPrimary:
-              row.type == 'parent' && primaryParentSeen.add(row.studentId),
-        ),
+        if (wantedTypes.isEmpty || wantedTypes.contains(row.type))
+          AdminPhoneRow(
+            studentId: row.studentId,
+            number: row.phone,
+            type: row.type,
+            // `isPrimary` = the first parent phone of that student.
+            isPrimary:
+                row.type == 'parent' && primaryParentSeen.add(row.studentId),
+            name: studentById[row.studentId]?.name ?? '',
+            yearOfBirth: studentById[row.studentId]?.yearOfBirth,
+            teams: teamsByStudent[row.studentId] ?? const [],
+          ),
     ];
   }
 
@@ -447,6 +699,15 @@ class AdminLocalRepository implements AdminRepository {
       final name = nameById[l.teamId];
       if (name == null) continue;
       result.putIfAbsent(l.studentId, () => []).add(name);
+    }
+    return result;
+  }
+
+  Future<Map<int, List<int>>> _teamIdsByStudent() async {
+    final links = await _database.select(_database.studentTeams).get();
+    final result = <int, List<int>>{};
+    for (final l in links) {
+      result.putIfAbsent(l.studentId, () => []).add(l.teamId);
     }
     return result;
   }
@@ -911,9 +1172,17 @@ class AdminLocalRepository implements AdminRepository {
   @override
   Future<List<AdminContentItem>> teamTypes() async {
     final rows = await _database.select(_database.teamTypes).get();
+    final teams = await _database.select(_database.teams).get();
     return [
       for (final r in rows)
-        AdminContentItem(id: r.id, name: r.name, subtitle: r.note),
+        AdminContentItem(
+          id: r.id,
+          name: r.name,
+          subtitle: r.note,
+          teamTypeKind: 'custom',
+          teamTypeTeamsCount:
+              teams.where((team) => team.typeName == r.name).length,
+        ),
     ];
   }
 
@@ -1244,6 +1513,44 @@ class AdminLocalRepository implements AdminRepository {
     final attendance = await sessionAttendance(sessionId);
     final records = await sessionRecords(sessionId);
     final present = roster.where((member) => member.present).length;
+    final derived = <int, ({int pages, int recitations, int tests})>{};
+    for (final record in records) {
+      final current =
+          derived[record.studentId] ?? (pages: 0, recitations: 0, tests: 0);
+      derived[record.studentId] = switch (record.kind) {
+        'memorization' => (
+          pages: current.pages + 1,
+          recitations: current.recitations,
+          tests: current.tests,
+        ),
+        'recitation' => (
+          pages: current.pages,
+          recitations: current.recitations + 1,
+          tests: current.tests,
+        ),
+        'test' => (
+          pages: current.pages,
+          recitations: current.recitations,
+          tests: current.tests + 1,
+        ),
+        _ => current,
+      };
+    }
+    final rosterWithStats = [
+      for (final member in roster)
+        AdminSessionMember(
+          studentId: member.studentId,
+          name: member.name,
+          barcode: member.barcode,
+          arrivalTime: member.arrivalTime,
+          category: member.category,
+          points: member.points,
+          pages: member.pages ?? derived[member.studentId]?.pages,
+          recitations:
+              member.recitations ?? derived[member.studentId]?.recitations,
+          tests: member.tests ?? derived[member.studentId]?.tests,
+        ),
+    ];
     final counts = SessionRecordCounts(
       memorization: records.where((r) => r.kind == 'memorization').length,
       matn: records.where((r) => r.kind == 'matn').length,
@@ -1276,13 +1583,19 @@ class AdminLocalRepository implements AdminRepository {
           ? null
           : (present / roster.length) * 100,
       records: counts,
+      earlyPoints: session.earlyPoints,
+      midPoints: session.midPoints,
+      latePoints: session.latePoints,
+      earlyUntil: session.earlyUntil,
+      lateFrom: session.lateFrom,
     );
     return SessionBundle(
       session: session,
       summary: summary,
-      roster: roster,
+      roster: rosterWithStats,
       attendance: attendance,
       records: records,
+      permissions: const SessionPermissions(attendance: true, records: true),
     );
   }
 
@@ -1910,6 +2223,92 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
+  Future<AdminBulkStudentResult> bulkSetStudentsActive(
+    List<int> studentIds,
+    bool active,
+  ) async {
+    final ids = {
+      for (final id in studentIds)
+        if (id > 0) id,
+    };
+    if (ids.isEmpty) return const AdminBulkStudentResult(updated: 0);
+    final rows = await (_database.select(
+      _database.students,
+    )..where((t) => t.id.isIn(ids))).get();
+    final found = {for (final row in rows) row.id};
+    for (final id in found) {
+      await (_database.update(_database.students)
+            ..where((t) => t.id.equals(id)))
+          .write(db.StudentsCompanion(active: Value(active)));
+    }
+    return AdminBulkStudentResult(
+      updated: found.length,
+      skipped: [
+        for (final id in ids)
+          if (!found.contains(id))
+            AdminBulkSkip(id: id, reason: 'forbidden'),
+      ],
+    );
+  }
+
+  @override
+  Future<AdminBulkStudentResult> bulkAddStudentsToTeam(
+    int teamId,
+    List<int> studentIds,
+  ) => _bulkTeamMembership(teamId, studentIds, add: true);
+
+  @override
+  Future<AdminBulkStudentResult> bulkRemoveStudentsFromTeam(
+    int teamId,
+    List<int> studentIds,
+  ) => _bulkTeamMembership(teamId, studentIds, add: false);
+
+  Future<AdminBulkStudentResult> _bulkTeamMembership(
+    int teamId,
+    List<int> studentIds, {
+    required bool add,
+  }) async {
+    final ids = {
+      for (final id in studentIds)
+        if (id > 0) id,
+    };
+    if (ids.isEmpty) return const AdminBulkStudentResult(updated: 0);
+    final team = await (_database.select(
+      _database.teams,
+    )..where((t) => t.id.equals(teamId))).getSingleOrNull();
+    if (team == null) {
+      return AdminBulkStudentResult(
+        updated: 0,
+        skipped: [
+          for (final id in ids) AdminBulkSkip(id: id, reason: 'forbidden'),
+        ],
+      );
+    }
+    final rows = await (_database.select(
+      _database.students,
+    )..where((t) => t.id.isIn(ids))).get();
+    final found = {for (final row in rows) row.id};
+    if (add) {
+      for (final id in found) {
+        await _linkStudentToTeam(id, teamId);
+      }
+    } else {
+      await (_database.delete(_database.studentTeams)..where(
+            (t) => t.teamId.equals(teamId) & t.studentId.isIn(found),
+          ))
+          .go();
+    }
+    return AdminBulkStudentResult(
+      updated: found.length,
+      skipped: [
+        for (final id in ids)
+          if (!found.contains(id))
+            AdminBulkSkip(id: id, reason: 'forbidden'),
+      ],
+    );
+  }
+
+  @override
   Future<void> addPhone(int studentId, String phone, String type) async {
     final rows = await _database.select(_database.phones).get();
     await _database
@@ -1954,6 +2353,7 @@ class AdminLocalRepository implements AdminRepository {
       _database.students,
     )..where((t) => t.id.isIn(ids))).get();
     final teamNames = await _teamNamesByStudent();
+    final teamIdMap = await _teamIdsByStudent();
     return [
       for (final s in rows)
         AdminStudentRow(
@@ -1963,6 +2363,53 @@ class AdminLocalRepository implements AdminRepository {
           barcode: s.barcode,
           yearOfBirth: s.yearOfBirth,
           active: s.active,
+          teamList: teamNames[s.id] ?? const [],
+          teamIds: teamIdMap[s.id] ?? const [],
+        ),
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<List<int>> teamStudentIds(int teamId) async {
+    final links = await (_database.select(
+      _database.studentTeams,
+    )..where((t) => t.teamId.equals(teamId))).get();
+    return {
+      for (final link in links) link.studentId,
+    }.toList();
+  }
+
+  @override
+  Future<List<AdminStudentRow>> studentsByTeamIds(
+    List<int> teamIds, {
+    int pageSize = 200,
+  }) async {
+    final unique = {
+      for (final id in teamIds)
+        if (id > 0) id,
+    };
+    if (unique.isEmpty) return const [];
+    final links = await (_database.select(
+      _database.studentTeams,
+    )..where((t) => t.teamId.isIn(unique))).get();
+    final ids = links.map((link) => link.studentId).toSet();
+    if (ids.isEmpty) return const [];
+    final rows = await (_database.select(
+      _database.students,
+    )..where((t) => t.id.isIn(ids))).get();
+    final teamNames = await _teamNamesByStudent();
+    final teamIdMap = await _teamIdsByStudent();
+    return [
+      for (final s in rows)
+        AdminStudentRow(
+          id: s.id,
+          name: s.name,
+          teamNames: (teamNames[s.id] ?? const <String>[]).join(' · '),
+          barcode: s.barcode,
+          yearOfBirth: s.yearOfBirth,
+          active: s.active,
+          teamList: teamNames[s.id] ?? const [],
+          teamIds: teamIdMap[s.id] ?? const [],
         ),
     ]..sort((a, b) => a.name.compareTo(b.name));
   }

@@ -80,6 +80,7 @@ class StudentCounters {
     this.memorizedPages,
     this.attendedSessions,
     this.testedJuz,
+    this.sessionsHeld,
   });
 
   factory StudentCounters.fromJson(Map<String, dynamic> json) {
@@ -88,6 +89,7 @@ class StudentCounters {
       memorizedPages: value('memorizedPages'),
       attendedSessions: value('attendedSessions'),
       testedJuz: value('testedJuz'),
+      sessionsHeld: value('sessionsHeld'),
     );
   }
 
@@ -95,8 +97,16 @@ class StudentCounters {
   final int? attendedSessions;
   final int? testedJuz;
 
+  /// Backend `sessionsHeld` means *past sessions the student attended*
+  /// (`StudentController::joinCounters`), not “past sessions held by the
+  /// student's courses”. Label it «جلسات حضرها» — never «جلسات معقودة».
+  final int? sessionsHeld;
+
   bool get hasAny =>
-      memorizedPages != null || attendedSessions != null || testedJuz != null;
+      memorizedPages != null ||
+      attendedSessions != null ||
+      testedJuz != null ||
+      sessionsHeld != null;
 }
 
 int _adminInt(dynamic value, [int fallback = 0]) {
@@ -115,6 +125,7 @@ class AdminStudentRow {
     this.yearOfBirth,
     this.active = true,
     this.teamList = const [],
+    this.teamIds = const [],
     this.counters,
   });
 
@@ -127,6 +138,10 @@ class AdminStudentRow {
 
   /// Ordered team names (additive; [teamNames] stays the display/search string).
   final List<String> teamList;
+
+  /// Team ids in the same order as [teamList] (additive; the server `teams[]`
+  /// entries carry `id`). Empty on legacy payloads that only send names.
+  final List<int> teamIds;
 
   /// Null until the backend exposes counters (capability `studentCounters`).
   final StudentCounters? counters;
@@ -143,13 +158,114 @@ class AdminStudentRow {
   bool get hasBarcode => barcode.trim().isNotEmpty;
 }
 
+/// One row of `GET /courses/{id}/students?include=stats`.
+///
+/// [rank] is computed over the full course set (ties share the lower rank).
+/// The stats are **nullable**: the repository fills them from the stats
+/// payload, and leaves them null on the leaderboard fallback (old server /
+/// 403/404/405/422) so the UI can hide them instead of faking zeros.
+class AdminCourseStudentRow {
+  const AdminCourseStudentRow({
+    required this.student,
+    required this.rank,
+    required this.points,
+    this.attendedSessions,
+    this.sessionsCount,
+    this.attendancePercent,
+    this.memorizedPages,
+    this.testedJuz,
+  });
+
+  final AdminStudentRow student;
+  final int rank;
+  final int points;
+  final int? attendedSessions;
+  final int? sessionsCount;
+
+  /// `round(attended/sessionsCount*100, 2)`; `0.0` when the course has no
+  /// past sessions (backend behaviour), null on the fallback.
+  final double? attendancePercent;
+
+  /// Scoped to the course's memorizations; null on the fallback.
+  final int? memorizedPages;
+
+  /// Tests attached to the course's sessions; null on the fallback.
+  final int? testedJuz;
+
+  int get id => student.id;
+  String get name => student.name;
+
+  bool get hasStats =>
+      attendancePercent != null ||
+      memorizedPages != null ||
+      testedJuz != null;
+}
+
+/// One per-id skip of a bulk student action.
+///
+/// `reason` is `forbidden` (scope/permission) or `typeConflict` (BR-604: one
+/// team per team type).
+class AdminBulkSkip {
+  const AdminBulkSkip({required this.id, required this.reason});
+
+  factory AdminBulkSkip.fromJson(Map<String, dynamic> json) => AdminBulkSkip(
+    id: _adminInt(json['id']),
+    reason: _adminString(json['reason']),
+  );
+
+  final int id;
+  final String reason;
+
+  bool get forbidden => reason == 'forbidden';
+  bool get typeConflict => reason == 'typeConflict';
+}
+
+/// Result of `PATCH /students/bulk` / `POST /students/bulk/teams`.
+class AdminBulkStudentResult {
+  const AdminBulkStudentResult({
+    required this.updated,
+    this.skipped = const [],
+  });
+
+  factory AdminBulkStudentResult.fromJson(Map<String, dynamic> json) {
+    return AdminBulkStudentResult(
+      updated: _adminInt(json['updated']),
+      skipped: [
+        for (final item in (json['skipped'] is List
+            ? json['skipped'] as List
+            : const []))
+          if (item is Map)
+            AdminBulkSkip.fromJson(Map<String, dynamic>.from(item)),
+      ],
+    );
+  }
+
+  final int updated;
+  final List<AdminBulkSkip> skipped;
+
+  bool get hasSkipped => skipped.isNotEmpty;
+  bool get isComplete => skipped.isEmpty;
+
+  List<AdminBulkSkip> get forbidden =>
+      [for (final skip in skipped) if (skip.forbidden) skip];
+  List<AdminBulkSkip> get typeConflicts =>
+      [for (final skip in skipped) if (skip.typeConflict) skip];
+}
+
 /// One phone number row of the batch `GET /phones?studentIds=` endpoint.
+///
+/// The endpoint returns a **bare array** (no envelope). Since phase 3 each row
+/// also carries the student identity (`name`, `yearOfBirth`, `teams`) so the
+/// WhatsApp sheet stops resolving names with one extra read per student.
 class AdminPhoneRow {
   const AdminPhoneRow({
     required this.studentId,
     required this.number,
     required this.type,
     this.isPrimary = false,
+    this.name = '',
+    this.yearOfBirth,
+    this.teams = const [],
   });
 
   factory AdminPhoneRow.fromJson(Map<String, dynamic> json) {
@@ -161,6 +277,18 @@ class AdminPhoneRow {
       number: number,
       type: _adminString(json['type'], 'parent'),
       isPrimary: json['isPrimary'] == true,
+      name: _adminString(json['name']),
+      yearOfBirth: json['yearOfBirth'] == null
+          ? null
+          : _adminInt(json['yearOfBirth']),
+      teams: [
+        for (final item in (json['teams'] is List ? json['teams'] as List : const []))
+          if (item is Map)
+            AdminTeamRef(
+              id: _adminInt(item['id']),
+              name: _adminString(item['name']),
+            ),
+      ],
     );
   }
 
@@ -168,6 +296,15 @@ class AdminPhoneRow {
   final String number;
   final String type;
   final bool isPrimary;
+
+  /// Student identity sent alongside the phone (`''` on old servers).
+  final String name;
+  final int? yearOfBirth;
+
+  /// Teams the student belongs to (`id`/`name`), empty on old servers.
+  final List<AdminTeamRef> teams;
+
+  bool get hasStudentIdentity => name.trim().isNotEmpty;
 }
 
 String _adminString(dynamic value, [String fallback = '']) {
@@ -204,8 +341,26 @@ class TeamTypePermissions {
 
   bool get any => quranTasmi || matn || attendance || points;
 
-  factory TeamTypePermissions.fromJson(Map<String, dynamic>? json) {
+  factory TeamTypePermissions.fromJson(dynamic json) {
     if (json == null) return const TeamTypePermissions.none();
+    // The live server sends a boolean map
+    // (`{quranTasmi,matn,attendance,points}`), never the string list from the
+    // phase-2 prompt example. A list is still tolerated (old payloads /
+    // hand-written fixtures) by reading `<key>.view`-style entries.
+    if (json is List) {
+      final flags = {for (final item in json) '$item'};
+      bool listed(String key) =>
+          flags.contains(key) ||
+          flags.contains('$key.view') ||
+          flags.contains('$key.create');
+      return TeamTypePermissions(
+        quranTasmi: listed('quranTasmi') || listed('memorization'),
+        matn: listed('matn'),
+        attendance: listed('attendance'),
+        points: listed('points'),
+      );
+    }
+    if (json is! Map) return const TeamTypePermissions.none();
     bool flag(String key) => json[key] == true;
     return TeamTypePermissions(
       quranTasmi: flag('quranTasmi'),
@@ -275,6 +430,7 @@ class AdminContentItem {
     this.subtitle,
     this.teamTypeKind,
     this.teamTypeIsSystem = false,
+    this.teamTypeTeamsCount = 0,
     this.teamTypePermissions = const TeamTypePermissions.none(),
   });
 
@@ -285,6 +441,9 @@ class AdminContentItem {
   /// Filled only when this item is a team type.
   final String? teamTypeKind;
   final bool teamTypeIsSystem;
+
+  /// Server `teamsCount` on `/team-types` (0 when the old server omits it).
+  final int teamTypeTeamsCount;
   final TeamTypePermissions teamTypePermissions;
 }
 
@@ -476,6 +635,11 @@ class SessionSummary {
     this.late = 0,
     this.attendancePercent,
     this.records,
+    this.earlyPoints,
+    this.midPoints,
+    this.latePoints,
+    this.earlyUntil,
+    this.lateFrom,
   });
 
   final int sessionId;
@@ -491,6 +655,38 @@ class SessionSummary {
   final int late;
   final double? attendancePercent;
   final SessionRecordCounts? records;
+
+  /// Session attendance points (optional P2 on the bundle summary). Null on
+  /// old deployments, never a fabricated 0.
+  final int? earlyPoints;
+  final int? midPoints;
+  final int? latePoints;
+
+  /// `earlyUntil` / `lateFrom` (`HH:mm[:ss]`) when the summary exposes them.
+  final String? earlyUntil;
+  final String? lateFrom;
+}
+
+/// Additive `permissions` map on the bundle: what the caller may read.
+///
+/// A record-only supervisor receives a 200 with
+/// `{attendance:false, records:true}`, empty `roster`/`attendance` and the
+/// `records` list. Null on old servers.
+class SessionPermissions {
+  const SessionPermissions({this.attendance = false, this.records = false});
+
+  factory SessionPermissions.fromJson(Map<String, dynamic>? json) {
+    final map = json ?? const <String, dynamic>{};
+    return SessionPermissions(
+      attendance: map['attendance'] == true,
+      records: map['records'] == true,
+    );
+  }
+
+  final bool attendance;
+  final bool records;
+
+  bool get any => attendance || records;
 }
 
 /// One request payload of `GET /sessions/{id}/bundle`.
@@ -501,6 +697,7 @@ class SessionBundle {
     required this.roster,
     required this.attendance,
     required this.records,
+    this.permissions,
   });
 
   final AdminSessionRow session;
@@ -508,6 +705,9 @@ class SessionBundle {
   final List<AdminSessionMember> roster;
   final List<AdminAttendanceRow> attendance;
   final List<AdminSessionRecord> records;
+
+  /// Null when the server predates the additive `permissions` key.
+  final SessionPermissions? permissions;
 }
 
 /// Result of scanning a barcode into a session.
@@ -536,6 +736,9 @@ class AdminSessionMember {
     this.arrivalTime,
     this.category,
     this.points = 0,
+    this.pages,
+    this.recitations,
+    this.tests,
   });
 
   final int studentId;
@@ -550,7 +753,20 @@ class AdminSessionMember {
   /// Points recorded for this student in the session bundle roster.
   final int points;
 
+  /// Session-scoped aggregate stats from the phase-3 bundle roster.
+  ///
+  /// Null on old servers / the legacy roster read. Zeros are real here.
+  /// [pages] counts memorization **records** in the session (not distinct
+  /// page units); the repository derives it from `records` when the roster
+  /// row omits it.
+  final int? pages;
+  final int? recitations;
+  final int? tests;
+
   bool get present => arrivalTime != null;
+
+  bool get hasStats =>
+      pages != null || recitations != null || tests != null;
 }
 
 /// One ready-to-send message row (`GET /messages/session|course/{id}`).

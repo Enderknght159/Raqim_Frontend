@@ -15,6 +15,7 @@ AdminStudentRow _row({
   String barcode = 'B-12',
   int? year = 2012,
   bool active = true,
+  StudentCounters? counters,
 }) {
   return AdminStudentRow(
     id: id,
@@ -24,6 +25,7 @@ AdminStudentRow _row({
     barcode: barcode,
     yearOfBirth: year,
     active: active,
+    counters: counters,
   );
 }
 
@@ -270,6 +272,95 @@ void main() {
         40,
       );
       expect(find.byIcon(Icons.cake_outlined), findsOneWidget);
+    });
+
+    testWidgets('shows counters in the meta line when there is room', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: SizedBox(
+              width: 390,
+              child: AdminStudentTile(
+                student: _row(
+                  counters: const StudentCounters(
+                    memorizedPages: 84,
+                    attendedSessions: 31,
+                    testedJuz: 4,
+                  ),
+                ),
+                onBarcode: () {},
+                onWhatsApp: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.menu_book_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.event_available_outlined), findsOneWidget);
+      expect(find.text('84'), findsOneWidget);
+      expect(find.text('31'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('hides counters and does not overflow at 320px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _app(
+          Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: 320,
+              child: AdminStudentTile(
+                student: _row(
+                  name: 'عبد الرحمن عبد الله محمد الأحمدي الطويل',
+                  counters: const StudentCounters(
+                    memorizedPages: 84,
+                    attendedSessions: 31,
+                  ),
+                ),
+                onBarcode: () {},
+                onWhatsApp: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byIcon(Icons.menu_book_outlined), findsNothing);
+      expect(find.byIcon(Icons.cake_outlined), findsOneWidget);
+      expect(find.byKey(AdminStudentTile.barcodeKey(1)), findsOneWidget);
+    });
+
+    testWidgets('never fakes counters when the payload omits them', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(
+          Center(
+            child: SizedBox(
+              width: 390,
+              child: AdminStudentTile(
+                student: _row(),
+                onBarcode: () {},
+                onWhatsApp: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.menu_book_outlined), findsNothing);
+      expect(find.byIcon(Icons.event_available_outlined), findsNothing);
     });
   });
 

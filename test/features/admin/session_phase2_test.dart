@@ -84,44 +84,164 @@ void main() {
     expect(adapter.paths, contains('/sessions/7/roster'));
     expect(adapter.paths, contains('/sessions/7/attendance'));
     expect(adapter.paths, contains('/sessions/7/records'));
+    // Old servers omit `permissions`, so the normal attendance UI stays.
+    expect(find.text('الحضور اللحظي'), findsOneWidget);
+    expect(find.text('لا صلاحية للحضور'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  test('filters and sorts compose without extra reads', () {
+  testWidgets('sort by تسميعات uses the backend roster stats', (tester) async {
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('session-sort-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('تسميعات'), findsOneWidget);
+    await tester.tap(find.text('تسميعات'));
+    await tester.pumpAndSettle();
+
+    // بدر has 0 records, أحمد has 3 → أحمد first.
+    final first = tester
+        .getTopLeft(find.byKey(const ValueKey('session-member-2')))
+        .dy;
+    final second = tester
+        .getTopLeft(find.byKey(const ValueKey('session-member-1')))
+        .dy;
+    expect(first, lessThan(second));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('تسميعات filter treats a backend zero as a real zero', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('session-filter-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('تسميعات'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('session-filter-pages-with')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('session-filter-apply')));
+    await tester.pumpAndSettle();
+
+    // بدر pages = 0 is sent by the server; it is filtered out, not guessed.
+    expect(find.byKey(const ValueKey('session-member-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('session-member-1')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('record-only permissions show the session and its records', (
+    tester,
+  ) async {
+    adapter.recordOnly = true;
+
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('لا صلاحية للحضور'), findsOneWidget);
+    expect(find.text('يمكنك الاطلاع على سجلات الجلسة فقط'), findsOneWidget);
+    expect(find.text('ملخص السجلات'), findsOneWidget);
+    expect(find.text('سجلات الجلسة'), findsOneWidget);
+    expect(find.text('بدر'), findsWidgets);
+
+    // No attendance marking, roster or attendance-only filters.
+    expect(find.text('الحضور اللحظي'), findsNothing);
+    expect(find.text('قائمة اليوم'), findsNothing);
+    expect(find.text('تسجيل الحضور (مسح + يدوي)'), findsNothing);
+    expect(find.byKey(const ValueKey('session-sort-button')), findsNothing);
+    expect(find.byKey(const ValueKey('session-filter-button')), findsNothing);
+    expect(find.byKey(const ValueKey('session-search-field')), findsNothing);
+
+    // Still one bundle request, no legacy reads and no error/retry page.
+    expect(
+      adapter.requests.where((uri) => uri.path == '/sessions/7/bundle'),
+      hasLength(1),
+    );
+    expect(adapter.paths, isNot(contains('/sessions/7/roster')));
+    expect(adapter.paths, isNot(contains('/sessions/7/attendance')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('summary shows attendance points and windows when sent', (
+    tester,
+  ) async {
+    adapter.summaryPoints = true;
+
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('نقاط الحضور: مبكر 2 · في الوقت 1 · متأخر 0'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('وقت الحضور: مبكر حتى 16:00 · متأخر من 16:20'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('summary omits points instead of inventing session defaults', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('نقاط الحضور'), findsNothing);
+    expect(find.textContaining('وقت الحضور'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('record-only state fits 320px', (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    adapter.recordOnly = true;
+
+    await tester.pumpWidget(_wrap(repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('لا صلاحية للحضور'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('backend roster stats drive filters and sorts; zeros are real', () {
     final views = buildSessionMemberViews(
       roster: const [
         AdminSessionMember(
           studentId: 1,
           name: 'بدر',
           barcode: 'm-1',
-          arrivalTime: null,
           category: AttendanceCategory.late,
           points: 3,
+          pages: 0,
+          recitations: 0,
+          tests: 2,
         ),
         AdminSessionMember(
           studentId: 2,
           name: 'أحمد',
           barcode: 'm-2',
-          arrivalTime: null,
           category: AttendanceCategory.absent,
           points: 0,
+          pages: 3,
+          recitations: 1,
+          tests: 0,
         ),
         AdminSessionMember(
           studentId: 3,
           name: 'تامر',
           barcode: 'm-3',
-          arrivalTime: null,
           category: AttendanceCategory.early,
           points: 5,
+          pages: 1,
+          recitations: 2,
+          tests: 1,
         ),
       ],
-      records: [
-        _record(id: 1, studentId: 1, kind: 'memorization', pages: 3),
-        _record(id: 2, studentId: 1, kind: 'recitation'),
-        _record(id: 3, studentId: 3, kind: 'memorization', pages: 2),
-        _record(id: 4, studentId: 3, kind: 'test'),
-        _record(id: 5, studentId: 2, kind: 'test'),
-      ],
+      records: const [],
       attendance: const [],
     );
 
@@ -135,6 +255,31 @@ void main() {
       1,
       3,
     ]);
+    // «تسميعات» = backend pages: 3, 1, 0.
+    expect(
+      ids(composeSessionMemberViews(views, sort: SessionListSort.records)),
+      [2, 3, 1],
+    );
+    expect(
+      ids(composeSessionMemberViews(views, sort: SessionListSort.recitations)),
+      [3, 2, 1],
+    );
+    expect(ids(composeSessionMemberViews(views, sort: SessionListSort.tests)), [
+      1,
+      3,
+      2,
+    ]);
+    // The zero row is excluded by a value filter — it is a real zero, not null.
+    expect(
+      ids(
+        composeSessionMemberViews(
+          views,
+          pagesFilter: SessionPagesFilter.withPages,
+          sort: SessionListSort.records,
+        ),
+      ),
+      [2, 3],
+    );
     expect(
       ids(
         composeSessionMemberViews(
@@ -145,37 +290,49 @@ void main() {
       ),
       [3, 1],
     );
-    expect(
-      ids(
-        composeSessionMemberViews(
-          views,
-          pagesFilter: SessionPagesFilter.withPages,
-          sort: SessionListSort.pages,
-        ),
-      ),
-      [1, 3],
-    );
-    expect(
-      ids(composeSessionMemberViews(views, sort: SessionListSort.recitations)),
-      [1, 2, 3],
-    );
-    expect(ids(composeSessionMemberViews(views, sort: SessionListSort.tests)), [
-      2,
-      3,
-      1,
-    ]);
-    // Category + points + pages + sort compose in one pass.
+    // Category + stats + sort compose in one pass.
     expect(
       ids(
         composeSessionMemberViews(
           views,
           category: AttendanceCategory.early,
-          pointsFilter: SessionPointsFilter.withPoints,
           pagesFilter: SessionPagesFilter.withPages,
-          sort: SessionListSort.pages,
         ),
       ),
       [3],
+    );
+  });
+
+  test('rows without backend stats derive them from the bundle records', () {
+    final views = buildSessionMemberViews(
+      roster: const [
+        AdminSessionMember(studentId: 1, name: 'بدر', barcode: 'm-1'),
+        AdminSessionMember(studentId: 2, name: 'أحمد', barcode: 'm-2'),
+        AdminSessionMember(studentId: 3, name: 'تامر', barcode: 'm-3'),
+      ],
+      records: [
+        _record(id: 1, studentId: 1, kind: 'memorization', pages: 3),
+        _record(id: 2, studentId: 1, kind: 'recitation'),
+        _record(id: 3, studentId: 1, kind: 'test'),
+        _record(id: 4, studentId: 2, kind: 'memorization'),
+        _record(id: 5, studentId: 2, kind: 'memorization'),
+      ],
+      attendance: const [],
+    );
+
+    expect([for (final v in views) v.pages], [1, 2, 0]);
+    expect([for (final v in views) v.recitations], [1, 0, 0]);
+    expect([for (final v in views) v.tests], [1, 0, 0]);
+    expect(views.every((v) => !v.hasStats), isTrue);
+    expect(
+      [
+        for (final v in composeSessionMemberViews(
+          views,
+          sort: SessionListSort.records,
+        ))
+          v.member.studentId,
+      ],
+      [2, 1, 3],
     );
   });
 
@@ -255,10 +412,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('تصفية القائمة'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('session-filter-apply')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('session-filter-apply')), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('session-filter-category-late')),
@@ -322,14 +476,8 @@ void main() {
       'أحمد',
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('session-member-2')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('session-member-1')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('session-member-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('session-member-1')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('session-member-2')));
     await tester.pumpAndSettle();
@@ -341,10 +489,7 @@ void main() {
       'بدر',
     );
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('session-member-2')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('session-member-2')), findsNothing);
     expect(find.text('1 محدد'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -424,10 +569,7 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const ValueKey('session-search-field')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('session-search-field')), findsOneWidget);
     // The filter sheet must render in the compact bottom-sheet host too.
     await tester.tap(find.byKey(const ValueKey('session-filter-button')));
     await tester.pumpAndSettle();
@@ -494,6 +636,8 @@ class _FakeAuthRepository extends AuthRepository {
 
 class _SessionAdapter implements HttpClientAdapter {
   bool bundleForbidden = false;
+  bool recordOnly = false;
+  bool summaryPoints = false;
   final List<Uri> requests = [];
 
   /// Overridable roster so the sheet-truncation path (more than the six
@@ -562,6 +706,9 @@ class _SessionAdapter implements HttpClientAdapter {
       'arrivalTime': '2026-01-02T16:25:00+03:00',
       'category': 'late',
       'points': 3,
+      'pages': 0,
+      'recitations': 0,
+      'tests': 2,
     },
     {
       'studentId': 2,
@@ -570,6 +717,9 @@ class _SessionAdapter implements HttpClientAdapter {
       'arrivalTime': null,
       'category': 'absent',
       'points': 0,
+      'pages': 3,
+      'recitations': 1,
+      'tests': 0,
     },
   ];
 
@@ -608,19 +758,49 @@ class _SessionAdapter implements HttpClientAdapter {
 
   Map<String, dynamic> get _bundle => {
     'session': _session,
-    'summary': {
-      'sessionId': 7,
-      'present': 1,
-      'absent': 1,
-      'total': 2,
-      'rosterSize': roster.length,
-      'absenteeIds': [2],
-      'attendance': {'early': 0, 'onTime': 0, 'late': 1, 'absent': 1},
-      'attendancePercent': 50.0,
-      'records': {'memorizations': 1, 'tests': 1},
-    },
-    'roster': roster,
-    'attendance': _attendance,
+    'summary': recordOnly ? _recordOnlySummary : _summary,
+    'roster': recordOnly ? const <Map<String, dynamic>>[] : roster,
+    'attendance': recordOnly ? const <Map<String, dynamic>>[] : _attendance,
     'records': _records,
+    if (recordOnly) 'permissions': const {'attendance': false, 'records': true},
+  };
+
+  Map<String, dynamic> get _summary => {
+    'sessionId': 7,
+    'present': 1,
+    'absent': 1,
+    'total': 2,
+    'rosterSize': roster.length,
+    'absenteeIds': [2],
+    'attendance': {'early': 0, 'onTime': 0, 'late': 1, 'absent': 1},
+    'attendancePercent': 50.0,
+    'records': {'memorizations': 1, 'tests': 1},
+    if (summaryPoints) ...{
+      'earlyPoints': 2,
+      'midPoints': 1,
+      'latePoints': 0,
+      'earlyUntil': '16:00:00',
+      'lateFrom': '16:20:00',
+    },
+  };
+
+  static const Map<String, dynamic> _recordOnlySummary = {
+    'sessionId': 7,
+    'present': 0,
+    'absent': 0,
+    'total': 0,
+    'rosterSize': 0,
+    'absenteeIds': [],
+    'attendance': null,
+    'attendancePercent': null,
+    'records': {
+      'memorization': 1,
+      'matn': 0,
+      'transactions': 0,
+      'memorizations': 1,
+      'recitations': 0,
+      'tajweed': 0,
+      'tests': 1,
+    },
   };
 }

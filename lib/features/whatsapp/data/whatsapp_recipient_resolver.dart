@@ -17,6 +17,31 @@ class WhatsAppPhone {
   final bool isPrimary;
 }
 
+/// The student identity that phase 3 attaches to every `GET /phones` row
+/// (`name`, `yearOfBirth`, `teams`). Filled from the phone batch itself so the
+/// sheet and the queue labels never need a profile read per student.
+class WhatsAppPhoneIdentity {
+  const WhatsAppPhoneIdentity({
+    required this.studentId,
+    this.name = '',
+    this.yearOfBirth,
+    this.teams = const [],
+  });
+
+  final int studentId;
+  final String name;
+  final int? yearOfBirth;
+  final List<AdminTeamRef> teams;
+
+  bool get hasName => name.trim().isNotEmpty;
+
+  /// Team names in payload order (`''` on old servers / unassigned students).
+  String get teamNames => [
+    for (final team in teams)
+      if (team.name.trim().isNotEmpty) team.name.trim(),
+  ].join(' · ');
+}
+
 class WhatsAppPhoneBook {
   WhatsAppPhoneBook(this.repository);
 
@@ -24,10 +49,17 @@ class WhatsAppPhoneBook {
   static const String studentLabel = 'الطالب';
   static const int fallbackConcurrency = 4;
 
+  /// The two number kinds Raqim messages: landline numbers are never sent.
+  static const List<String> messageTypes = ['parent', 'student'];
+
   final AdminRepository repository;
 
   final Map<int, List<WhatsAppPhone>> _cache = {};
+  final Map<int, WhatsAppPhoneIdentity> _identities = {};
   String? _countryCode;
+
+  /// Identity carried by the last `/phones` read for [studentId], if any.
+  WhatsAppPhoneIdentity? identityFor(int studentId) => _identities[studentId];
 
   Future<List<WhatsAppPhone>> numbersFor(int studentId) async {
     final cached = _cache[studentId];
@@ -76,16 +108,34 @@ class WhatsAppPhoneBook {
       }
     }
     for (final id in pending) {
-      final phones = _collect(grouped[id] ?? const [], code);
+      final rowsForId = grouped[id] ?? const <AdminPhoneRow>[];
+      _rememberIdentity(id, rowsForId);
+      final phones = _collect(rowsForId, code);
       _cache[id] = phones;
       result[id] = phones;
     }
     return result;
   }
 
+  /// Captures `name`/`teams` from the batch row; absent on old payloads, in
+  /// which case the resolver keeps its bounded fallback.
+  void _rememberIdentity(int studentId, List<AdminPhoneRow> rows) {
+    for (final row in rows) {
+      if (row.hasStudentIdentity || row.teams.isNotEmpty) {
+        _identities[studentId] = WhatsAppPhoneIdentity(
+          studentId: studentId,
+          name: row.name.trim(),
+          yearOfBirth: row.yearOfBirth,
+          teams: row.teams,
+        );
+        return;
+      }
+    }
+  }
+
   Future<List<AdminPhoneRow>?> _batchPhones(List<int> ids) async {
     try {
-      return await repository.phonesForStudents(ids);
+      return await repository.phonesForStudents(ids, types: messageTypes);
     } on ApiException {
       return null;
     } catch (_) {
@@ -99,6 +149,17 @@ class WhatsAppPhoneBook {
   ) async {
     try {
       final profile = await repository.studentProfile(studentId);
+      if (profile.profile.name.trim().isNotEmpty || profile.teams.isNotEmpty) {
+        _identities[studentId] = WhatsAppPhoneIdentity(
+          studentId: studentId,
+          name: profile.profile.name.trim(),
+          yearOfBirth: profile.profile.yearOfBirth,
+          teams: [
+            for (final team in profile.teams)
+              AdminTeamRef(id: team.id, name: team.name),
+          ],
+        );
+      }
       final rows = [
         for (final phone in profile.profile.phones)
           AdminPhoneRow(
@@ -224,7 +285,12 @@ class WhatsAppRecipientResolver {
     if (unique.isEmpty) return const [];
     final allPhones = await _allPhonesDefault();
     final phones = await phoneBook.numbersForStudents(unique);
-    await _ensureNames(unique);
+    // Only students that yielded a number become recipients; a phone-less id
+    // needs no name lookup at all.
+    await _ensureNames([
+      for (final id in unique)
+        if ((phones[id] ?? const <WhatsAppPhone>[]).isNotEmpty) id,
+    ]);
 
     final groups = <String, _RecipientGroup>{};
     for (final id in unique) {
@@ -274,24 +340,38 @@ class WhatsAppRecipientResolver {
         if (!_names.containsKey(id)) id,
     ];
     if (pending.isEmpty) return;
+
+    // Happy path: `/phones` already carried `name`, so no extra read at all.
+    for (final id in pending) {
+      final identity = phoneBook.identityFor(id);
+      if (identity != null && identity.hasName) {
+        _names[id] = identity.name.trim();
+      }
+    }
+    final missing = [
+      for (final id in pending)
+        if (!_names.containsKey(id)) id,
+    ];
+    if (missing.isEmpty) return;
+
+    // Bounded fallback for old `/phones` payloads (no identity) and for
+    // 403/404/405 servers: one batch read, then per-student profiles.
     try {
-      final rows = await repository.studentsByIds(pending);
+      final rows = await repository.studentsByIds(missing);
       final byId = {for (final row in rows) row.id: row.name.trim()};
-      for (final id in pending) {
+      for (final id in missing) {
         final name = byId[id];
         if (name != null && name.isNotEmpty) _names[id] = name;
       }
-      if (rows.isEmpty) await _fallbackNames(pending);
+      if (rows.isEmpty) await _fallbackNames(missing);
     } on ApiException catch (error) {
       if (_batchUnavailable(error)) {
-        await _fallbackNames(pending);
-      } else {
-        _fallbackPlaceholder(pending);
+        await _fallbackNames(missing);
       }
     } catch (_) {
-      await _fallbackNames(pending);
+      await _fallbackNames(missing);
     }
-    _fallbackPlaceholder(pending);
+    _fallbackPlaceholder(missing);
   }
 
   Future<void> _fallbackNames(List<int> ids) async {

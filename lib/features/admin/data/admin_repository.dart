@@ -2,6 +2,7 @@ import '../../student/domain/models/student_models.dart';
 import '../../student/domain/quran_units.dart';
 import '../../student/domain/student_stats.dart';
 import '../domain/admin_models.dart';
+import '../domain/student_filters.dart';
 
 /// Read/write surface used by the admin/supervisor screens.
 abstract class AdminRepository {
@@ -29,13 +30,37 @@ abstract class AdminRepository {
     AdminCourseSummary? base,
   });
   Future<LeaderboardResult> leaderboard(int courseId);
+
+  /// Course students tab (`GET /courses/{id}/students`).
+  ///
+  /// Always sends `include=stats` (filters are ignored without it). [sort] is
+  /// `points|attendance|pages|juz|name`; [order] `asc|desc`. On
+  /// 403/404/405/422 the repository returns the existing leaderboard mapping
+  /// with nullable stats instead of failing the tab.
+  Future<PagedResult<AdminCourseStudentRow>> courseStudents(
+    int courseId, {
+    bool includeStats = true,
+    String? sort,
+    String? order,
+    CourseStudentFilter? filters,
+    int page = 1,
+    int pageSize = 200,
+  });
   Future<AdminSessionRow?> lastSession();
   Future<List<AdminSessionRow>> courseSessions(int courseId);
   Future<AdminSessionRow> sessionRow(int sessionId);
   Future<StudentCourseBundle> studentCourseBundle(int courseId, int studentId);
 
   // ── Students / reference data ───────────────────────────────────────────
-  Future<List<AdminStudentRow>> students({String? query, int? teamId});
+  /// Full student read. [filter] is sent to the server for the facets the
+  /// backend supports and is also applied locally (additivity); the legacy
+  /// [query]/[teamId] path is unchanged when [filter] is null.
+  Future<List<AdminStudentRow>> students({
+    String? query,
+    int? teamId,
+    StudentFilter? filter,
+    bool includeCounters = false,
+  });
 
   /// Barcode value per student id (`GET /students/barcodes?format=json`).
   Future<Map<int, String>> barcodesFor(List<int> ids);
@@ -43,6 +68,8 @@ abstract class AdminRepository {
     String? query,
     int? teamId,
     bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
     int page = 1,
     int pageSize = 30,
   });
@@ -57,8 +84,20 @@ abstract class AdminRepository {
   /// Batch read (`GET /students?ids=`, chunks of 200, normal envelope).
   Future<List<AdminStudentRow>> studentsByIds(List<int> ids);
 
+  /// Batch read by team (`GET /students?teamIds=`, chunks of 50 team ids,
+  /// union scope, normal envelope). De-duped and name-sorted.
+  Future<List<AdminStudentRow>> studentsByTeamIds(
+    List<int> teamIds, {
+    int pageSize = 200,
+  });
+
   /// Batch phones (`GET /phones?studentIds=`, bare array, chunks of 200).
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids);
+  ///
+  /// [types] maps to `types=parent,student,landline`; omitted means all.
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  });
   Future<AdminStudentProfile> studentProfile(int id);
   Future<List<AdminTeamRow>> teams();
   Future<List<AdminTeacherRow>> teachers();
@@ -259,9 +298,36 @@ abstract class AdminRepository {
   /// `POST /students/{id}/activate`.
   Future<void> activateStudent(int studentId);
 
+  /// `PATCH /students/bulk` — activate/deactivate up to 200 students at once.
+  ///
+  /// `active:false` mirrors `DELETE /students/{id}`; `active:true` mirrors
+  /// `/activate`. Partial skips are returned, never thrown.
+  Future<AdminBulkStudentResult> bulkSetStudentsActive(
+    List<int> studentIds,
+    bool active,
+  );
+
+  /// `POST /students/bulk/teams` with `action=add` (idempotent server-side).
+  ///
+  /// Returns `{updated, skipped}`; `skipped[].reason` may be `forbidden` or
+  /// `typeConflict` (BR-604: one team per team type).
+  Future<AdminBulkStudentResult> bulkAddStudentsToTeam(
+    int teamId,
+    List<int> studentIds,
+  );
+
+  /// `POST /students/bulk/teams` with `action=remove`.
+  Future<AdminBulkStudentResult> bulkRemoveStudentsFromTeam(
+    int teamId,
+    List<int> studentIds,
+  );
+
   // ── Teams / teachers ────────────────────────────────────────────────────
   Future<AdminTeamRow?> team(int teamId);
   Future<List<AdminStudentRow>> teamStudents(int teamId);
+
+  /// Ids of a team's students (`GET /teams/{id}/students?idsOnly=1`).
+  Future<List<int>> teamStudentIds(int teamId);
   Future<void> addStudentsToTeam(int teamId, List<int> studentIds);
   Future<void> removeStudentsFromTeam(int teamId, List<int> studentIds);
 

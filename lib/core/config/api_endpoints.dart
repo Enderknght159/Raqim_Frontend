@@ -39,6 +39,7 @@ abstract class ApiEndpoints {
   // ── Students ────────────────────────────────────────────────────────────
   static const String students = '/students';
   static const String studentsBulk = '/students/bulk';
+  static const String studentsBulkTeams = '/students/bulk/teams';
   static const String studentsBarcodes = '/students/barcodes';
   static const String searchStudents = '/search/students';
   static const String phones = '/phones';
@@ -94,6 +95,7 @@ abstract class ApiEndpoints {
 
   static String courseDetail(int id) => '$courses/$id';
   static String courseSessions(int id) => '$courses/$id/sessions';
+  static String courseStudents(int id) => '$courses/$id/students';
   static String courseExams(int id) => '$courses/$id/exams';
   static String courseCertificates(int id) => '$courses/$id/certificates';
   static String courseLeaderboard(int id) => '$courses/$id/leaderboard';

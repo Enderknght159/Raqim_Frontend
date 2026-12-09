@@ -54,6 +54,7 @@ class StudentPhonesSheet extends StatefulWidget {
 }
 
 class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
+  late final WhatsAppPhoneBook _book;
   late final Future<Map<int, List<WhatsAppPhone>>> _phones;
 
   @override
@@ -62,8 +63,8 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
     // Reuse the composer's book when it hands one over: its cache already has
     // every phone (including empty results), so opening the sheet does not
     // re-read a profile per student to discover the same emptiness.
-    final book = widget.phoneBook ?? WhatsAppPhoneBook(widget.repository);
-    _phones = book.numbersForStudents([
+    _book = widget.phoneBook ?? WhatsAppPhoneBook(widget.repository);
+    _phones = _book.numbersForStudents([
       for (final student in widget.students) student.id,
     ]);
   }
@@ -71,11 +72,12 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final singleName = widget.students.length == 1
+        ? widget.students.first.name.trim()
+        : '';
     final title =
         widget.title ??
-        (widget.students.length == 1
-            ? 'أرقام ${widget.students.first.name}'
-            : 'الأرقام');
+        (singleName.isNotEmpty ? 'أرقام $singleName' : 'الأرقام');
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -165,22 +167,42 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
     List<WhatsAppPhone> phones,
   ) {
     final showName = widget.students.length > 1;
+    // `/phones` carries the student's own name/teams; prefer it when the row
+    // handed in is nameless (e.g. a stale list row), and never fetch again.
+    final identity = _book.identityFor(student.id);
+    final name = student.name.trim().isNotEmpty
+        ? student.name.trim()
+        : (identity?.name.trim() ?? '');
+    final teamNames = identity?.teamNames ?? '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (showName) ...[
+          if (showName || teamNames.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(
-              student.name,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                color: tokens.textPrimary,
-                fontWeight: FontWeight.w800,
+            if (showName)
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  color: tokens.textPrimary,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
+            if (teamNames.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  teamNames,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                ),
+              ),
             const SizedBox(height: 2),
           ],
           if (phones.isEmpty)

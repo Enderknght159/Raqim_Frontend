@@ -14,10 +14,10 @@ import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
-import '../../../student/domain/models/student_models.dart';
 import '../../data/admin_repository.dart';
 import '../../domain/admin_capabilities.dart';
 import '../../domain/admin_models.dart';
+import '../../domain/student_filters.dart';
 import '../../../../shared/permissions.dart';
 import '../admin_shell.dart';
 import '../widgets/certificate_editor_sheet.dart';
@@ -71,9 +71,11 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   final TextEditingController _studentSearch = TextEditingController();
 
-  _CourseStudentFilter _studentFilter = _CourseStudentFilter.all;
+  CourseStudentFilter _courseStudentFilters = const CourseStudentFilter();
 
-  _CourseStudentSort _studentSort = _CourseStudentSort.rank;
+  _CourseStudentSort _studentSort = _CourseStudentSort.points;
+
+  List<AdminTeamRow> _studentTeamChoices = const [];
 
   final ScrollController _sessionsScroll = ScrollController();
 
@@ -1270,26 +1272,99 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     if (saved == true && mounted) _bumpRevision();
   }
 
+  String get _studentFilterKey {
+    final query = _courseStudentFilters
+        .toQuery()
+        .entries
+        .map((entry) => '${entry.key}=${entry.value}')
+        .join('&');
+    return query.isEmpty ? 'all' : query;
+  }
+
   Widget _studentsSection(BuildContext context, AdminRepository repo) {
-    return AsyncSection<LeaderboardResult>(
-      cacheKey: 'admin-course-leaderboard-${widget.courseId}',
+    return AsyncSection<_CourseStudentsData>(
+      cacheKey:
+          'admin-course-students-${widget.courseId}-${_studentSort.name}-'
+          '$_studentFilterKey',
       cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 100),
-      load: () => repo.leaderboard(widget.courseId),
+      load: () => _loadCourseStudents(repo),
       skeleton: _tabSkeleton(rows: 4, showAction: false),
-      builder: (context, result) => _studentsTab(context, result.entries),
+      builder: (context, data) => _studentsTab(context, data),
     );
   }
 
-  Future<void> _pickStudentSort() async {
+  /// Prefer the course-student stats endpoint (rank + points + attendance,
+  /// pages and juz). When the response has no stats (old server or a
+  /// 403/404/405/422 fallback already mapped by the repository), reuse the
+  /// leaderboard mapping instead of ever faking zeros.
+  Future<_CourseStudentsData> _loadCourseStudents(AdminRepository repo) async {
+    try {
+      final page = await repo.courseStudents(
+        widget.courseId,
+        includeStats: true,
+        sort: _studentSort.serverKey,
+        order: _studentSort.order,
+        filters: _courseStudentFilters,
+        pageSize: 200,
+      );
+      final rows = page.items;
+      final statsPresent = rows.any((row) => row.hasStats);
+      if (rows.isNotEmpty && !statsPresent) {
+        return _leaderboardStudents(repo);
+      }
+      return _CourseStudentsData(
+        rows: rows,
+        hasStats:
+            statsPresent ||
+            (rows.isEmpty && AdminCapabilities.current.courseStudentStats),
+      );
+    } catch (_) {
+      return _leaderboardStudents(repo);
+    }
+  }
+
+  Future<_CourseStudentsData> _leaderboardStudents(AdminRepository repo) async {
+    try {
+      final board = await repo.leaderboard(widget.courseId);
+      final rows =
+          [
+            for (final entry in board.entries)
+              AdminCourseStudentRow(
+                student: AdminStudentRow(
+                  id: entry.student.id,
+                  name: entry.student.name,
+                  teamNames: '',
+                  yearOfBirth: entry.student.yearOfBirth,
+                ),
+                rank: entry.rank,
+                points: entry.points,
+              ),
+          ]..sort((a, b) {
+            if (_studentSort == _CourseStudentSort.name) {
+              return a.name.compareTo(b.name);
+            }
+            return b.points.compareTo(a.points);
+          });
+      return _CourseStudentsData(rows: rows, hasStats: false);
+    } catch (_) {
+      return const _CourseStudentsData(rows: [], hasStats: false);
+    }
+  }
+
+  Future<void> _pickStudentSort({required bool withStats}) async {
     final selected = await showSortSheet<_CourseStudentSort>(
       context,
       title: 'ترتيب الطلاب',
-      selected: _studentSort,
-      options: const [
+      selected: withStats
+          ? _studentSort
+          : (_studentSort == _CourseStudentSort.name
+                ? _CourseStudentSort.name
+                : _CourseStudentSort.points),
+      options: [
         (
-          value: _CourseStudentSort.rank,
+          value: _CourseStudentSort.points,
           label: 'النقاط',
           icon: Icons.leaderboard_outlined,
         ),
@@ -1298,42 +1373,97 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           label: 'الاسم',
           icon: Icons.sort_by_alpha,
         ),
+        if (withStats) ...[
+          (
+            value: _CourseStudentSort.attendance,
+            label: 'نسبة الحضور',
+            icon: Icons.percent,
+          ),
+          (
+            value: _CourseStudentSort.pages,
+            label: 'صفحات القرآن',
+            icon: Icons.menu_book_outlined,
+          ),
+          (
+            value: _CourseStudentSort.juz,
+            label: 'الأجزاء',
+            icon: Icons.auto_stories_outlined,
+          ),
+        ],
       ],
     );
-    if (selected != null && mounted) {
+    if (selected != null && mounted && selected != _studentSort) {
       setState(() => _studentSort = selected);
     }
   }
 
-  bool _matchesStudentFilter(StudentLeaderboardEntry entry, String query) {
-    if (query.isNotEmpty && !entry.student.name.toLowerCase().contains(query)) {
+  Future<void> _openStudentFilters({required bool withStats}) async {
+    var teams = _studentTeamChoices;
+    if (withStats && teams.isEmpty) {
+      try {
+        teams = await AdminRepositoryScope.of(context).teams();
+      } catch (_) {
+        teams = const [];
+      }
+      if (!mounted) return;
+      if (teams.isNotEmpty) setState(() => _studentTeamChoices = teams);
+    }
+    if (!mounted) return;
+    final result = await showAppSheet<CourseStudentFilter>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => _CourseStudentFilterSheet(
+        initial: _courseStudentFilters,
+        teams: withStats ? teams : const [],
+        withStats: withStats,
+      ),
+    );
+    if (result != null && mounted) {
+      setState(() => _courseStudentFilters = result);
+    }
+  }
+
+  List<AdminCourseStudentRow> _visibleStudents(_CourseStudentsData data) {
+    final query = _studentSearch.text.trim().toLowerCase();
+    return [
+      for (final row in data.rows)
+        if (_matchesCourseFilters(row, data.hasStats, query)) row,
+    ];
+  }
+
+  bool _matchesCourseFilters(
+    AdminCourseStudentRow row,
+    bool withStats,
+    String query,
+  ) {
+    if (query.isNotEmpty && !row.name.toLowerCase().contains(query)) {
       return false;
     }
-    return switch (_studentFilter) {
-      _CourseStudentFilter.all => true,
-      _CourseStudentFilter.withPoints => entry.points > 0,
-      _CourseStudentFilter.withoutPoints => entry.points <= 0,
-    };
-  }
-
-  int _compareStudents(StudentLeaderboardEntry a, StudentLeaderboardEntry b) {
-    switch (_studentSort) {
-      case _CourseStudentSort.rank:
-        return a.rank.compareTo(b.rank);
-      case _CourseStudentSort.name:
-        return a.student.name.compareTo(b.student.name);
+    final filters = _courseStudentFilters;
+    if (filters.minPoints != null && row.points < filters.minPoints!) {
+      return false;
     }
-  }
-
-  List<StudentLeaderboardEntry> _visibleStudents(
-    List<StudentLeaderboardEntry> entries,
-  ) {
-    final query = _studentSearch.text.trim().toLowerCase();
-    final filtered = <StudentLeaderboardEntry>[
-      for (final entry in entries)
-        if (_matchesStudentFilter(entry, query)) entry,
-    ]..sort(_compareStudents);
-    return filtered;
+    if (filters.hasPoints != null && (row.points > 0) != filters.hasPoints) {
+      return false;
+    }
+    if (filters.teamIds.isNotEmpty) {
+      final ids = row.student.teamIds;
+      if (ids.isEmpty || !ids.any(filters.teamIds.contains)) return false;
+    }
+    if (!withStats) return true;
+    if (filters.minAttendance != null &&
+        (row.attendancePercent ?? -1) < filters.minAttendance!) {
+      return false;
+    }
+    if (filters.minPages != null &&
+        (row.memorizedPages ?? -1) < filters.minPages!) {
+      return false;
+    }
+    if (filters.minJuz != null && (row.testedJuz ?? -1) < filters.minJuz!) {
+      return false;
+    }
+    return true;
   }
 
   /// Explicit «تحديد» entry point: opens selection mode with nothing picked,
@@ -1345,8 +1475,10 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   Widget _courseSelectionHeader(
     AppTokens tokens,
-    List<AdminStudentRow> visible,
-  ) {
+    List<AdminStudentRow> visible, {
+    VoidCallback? onSort,
+    bool sortActive = false,
+  }) {
     final allSelected =
         visible.isNotEmpty &&
         visible.every((row) => _studentSelection.contains(row.id));
@@ -1391,34 +1523,115 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
               style: TextStyle(color: tokens.brandText),
             ),
           ),
+          if (onSort != null)
+            IconButton(
+              key: const Key('course-selection-sort'),
+              tooltip: 'ترتيب',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(
+                Icons.sort,
+                size: 20,
+                color: tokens.brandText.withValues(
+                  alpha: sortActive ? 1 : 0.75,
+                ),
+              ),
+              onPressed: onSort,
+            ),
         ],
       ),
     );
   }
 
-  Widget _studentFilterChip(
-    AppTokens tokens,
-    _CourseStudentFilter value,
-    String label,
-  ) {
-    final active = _studentFilter == value;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 6),
-      child: AppChip(
-        label: label,
-        color: active ? tokens.brandText : tokens.textMuted,
-        onTap: value == _CourseStudentFilter.all
-            ? () => setState(() => _studentFilter = _CourseStudentFilter.all)
-            : () => setState(
-                () => _studentFilter = active
-                    ? _CourseStudentFilter.all
-                    : value,
-              ),
-      ),
-    );
+  String _teamName(int id) {
+    for (final team in _studentTeamChoices) {
+      if (team.id == id) return team.name;
+    }
+    return 'فريق $id';
   }
 
-  Widget _rankBadge(AppTokens tokens, int rank) {
+  List<Widget> _activeCourseFilterChips(AppTokens tokens, bool withStats) {
+    final filters = _courseStudentFilters;
+    final chips = <Widget>[];
+    void add(Key key, String label, CourseStudentFilter next) {
+      chips.add(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 6),
+          child: AppChip(
+            key: key,
+            label: label,
+            icon: Icons.close,
+            color: tokens.brandText,
+            onTap: () => setState(() => _courseStudentFilters = next),
+          ),
+        ),
+      );
+    }
+
+    if (filters.hasPoints != null) {
+      add(
+        const ValueKey('course-filter-chip-has-points'),
+        filters.hasPoints! ? 'له نقاط' : 'بلا نقاط',
+        filters.copyWith(clearHasPoints: true),
+      );
+    }
+    if (filters.minPoints != null) {
+      add(
+        const ValueKey('course-filter-chip-points'),
+        'النقاط ≥ ${filters.minPoints}',
+        filters.copyWith(clearPoints: true),
+      );
+    }
+    if (withStats && filters.minAttendance != null) {
+      add(
+        const ValueKey('course-filter-chip-attendance'),
+        'الحضور ≥ ${filters.minAttendance}%',
+        filters.copyWith(clearAttendance: true),
+      );
+    }
+    if (withStats && filters.minPages != null) {
+      add(
+        const ValueKey('course-filter-chip-pages'),
+        'الصفحات ≥ ${filters.minPages}',
+        filters.copyWith(clearPages: true),
+      );
+    }
+    if (withStats && filters.minJuz != null) {
+      add(
+        const ValueKey('course-filter-chip-juz'),
+        'الأجزاء ≥ ${filters.minJuz}',
+        filters.copyWith(clearJuz: true),
+      );
+    }
+    if (filters.teamIds.isNotEmpty) {
+      final label = filters.teamIds.length == 1
+          ? _teamName(filters.teamIds.first)
+          : '${filters.teamIds.length} فرق';
+      add(
+        const ValueKey('course-filter-chip-team'),
+        label,
+        filters.copyWith(teamIds: const []),
+      );
+    }
+    if (chips.length > 1) {
+      chips.add(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(end: 6),
+          child: AppChip(
+            key: const ValueKey('course-filter-chip-clear'),
+            label: 'مسح الكل',
+            icon: Icons.filter_alt_off_outlined,
+            color: tokens.textMuted,
+            onTap: () => setState(
+              () => _courseStudentFilters = const CourseStudentFilter(),
+            ),
+          ),
+        ),
+      );
+    }
+    return chips;
+  }
+
+  Widget _rankBadge(AppTokens tokens, int rank, int studentId) {
     final top = rank >= 1 && rank <= 3;
     final color = switch (rank) {
       1 => tokens.reward,
@@ -1427,6 +1640,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       _ => tokens.textMuted,
     };
     return Container(
+      key: ValueKey('course-rank-$studentId'),
       width: 28,
       height: 28,
       alignment: Alignment.center,
@@ -1446,36 +1660,41 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  String _studentMeta(AdminStudentRow row, StudentLeaderboardEntry entry) {
-    final parts = <String>[
-      '${entry.points} نقطة',
-      if (entry.student.yearOfBirth != null)
-        'ميلاد ${entry.student.yearOfBirth}',
-    ];
-    final advanced = _advancedMeta(row);
-    if (advanced != null) parts.add(advanced);
+  String _studentMeta(AdminCourseStudentRow row, bool withStats) {
+    final parts = <String>['${row.points} نقطة'];
+    if (withStats) {
+      final attended = row.attendedSessions;
+      final total = row.sessionsCount;
+      final percent = row.attendancePercent;
+      if (attended != null && total != null) {
+        parts.add(
+          percent == null
+              ? 'حضر $attended/$total'
+              : 'حضر $attended/$total (${_percentLabel(percent)})',
+        );
+      } else if (percent != null) {
+        parts.add('حضور ${_percentLabel(percent)}');
+      }
+      if (row.memorizedPages != null) {
+        parts.add('${row.memorizedPages} صفحة');
+      }
+      if (row.testedJuz != null) parts.add('${row.testedJuz} جزء');
+    }
+    if (row.student.yearOfBirth != null) {
+      parts.add('ميلاد ${row.student.yearOfBirth}');
+    }
     return parts.join(' • ');
   }
 
-  /// Advanced course stats stay hidden until the backend exposes them through
-  /// `AdminCapabilities.courseStudentStats`; a null counter is never a zero.
-  String? _advancedMeta(AdminStudentRow row) {
-    if (!AdminCapabilities.current.courseStudentStats) return null;
-    final counters = row.counters;
-    if (counters == null) return null;
-    final parts = <String>[
-      if (counters.attendedSessions != null)
-        'حضر ${counters.attendedSessions}',
-      if (counters.memorizedPages != null)
-        '${counters.memorizedPages} صفحة',
-      if (counters.testedJuz != null) '${counters.testedJuz} جزء',
-    ];
-    return parts.isEmpty ? null : parts.join(' • ');
+  String _percentLabel(double value) {
+    final rounded = value.roundToDouble();
+    final text = (value - rounded).abs() < 0.05
+        ? rounded.toInt().toString()
+        : value.toStringAsFixed(1);
+    return '$text%';
   }
 
-  Future<void> _showBarcodesFor(
-    List<({int id, String name})> students,
-  ) async {
+  Future<void> _showBarcodesFor(List<({int id, String name})> students) async {
     if (students.isEmpty || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -1537,39 +1756,33 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  Widget _studentsTab(
-    BuildContext context,
-    List<StudentLeaderboardEntry> entries,
-  ) {
+  Widget _studentsTab(BuildContext context, _CourseStudentsData data) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
     final canMessages = hasAnyAbility(context, const ['messagesExport']);
     final courseName =
         ScreenCache.instance.read<AdminCourseSummary>(_overviewKey)?.name ??
         'الدورة';
-    final pointsById = {
-      for (final entry in entries) entry.student.id: entry.points,
-    };
+    final pointsById = {for (final row in data.rows) row.id: row.points};
+    final filterCount = _courseStudentFilters.activeCount;
     return ListenableBuilder(
       listenable: _studentSelection,
       builder: (context, _) {
-        final visible = _visibleStudents(entries);
-        final rows = [
-          for (final entry in visible)
-            AdminStudentRow(
-              id: entry.student.id,
-              name: entry.student.name,
-              teamNames: '',
-              yearOfBirth: entry.student.yearOfBirth,
-            ),
-        ];
+        final visible = _visibleStudents(data);
+        final rows = [for (final row in visible) row.student];
         final selecting = _studentSelection.active;
+        final chips = _activeCourseFilterChips(tokens, data.hasStats);
         return Column(
           children: [
             SizedBox(
               height: 60,
               child: selecting
-                  ? _courseSelectionHeader(tokens, rows)
+                  ? _courseSelectionHeader(
+                      tokens,
+                      rows,
+                      onSort: () => _pickStudentSort(withStats: data.hasStats),
+                      sortActive: _studentSort != _CourseStudentSort.points,
+                    )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
                       child: Row(
@@ -1591,8 +1804,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
                                 ),
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
                               onPressed: () =>
                                   _startCourseSelection(rows.first),
@@ -1615,11 +1827,12 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                             tooltip: 'ترتيب',
                             icon: Icon(
                               Icons.sort,
-                              color: _studentSort == _CourseStudentSort.rank
+                              color: _studentSort == _CourseStudentSort.points
                                   ? null
                                   : tokens.brandText,
                             ),
-                            onPressed: _pickStudentSort,
+                            onPressed: () =>
+                                _pickStudentSort(withStats: data.hasStats),
                           ),
                         ],
                       ),
@@ -1631,37 +1844,39 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                 controller: _studentSearch,
                 textInputAction: TextInputAction.search,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
                   hintText: 'ابحث باسم الطالب',
-                  prefixIcon: Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: IconButton(
+                    key: const Key('course-filter-open'),
+                    tooltip: 'تصفية الطلاب',
+                    icon: Badge(
+                      isLabelVisible: filterCount > 0,
+                      label: Text('$filterCount'),
+                      child: Icon(
+                        Icons.filter_alt_outlined,
+                        size: 20,
+                        color: filterCount > 0
+                            ? tokens.brandText
+                            : tokens.textMuted,
+                      ),
+                    ),
+                    onPressed: () =>
+                        _openStudentFilters(withStats: data.hasStats),
+                  ),
                 ),
               ),
             ),
-            SizedBox(
-              height: 34,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  _studentFilterChip(
-                    tokens,
-                    _CourseStudentFilter.all,
-                    'الكل',
-                  ),
-                  _studentFilterChip(
-                    tokens,
-                    _CourseStudentFilter.withPoints,
-                    'له نقاط',
-                  ),
-                  _studentFilterChip(
-                    tokens,
-                    _CourseStudentFilter.withoutPoints,
-                    'بلا نقاط',
-                  ),
-                ],
+            if (chips.isNotEmpty)
+              SizedBox(
+                height: 34,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: chips,
+                ),
               ),
-            ),
             Expanded(
               child: Stack(
                 children: [
@@ -1669,7 +1884,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                     child: visible.isEmpty
                         ? Center(
                             child: Text(
-                              entries.isEmpty
+                              data.rows.isEmpty
                                   ? 'لا طلاب في هذه الدورة'
                                   : 'لا نتائج',
                             ),
@@ -1678,13 +1893,13 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
                             itemCount: visible.length,
                             itemBuilder: (context, index) {
-                              final entry = visible[index];
-                              final row = rows[index];
+                              final stat = visible[index];
+                              final row = stat.student;
                               return AdminStudentTile(
                                 key: ValueKey('course-student-${row.id}'),
                                 student: row,
-                                leading: _rankBadge(tokens, entry.rank),
-                                meta: _studentMeta(row, entry),
+                                leading: _rankBadge(tokens, stat.rank, row.id),
+                                meta: _studentMeta(stat, data.hasStats),
                                 selecting: selecting,
                                 selected: _studentSelection.contains(row.id),
                                 onTap: () {
@@ -1698,10 +1913,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                                     _studentSelection.begin(row.id, row),
                                 onBarcode: canBarcode
                                     ? () => _showBarcodesFor([
-                                        (
-                                          id: entry.student.id,
-                                          name: entry.student.name,
-                                        ),
+                                        (id: row.id, name: row.name),
                                       ])
                                     : null,
                                 onWhatsApp: canMessages
@@ -1766,9 +1978,240 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   }
 }
 
-enum _CourseStudentFilter { all, withPoints, withoutPoints }
+/// Course-tab payload: rows plus whether the advanced stats are real.
+class _CourseStudentsData {
+  const _CourseStudentsData({required this.rows, required this.hasStats});
 
-/// Leaderboard sorts available from the payload: points (= rank) and name.
-/// Pages/sessions sorts stay hidden until the leaderboard exposes non-null
-/// counters under `AdminCapabilities.current.courseStudentStats`.
-enum _CourseStudentSort { rank, name }
+  final List<AdminCourseStudentRow> rows;
+  final bool hasStats;
+}
+
+/// Sort keys understood by `GET /courses/{id}/students`.
+enum _CourseStudentSort {
+  points('points', 'desc'),
+  name('name', 'asc'),
+  attendance('attendance', 'desc'),
+  pages('pages', 'desc'),
+  juz('juz', 'desc');
+
+  const _CourseStudentSort(this.serverKey, this.order);
+
+  final String serverKey;
+  final String order;
+}
+
+/// Staged sheet: every facet is edited locally and applied in one request.
+class _CourseStudentFilterSheet extends StatefulWidget {
+  const _CourseStudentFilterSheet({
+    required this.initial,
+    required this.teams,
+    required this.withStats,
+  });
+
+  final CourseStudentFilter initial;
+  final List<AdminTeamRow> teams;
+  final bool withStats;
+
+  @override
+  State<_CourseStudentFilterSheet> createState() =>
+      _CourseStudentFilterSheetState();
+}
+
+class _CourseStudentFilterSheetState extends State<_CourseStudentFilterSheet> {
+  late final TextEditingController _points;
+  late final TextEditingController _attendance;
+  late final TextEditingController _pages;
+  late final TextEditingController _juz;
+  late bool? _hasPoints;
+  late Set<int> _teamIds;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    _points = TextEditingController(text: initial.minPoints?.toString() ?? '');
+    _attendance = TextEditingController(
+      text: initial.minAttendance?.toString() ?? '',
+    );
+    _pages = TextEditingController(text: initial.minPages?.toString() ?? '');
+    _juz = TextEditingController(text: initial.minJuz?.toString() ?? '');
+    _hasPoints = initial.hasPoints;
+    _teamIds = {...initial.teamIds};
+  }
+
+  @override
+  void dispose() {
+    _points.dispose();
+    _attendance.dispose();
+    _pages.dispose();
+    _juz.dispose();
+    super.dispose();
+  }
+
+  int? _value(TextEditingController controller) {
+    final text = controller.text.trim();
+    if (text.isEmpty) return null;
+    return int.tryParse(text);
+  }
+
+  CourseStudentFilter get _result => CourseStudentFilter(
+    query: widget.initial.query,
+    teamIds: _teamIds.toList(),
+    minPoints: _value(_points),
+    minAttendance: widget.withStats ? _value(_attendance) : null,
+    minPages: widget.withStats ? _value(_pages) : null,
+    minJuz: widget.withStats ? _value(_juz) : null,
+    hasPoints: _hasPoints,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final labelStyle = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted);
+    Widget numberField(String label, Key key, TextEditingController value) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          key: key,
+          controller: value,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(isDense: true, labelText: label),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            bottom: 20 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'تصفية الطلاب',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('course-filter-close'),
+                      tooltip: 'إغلاق',
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+                numberField(
+                  'الحد الأدنى للنقاط',
+                  const Key('course-filter-min-points'),
+                  _points,
+                ),
+                if (widget.withStats) ...[
+                  numberField(
+                    'الحد الأدنى لنسبة الحضور (%)',
+                    const Key('course-filter-min-attendance'),
+                    _attendance,
+                  ),
+                  numberField(
+                    'الحد الأدنى لصفحات القرآن',
+                    const Key('course-filter-min-pages'),
+                    _pages,
+                  ),
+                  numberField(
+                    'الحد الأدنى للأجزاء',
+                    const Key('course-filter-min-juz'),
+                    _juz,
+                  ),
+                ],
+                Text('النقاط', style: labelStyle),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      key: const Key('course-filter-has-points-any'),
+                      label: const Text('الكل'),
+                      selected: _hasPoints == null,
+                      onSelected: (_) => setState(() => _hasPoints = null),
+                    ),
+                    ChoiceChip(
+                      key: const Key('course-filter-has-points-yes'),
+                      label: const Text('له نقاط'),
+                      selected: _hasPoints == true,
+                      onSelected: (_) => setState(() => _hasPoints = true),
+                    ),
+                    ChoiceChip(
+                      key: const Key('course-filter-has-points-no'),
+                      label: const Text('بلا نقاط'),
+                      selected: _hasPoints == false,
+                      onSelected: (_) => setState(() => _hasPoints = false),
+                    ),
+                  ],
+                ),
+                if (widget.teams.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text('الفريق', style: labelStyle),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final team in widget.teams)
+                        FilterChip(
+                          key: Key('course-filter-team-${team.id}'),
+                          label: Text(team.name),
+                          selected: _teamIds.contains(team.id),
+                          onSelected: (selected) => setState(() {
+                            if (selected) {
+                              _teamIds.add(team.id);
+                            } else {
+                              _teamIds.remove(team.id);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        key: const Key('course-filter-clear'),
+                        onPressed: () => Navigator.of(
+                          context,
+                        ).pop(const CourseStudentFilter()),
+                        child: const Text('مسح الكل'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AppButton(
+                        key: const Key('course-filter-apply'),
+                        label: 'تطبيق',
+                        onPressed: () => Navigator.of(context).pop(_result),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

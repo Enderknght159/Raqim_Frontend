@@ -8,6 +8,7 @@ import '../../student/domain/models/student_models.dart';
 import '../../student/domain/quran_units.dart';
 import '../../student/domain/student_stats.dart';
 import '../domain/admin_models.dart';
+import '../domain/student_filters.dart';
 import 'admin_repository.dart';
 
 /// API-backed implementation of [AdminRepository].
@@ -611,6 +612,120 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   }
 
   @override
+  Future<PagedResult<AdminCourseStudentRow>> courseStudents(
+    int courseId, {
+    bool includeStats = true,
+    String? sort,
+    String? order,
+    CourseStudentFilter? filters,
+    int page = 1,
+    int pageSize = 200,
+  }) async {
+    try {
+      // Filters are IGNORED by the backend without `include=stats`, so the
+      // stats include is always sent (the report's contract caveat #2).
+      final json = await getMap(
+        ApiEndpoints.courseStudents(courseId),
+        query: {
+          'include': 'stats',
+          'page': page,
+          'page_size': pageSize,
+          if (sort != null && sort.isNotEmpty) 'sort': sort,
+          if (order != null && order.isNotEmpty) 'order': order,
+          ...?filters?.toQuery(),
+        },
+      );
+      final rows = [
+        for (final item in asMapList(json['results']))
+          _courseStudentFrom(item),
+      ];
+      return PagedResult(
+        items: rows,
+        page: page,
+        hasMore: json['next'] != null,
+        total: asInt(json['count']),
+      );
+    } on ApiException catch (error) {
+      if (error.statusCode == 403 ||
+          error.statusCode == 404 ||
+          error.statusCode == 405 ||
+          error.statusCode == 422) {
+        return _courseStudentsFromLeaderboard(
+          courseId,
+          sort: sort,
+          filters: filters,
+          page: page,
+          pageSize: pageSize,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  AdminCourseStudentRow _courseStudentFrom(Map<String, dynamic> item) {
+    final student = asMap(item['student']);
+    int? optionalInt(String key) =>
+        item[key] == null ? null : asInt(item[key]);
+    return AdminCourseStudentRow(
+      student: _studentRowFrom(student),
+      rank: asInt(item['rank']),
+      points: asInt(item['points']),
+      attendedSessions: optionalInt('attendedSessions'),
+      sessionsCount: optionalInt('sessionsCount'),
+      attendancePercent: item['attendancePercent'] == null
+          ? null
+          : asDouble(item['attendancePercent']),
+      memorizedPages: optionalInt('memorizedPages'),
+      testedJuz: optionalInt('testedJuz'),
+    );
+  }
+
+  /// Old server / missing stats permission: reuse the existing leaderboard
+  /// read (rank + points only) instead of failing the course tab.
+  Future<PagedResult<AdminCourseStudentRow>> _courseStudentsFromLeaderboard(
+    int courseId, {
+    String? sort,
+    CourseStudentFilter? filters,
+    required int page,
+    required int pageSize,
+  }) async {
+    final leaderboard = await this.leaderboard(courseId);
+    var rows = <AdminCourseStudentRow>[
+      for (final entry in leaderboard.entries)
+        AdminCourseStudentRow(
+          student: AdminStudentRow(
+            id: entry.student.id,
+            name: entry.student.name,
+            teamNames: '',
+            yearOfBirth: entry.student.yearOfBirth,
+          ),
+          rank: entry.rank,
+          points: entry.points,
+        ),
+    ];
+    final query = filters?.query.trim() ?? '';
+    if (query.isNotEmpty) {
+      rows = rows.where((row) => studentMatchesQuery(row.student, query)).toList();
+    }
+    if (sort == 'name') {
+      rows.sort((a, b) => a.name.compareTo(b.name));
+    } else {
+      rows.sort((a, b) => b.points.compareTo(a.points));
+    }
+    final start = (page - 1) * pageSize;
+    final end = (start + pageSize).clamp(0, rows.length);
+    final items = start >= rows.length
+        ? const <AdminCourseStudentRow>[]
+        : rows.sublist(start, end);
+    return PagedResult(
+      items: items,
+      page: page,
+      hasMore: end < rows.length,
+      total: rows.length,
+    );
+  }
+
+  @override
   Future<AdminSessionRow?> lastSession() async {
     try {
       final json = await getMap(ApiEndpoints.sessionsLast);
@@ -736,6 +851,10 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         .map((t) => asString(t['name']))
         .where((n) => n.isNotEmpty)
         .toList();
+    final teamIds = [
+      for (final team in teams)
+        if (asInt(team['id']) > 0) asInt(team['id']),
+    ];
     final fallback = fallbackTeamName.trim();
     return AdminStudentRow(
       id: asInt(item['id']),
@@ -749,6 +868,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       teamList: names.isNotEmpty
           ? names
           : (fallback.isEmpty ? const <String>[] : [fallback]),
+      teamIds: teamIds,
       counters: item['counters'] is Map
           ? StudentCounters.fromJson(asMap(item['counters']))
           : null,
@@ -771,10 +891,33 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     String? query,
     int? teamId,
     bool? active,
+    StudentFilter? filter,
+    bool includeCounters = false,
     int page = 1,
     int pageSize = 30,
   }) async {
-    final q = query?.trim() ?? '';
+    final q = (filter?.query ?? query)?.trim() ?? '';
+    if (filter != null) {
+      // Phase-3 server path: every expressible facet goes to `/students`.
+      // Non-expressible facets (noTeam, team/status sort) still need the
+      // full-read path in the screen; this method never silently drops them.
+      final params = <String, dynamic>{
+        'page': page,
+        'page_size': pageSize,
+        ...filter.toQuery(),
+        if (includeCounters || filter.needsCounters) 'counters': 1,
+      };
+      final json = await getMap(ApiEndpoints.students, query: params);
+      final rows = asMapList(
+        json['results'],
+      ).map((item) => _studentRowFrom(item)).toList();
+      return PagedResult(
+        items: rows,
+        page: page,
+        hasMore: json['next'] != null,
+        total: asInt(json['count']),
+      );
+    }
     if (teamId != null) {
       final items = await _safeGetList(ApiEndpoints.teamStudents(teamId));
       final teams = await _allTeams();
@@ -802,6 +945,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       'page_size': pageSize,
       if (q.isNotEmpty) 'search': q,
       if (active != null) 'active': active ? 'true' : 'false',
+      if (includeCounters) 'counters': 1,
     };
     final json = await getMap(ApiEndpoints.students, query: queryParams);
     var rows = asMapList(
@@ -922,12 +1066,50 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   }
 
   @override
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+  Future<List<AdminStudentRow>> studentsByTeamIds(
+    List<int> teamIds, {
+    int pageSize = 200,
+  }) async {
+    final unique = <int>{
+      for (final id in teamIds)
+        if (id > 0) id,
+    }.toList();
+    if (unique.isEmpty) return const [];
+    final rows = <AdminStudentRow>[];
+    final seen = <int>{};
+    // `/students?teamIds=` caps the list at 50 ids.
+    const teamChunk = 50;
+    for (var start = 0; start < unique.length; start += teamChunk) {
+      final end = (start + teamChunk).clamp(0, unique.length);
+      final chunk = unique.sublist(start, end);
+      final items = await getAllPages(
+        ApiEndpoints.students,
+        query: {'teamIds': chunk.join(',')},
+        pageSize: pageSize,
+      );
+      for (final item in items) {
+        final row = _studentRowFrom(item);
+        if (seen.add(row.id)) rows.add(row);
+      }
+    }
+    rows.sort((a, b) => a.name.compareTo(b.name));
+    return rows;
+  }
+
+  @override
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  }) async {
     final unique = <int>{
       for (final id in ids)
         if (id > 0) id,
     }.toList();
     if (unique.isEmpty) return const [];
+    final typeParam = [
+      for (final type in (types ?? const <String>[]))
+        if (type.trim().isNotEmpty) type.trim(),
+    ].join(',');
     final rows = <AdminPhoneRow>[];
     for (var start = 0; start < unique.length; start += _batchCap) {
       final end = (start + _batchCap).clamp(0, unique.length);
@@ -936,7 +1118,10 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         // `GET /phones` is a BARE ARRAY — never unwrap `results`.
         final items = await getList(
           ApiEndpoints.phones,
-          query: {'studentIds': chunk.join(',')},
+          query: {
+            'studentIds': chunk.join(','),
+            if (typeParam.isNotEmpty) 'types': typeParam,
+          },
         );
         rows.addAll([
           for (final item in items.whereType<Map>())
@@ -957,9 +1142,24 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   }
 
   @override
-  Future<List<AdminStudentRow>> students({String? query, int? teamId}) async {
-    final filtered = teamId != null || (query?.trim().isNotEmpty ?? false);
-    if (filtered) return _fetchStudents(query: query, teamId: teamId);
+  Future<List<AdminStudentRow>> students({
+    String? query,
+    int? teamId,
+    StudentFilter? filter,
+    bool includeCounters = false,
+  }) async {
+    final filtered =
+        filter != null ||
+        teamId != null ||
+        (query?.trim().isNotEmpty ?? false);
+    if (filtered) {
+      return _fetchStudents(
+        query: query,
+        teamId: teamId,
+        filter: filter,
+        includeCounters: includeCounters,
+      );
+    }
     final cached = _studentRowsCache;
     if (cached != null &&
         _studentRowsAt != null &&
@@ -967,7 +1167,12 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       return List<AdminStudentRow>.of(cached);
     }
     final epoch = _studentCacheEpoch;
-    final rows = await _fetchStudents(query: query, teamId: teamId);
+    final rows = await _fetchStudents(
+      query: query,
+      teamId: teamId,
+      filter: filter,
+      includeCounters: includeCounters,
+    );
     if (epoch == _studentCacheEpoch) {
       _studentRowsCache = List<AdminStudentRow>.unmodifiable(rows);
       _studentRowsAt = DateTime.now();
@@ -998,16 +1203,37 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   Future<List<AdminStudentRow>> _fetchStudents({
     String? query,
     int? teamId,
+    StudentFilter? filter,
+    bool includeCounters = false,
   }) async {
+    final effectiveQuery = (filter?.query ?? query)?.trim() ?? '';
+    final effectiveTeamIds = filter != null
+        ? filter.effectiveTeamIds
+        : (teamId == null ? const <int>[] : <int>[teamId]);
+    final wantsCounters =
+        includeCounters || (filter?.needsCounters ?? false);
     var fallbackTeamName = '';
     List<Map<String, dynamic>> items;
-    if (teamId != null) {
+    if (filter != null) {
+      // Send every expressible facet server-side; the local
+      // [StudentFilter.matches] keeps additivity and covers `noTeam` plus the
+      // team/status sorts the server cannot express.
+      items = await getAllPages(
+        ApiEndpoints.students,
+        query: {
+          ...filter.toQuery(includeText: false),
+          if (wantsCounters) 'counters': 1,
+        },
+      );
+    } else if (teamId != null) {
       items = await _safeGetList(ApiEndpoints.teamStudents(teamId));
       final teams = await _allTeams();
       final team = teams.where((t) => asInt(t['id']) == teamId).firstOrNull;
       if (team != null) fallbackTeamName = asString(team['name']);
     } else {
-      items = await _allStudents();
+      items = wantsCounters
+          ? await getAllPages(ApiEndpoints.students, query: {'counters': 1})
+          : await _allStudents();
     }
     var mapped = items
         .map(
@@ -1015,18 +1241,20 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         )
         .toList();
 
-    if (query != null && query.trim().isNotEmpty) {
-      final q = query.trim();
-      final local = mapped.where((row) => studentMatchesQuery(row, q)).toList();
+    if (effectiveQuery.isNotEmpty) {
+      final local = filter != null
+          ? mapped.where(filter.matches).toList()
+          : mapped.where((row) => studentMatchesQuery(row, effectiveQuery)).toList();
       final ids = local.map((row) => row.id).toSet();
       // Phone numbers are not part of the student list resource; use the
       // dedicated lookup when the query looks like a phone/id.
-      if (RegExp(r'^[0-9+]{5,}$').hasMatch(q) && teamId == null) {
+      if (RegExp(r'^[0-9+]{5,}$').hasMatch(effectiveQuery) &&
+          effectiveTeamIds.isEmpty) {
         try {
           final raw = await postDynamic(
             ApiEndpoints.searchStudents,
             data: {
-              'queries': [q],
+              'queries': [effectiveQuery],
             },
           );
           final results = raw is List ? raw : [raw];
@@ -1037,19 +1265,19 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
             final id = asInt(map['id']);
             if (id == 0 || ids.contains(id)) continue;
             final teamNames = _teamNamesFromPayload(map['teams']);
-            local.add(
-              AdminStudentRow(
-                id: id,
-                name: asString(map['name']),
-                teamNames: teamNames.join(' · '),
-                teamList: teamNames,
-                barcode: '',
-                yearOfBirth: map['yearOfBirth'] == null
-                    ? null
-                    : asInt(map['yearOfBirth']),
-                active: true,
-              ),
+            final row = AdminStudentRow(
+              id: id,
+              name: asString(map['name']),
+              teamNames: teamNames.join(' · '),
+              teamList: teamNames,
+              barcode: '',
+              yearOfBirth: map['yearOfBirth'] == null
+                  ? null
+                  : asInt(map['yearOfBirth']),
+              active: true,
             );
+            if (filter != null && !filter.matches(row)) continue;
+            local.add(row);
             ids.add(id);
           }
         } catch (_) {
@@ -1058,8 +1286,13 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         }
       }
       mapped = local;
+    } else if (filter != null) {
+      mapped = mapped.where(filter.matches).toList();
     }
-    mapped.sort((a, b) => a.name.compareTo(b.name));
+    mapped.sort(
+      filter?.compare ??
+          (AdminStudentRow a, AdminStudentRow b) => a.name.compareTo(b.name),
+    );
     return mapped;
   }
 
@@ -1209,9 +1442,6 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         : typeById[asInt(team['teamTypeId'] ?? team['typeId'])] ??
               const <String, dynamic>{};
     final rawPermissions = type['permissions'];
-    final permissions = rawPermissions is Map
-        ? Map<String, dynamic>.from(rawPermissions)
-        : type;
     final teacherIdRaw = asInt(team['teacherId']);
     final rawTeacher = asMap(team['teacher']);
     final teacherName =
@@ -1229,11 +1459,10 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           ? 'custom'
           : asString(type['kind']),
       typeIsSystem: type['isSystem'] == true,
-      typePermissions: TeamTypePermissions(
-        quranTasmi: permissions['quranTasmi'] == true,
-        matn: permissions['matn'] == true,
-        attendance: permissions['attendance'] == true,
-        points: permissions['points'] == true,
+      typePermissions: TeamTypePermissions.fromJson(
+        rawPermissions is Map || rawPermissions is List
+            ? rawPermissions
+            : type,
       ),
       teacherName: teacherName,
       teacherId: teacherIdRaw == 0 ? null : teacherIdRaw,
@@ -1545,10 +1774,9 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
               ? 'custom'
               : asString(item['kind']),
           teamTypeIsSystem: item['isSystem'] == true,
+          teamTypeTeamsCount: asInt(item['teamsCount']),
           teamTypePermissions: TeamTypePermissions.fromJson(
-            item['permissions'] is Map
-                ? Map<String, dynamic>.from(item['permissions'] as Map)
-                : null,
+            item['permissions'],
           ),
         ),
     ];
@@ -1749,7 +1977,10 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     return [for (final item in items) _sessionMemberFrom(item)];
   }
 
-  AdminSessionMember _sessionMemberFrom(Map<String, dynamic> item) {
+  AdminSessionMember _sessionMemberFrom(
+    Map<String, dynamic> item, {
+    ({int pages, int recitations, int tests})? fallbackStats,
+  }) {
     return AdminSessionMember(
       studentId: asInt(item['studentId']),
       name: asString(item['name']),
@@ -1759,6 +1990,15 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           ? null
           : parseCategory(item['category']),
       points: asInt(item['points']),
+      pages: item['pages'] == null
+          ? fallbackStats?.pages
+          : asInt(item['pages']),
+      recitations: item['recitations'] == null
+          ? fallbackStats?.recitations
+          : asInt(item['recitations']),
+      tests: item['tests'] == null
+          ? fallbackStats?.tests
+          : asInt(item['tests']),
     );
   }
 
@@ -1812,10 +2052,18 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     final recordItems = await _safeGetList(
       ApiEndpoints.sessionRecords(sessionId),
     );
+    final records = [for (final item in recordItems) _sessionRecordFrom(item)];
+    final derivedStats = _rosterStatsFromRecords(records);
     return SessionBundle(
       session: session,
       summary: null,
-      roster: [for (final item in rosterItems) _sessionMemberFrom(item)],
+      roster: [
+        for (final item in rosterItems)
+          _sessionMemberFrom(
+            item,
+            fallbackStats: derivedStats[asInt(item['studentId'])],
+          ),
+      ],
       attendance: [
         for (final item in attendanceItems)
           AdminAttendanceRow(
@@ -1825,17 +2073,25 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
             category: parseCategory(item['category']),
           ),
       ],
-      records: [for (final item in recordItems) _sessionRecordFrom(item)],
+      records: records,
     );
   }
 
   SessionBundle _bundleFrom(Map<String, dynamic> json) {
     final summaryJson = json['summary'] is Map ? asMap(json['summary']) : null;
+    final records = [
+      for (final item in asMapList(json['records'])) _sessionRecordFrom(item),
+    ]..sort((a, b) => b.when.compareTo(a.when));
+    final derivedStats = _rosterStatsFromRecords(records);
     return SessionBundle(
       session: _sessionRowFrom(asMap(json['session'])),
       summary: summaryJson == null ? null : _summaryFrom(summaryJson),
       roster: [
-        for (final item in asMapList(json['roster'])) _sessionMemberFrom(item),
+        for (final item in asMapList(json['roster']))
+          _sessionMemberFrom(
+            item,
+            fallbackStats: derivedStats[asInt(item['studentId'])],
+          ),
       ],
       attendance: [
         for (final item in asMapList(json['attendance']))
@@ -1846,10 +2102,43 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
             category: parseCategory(item['category']),
           ),
       ],
-      records: [
-        for (final item in asMapList(json['records'])) _sessionRecordFrom(item),
-      ]..sort((a, b) => b.when.compareTo(a.when)),
+      records: records,
+      permissions: json['permissions'] is Map
+          ? SessionPermissions.fromJson(asMap(json['permissions']))
+          : null,
     );
+  }
+
+  /// Per-student fallback for the roster stats when the roster row omits them
+  /// (old server). Mirrors the backend definition: `pages` counts
+  /// memorization *records*, `recitations`/`tests` count those kinds.
+  Map<int, ({int pages, int recitations, int tests})> _rosterStatsFromRecords(
+    List<AdminSessionRecord> records,
+  ) {
+    final stats = <int, ({int pages, int recitations, int tests})>{};
+    for (final record in records) {
+      final current =
+          stats[record.studentId] ?? (pages: 0, recitations: 0, tests: 0);
+      stats[record.studentId] = switch (record.kind) {
+        'memorization' => (
+          pages: current.pages + 1,
+          recitations: current.recitations,
+          tests: current.tests,
+        ),
+        'recitation' => (
+          pages: current.pages,
+          recitations: current.recitations + 1,
+          tests: current.tests,
+        ),
+        'test' => (
+          pages: current.pages,
+          recitations: current.recitations,
+          tests: current.tests + 1,
+        ),
+        _ => current,
+      };
+    }
+    return stats;
   }
 
   SessionSummary _summaryFrom(Map<String, dynamic> json) {
@@ -1876,6 +2165,19 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       records: counts is Map
           ? SessionRecordCounts.fromJson(asMap(counts))
           : null,
+      earlyPoints: json['earlyPoints'] == null
+          ? null
+          : asInt(json['earlyPoints']),
+      midPoints: json['midPoints'] == null ? null : asInt(json['midPoints']),
+      latePoints: json['latePoints'] == null
+          ? null
+          : asInt(json['latePoints']),
+      earlyUntil: json['earlyUntil'] == null
+          ? null
+          : asString(json['earlyUntil']),
+      lateFrom: json['lateFrom'] == null
+          ? null
+          : asString(json['lateFrom']),
     );
   }
 
@@ -2322,6 +2624,56 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     _invalidateStudentCache();
   }
 
+  @override
+  Future<AdminBulkStudentResult> bulkSetStudentsActive(
+    List<int> studentIds,
+    bool active,
+  ) async {
+    if (studentIds.isEmpty) {
+      return const AdminBulkStudentResult(updated: 0);
+    }
+    final json = await patchMap(
+      ApiEndpoints.studentsBulk,
+      data: {'studentIds': studentIds, 'active': active},
+    );
+    _invalidateStudentCache();
+    return AdminBulkStudentResult.fromJson(json);
+  }
+
+  @override
+  Future<AdminBulkStudentResult> bulkAddStudentsToTeam(
+    int teamId,
+    List<int> studentIds,
+  ) => _bulkTeamMembership(teamId, studentIds, 'add');
+
+  @override
+  Future<AdminBulkStudentResult> bulkRemoveStudentsFromTeam(
+    int teamId,
+    List<int> studentIds,
+  ) => _bulkTeamMembership(teamId, studentIds, 'remove');
+
+  Future<AdminBulkStudentResult> _bulkTeamMembership(
+    int teamId,
+    List<int> studentIds,
+    String action,
+  ) async {
+    if (studentIds.isEmpty) {
+      return const AdminBulkStudentResult(updated: 0);
+    }
+    final json = await postMap(
+      ApiEndpoints.studentsBulkTeams,
+      data: {
+        'studentIds': studentIds,
+        'teamIds': [teamId],
+        'action': action,
+      },
+    );
+    _invalidateStudentCache();
+    _teamsRaw = null;
+    _touchCache();
+    return AdminBulkStudentResult.fromJson(json);
+  }
+
   // ── Teams / teachers ────────────────────────────────────────────────────
 
   @override
@@ -2334,6 +2686,39 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       for (final item in items)
         _studentRowFrom(item, fallbackTeamName: teamName),
     ]..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<List<int>> teamStudentIds(int teamId) async {
+    try {
+      // `{count, studentIds}` (not the paged envelope). 500 is the server cap.
+      final json = await getMap(
+        ApiEndpoints.teamStudents(teamId),
+        query: {'idsOnly': 1, 'page_size': 500},
+      );
+      final raw = json['studentIds'];
+      if (raw is List) {
+        return [
+          for (final id in raw)
+            if (id is num) id.toInt(),
+        ];
+      }
+      final results = asMapList(json['results']);
+      if (results.isNotEmpty) {
+        return [for (final item in results) asInt(item['studentId'] ?? item['id'])];
+      }
+      return const [];
+    } on ApiException catch (error) {
+      if (error.statusCode == 403 ||
+          error.statusCode == 404 ||
+          error.statusCode == 405 ||
+          error.statusCode == 422) {
+        return [
+          for (final row in await teamStudents(teamId)) row.id,
+        ];
+      }
+      rethrow;
+    }
   }
 
   @override

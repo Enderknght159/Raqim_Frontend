@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:raqim/core/network/api_exception.dart';
 import 'package:raqim/core/storage/secure_storage.dart';
 import 'package:raqim/core/storage/screen_cache.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
+import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
 import 'package:raqim/features/admin/presentation/widgets/people_directory.dart';
+import 'package:raqim/features/admin/presentation/widgets/team_types_sheet.dart';
 import 'package:raqim/features/auth/data/auth_remote_data_source.dart';
 import 'package:raqim/features/auth/data/auth_repository.dart';
 import 'package:raqim/features/auth/domain/auth_session.dart';
@@ -61,6 +64,100 @@ Future<AdminLocalRepository> _seed() async {
   final db = StudentDatabase.forTesting(NativeDatabase.memory());
   addTearDown(db.close);
   return AdminLocalRepository(db);
+}
+
+/// Serves server-shaped type metadata (`kind`, `teamsCount`, `isSystem`) over
+/// the demo tables so the sheet's API-driven paths can be exercised.
+class _TypeMetaRepository extends AdminLocalRepository {
+  _TypeMetaRepository(super._database);
+
+  List<AdminContentItem>? types;
+  int? conflictCount;
+  Object? deleteError;
+  bool _failedDelete = false;
+  int loads = 0;
+
+  @override
+  Future<List<AdminContentItem>> teamTypes() async {
+    loads++;
+    final current = types;
+    if (current == null) return super.teamTypes();
+    return [
+      for (final type in current)
+        if (_failedDelete && conflictCount != null)
+          _copyType(type, teamsCount: conflictCount!)
+        else
+          type,
+    ];
+  }
+
+  @override
+  Future<void> deleteTeamType(int id) async {
+    final error = deleteError;
+    if (error != null) {
+      _failedDelete = true;
+      throw error;
+    }
+    await super.deleteTeamType(id);
+  }
+}
+
+AdminContentItem _copyType(
+  AdminContentItem type, {
+  int? teamsCount,
+  String? kind,
+  bool? isSystem,
+  TeamTypePermissions? permissions,
+}) {
+  return AdminContentItem(
+    id: type.id,
+    name: type.name,
+    subtitle: type.subtitle,
+    teamTypeKind: kind ?? type.teamTypeKind,
+    teamTypeIsSystem: isSystem ?? type.teamTypeIsSystem,
+    teamTypeTeamsCount: teamsCount ?? type.teamTypeTeamsCount,
+    teamTypePermissions: permissions ?? type.teamTypePermissions,
+  );
+}
+
+Future<_TypeMetaRepository> _seedTypes() async {
+  final db = StudentDatabase.forTesting(NativeDatabase.memory());
+  addTearDown(db.close);
+  return _TypeMetaRepository(db);
+}
+
+Future<void> _pumpTypesSheet(
+  WidgetTester tester,
+  AdminLocalRepository repository, {
+  UserProfile profile = _teamEditor,
+  Size size = const Size(1000, 1400),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+
+  final auth = AuthCubit(_FakeAuthRepository(profile));
+  addTearDown(auth.close);
+  await auth.restoreSession();
+
+  await tester.pumpWidget(
+    BlocProvider<AuthCubit>.value(
+      value: auth,
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: Scaffold(
+          body: AdminRepositoryScope(
+            repository: repository,
+            child: TeamTypesSheet(repository: repository),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
 }
 
 Future<List<String>> _pump(
@@ -259,5 +356,125 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('team-name-field')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows the API teamsCount instead of the derived team count', (
+    tester,
+  ) async {
+    final repo = await _seedTypes();
+    await repo.addTeamType('تسميع');
+    final base = (await repo.teamTypes()).single;
+    await repo.addTeam(name: 'حلقة ١', teamTypeId: base.id, typeName: base.name);
+    await repo.addTeam(name: 'حلقة ٢', teamTypeId: base.id, typeName: base.name);
+    repo.types = [_copyType(base, teamsCount: 3)];
+
+    await _pumpTypesSheet(tester, repo);
+
+    expect(find.text('مستخدم في 3 حلقة'), findsOneWidget);
+    expect(find.text('مستخدم في 2 حلقة'), findsNothing);
+  });
+
+  testWidgets('falls back to the derived count when teamsCount is absent', (
+    tester,
+  ) async {
+    final repo = await _seedTypes();
+    await repo.addTeamType('تسميع');
+    final base = (await repo.teamTypes()).single;
+    await repo.addTeam(name: 'حلقة ١', teamTypeId: base.id, typeName: base.name);
+    await repo.addTeam(name: 'حلقة ٢', teamTypeId: base.id, typeName: base.name);
+    repo.types = [_copyType(base, teamsCount: 0)];
+
+    await _pumpTypesSheet(tester, repo);
+
+    expect(find.text('مستخدم في 2 حلقة'), findsOneWidget);
+  });
+
+  testWidgets('system types stay read-only and non-deletable', (tester) async {
+    final repo = await _seedTypes();
+    repo.types = const [
+      AdminContentItem(
+        id: 9001,
+        name: 'القرآن الكريم',
+        teamTypeKind: 'quran',
+        teamTypeIsSystem: true,
+        teamTypeTeamsCount: 4,
+      ),
+    ];
+
+    await _pumpTypesSheet(tester, repo);
+
+    expect(find.text('نظامي'), findsOneWidget);
+    expect(find.byKey(const Key('type-delete-9001')), findsNothing);
+    expect(find.byKey(const Key('type-edit-9001')), findsNothing);
+    expect(find.text('مستخدم في 4 حلقة'), findsOneWidget);
+  });
+
+  testWidgets('surfaces a 409 delete conflict from the server', (
+    tester,
+  ) async {
+    final repo = await _seedTypes();
+    await repo.addTeamType('نوع حر');
+    final base = (await repo.teamTypes()).single;
+    repo.types = [_copyType(base, teamsCount: 0)];
+    repo.conflictCount = 2;
+    repo.deleteError = const ApiException(
+      code: 'E10',
+      statusCode: 409,
+      messageAr: 'النوع مستخدم من قبل حلقات',
+    );
+
+    await _pumpTypesSheet(tester, repo);
+
+    await tester.tap(find.byKey(Key('type-delete-${base.id}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'حذف'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('مستخدم في 2 حلقة'), findsWidgets);
+    expect(find.byKey(Key('type-delete-${base.id}')), findsOneWidget);
+  });
+
+  testWidgets('maps the stable kind to the type icon', (tester) async {
+    final repo = await _seedTypes();
+    repo.types = const [
+      AdminContentItem(
+        id: 101,
+        name: 'القرآن الكريم',
+        teamTypeKind: 'quran',
+        teamTypeIsSystem: true,
+      ),
+      AdminContentItem(
+        id: 102,
+        name: 'العلوم الشرعية',
+        teamTypeKind: 'general',
+        teamTypeIsSystem: true,
+      ),
+      AdminContentItem(id: 103, name: 'حلقة متون', teamTypeKind: 'matn'),
+      AdminContentItem(id: 104, name: 'حلقة تحفيظ', teamTypeKind: 'halaqa'),
+      AdminContentItem(id: 105, name: 'نوع مخصص', teamTypeKind: 'custom'),
+    ];
+
+    await _pumpTypesSheet(tester, repo);
+
+    Icon iconOf(int id) =>
+        tester.widget<Icon>(find.byKey(Key('type-icon-$id')));
+
+    expect(iconOf(101).icon, Icons.menu_book_outlined);
+    expect(iconOf(102).icon, Icons.auto_stories_outlined);
+    expect(iconOf(103).icon, Icons.auto_stories_outlined);
+    expect(iconOf(104).icon, Icons.menu_book_outlined);
+    expect(iconOf(105).icon, Icons.category_outlined);
+  });
+
+  testWidgets('the types sheet fits a 320px window', (tester) async {
+    final repo = await _seedTypes();
+    await repo.addTeamType('تسميع');
+    final base = (await repo.teamTypes()).single;
+    repo.types = [_copyType(base, teamsCount: 1)];
+
+    await _pumpTypesSheet(tester, repo, size: const Size(320, 1200));
+
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(Key('type-delete-${base.id}')), findsOneWidget);
   });
 }

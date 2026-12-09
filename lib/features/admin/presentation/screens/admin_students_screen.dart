@@ -18,7 +18,6 @@ import '../../../student/presentation/widgets/qr_code_view.dart';
 import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../../../../shared/permissions.dart';
-import '../../domain/admin_capabilities.dart';
 import '../../domain/admin_models.dart';
 import '../../domain/student_filters.dart';
 import '../admin_shell.dart';
@@ -62,7 +61,36 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   AdminPeopleSegment _segment = AdminPeopleSegment.students;
   int _revision = 0;
 
-  bool get _fullMode => !_filter.isDefault;
+  /// `/students` cannot express «بلا حلقة» or a team/status sort
+  /// ([StudentFilter.serverSortKey] is null there), so only those facets keep
+  /// the single full read. Every other facet (team ids, year, status, barcode,
+  /// counter minima, counter sorts) uses the paginated server query.
+  bool _requiresFullRead(StudentFilter filter) =>
+      filter.noTeam || filter.serverSortKey == null;
+
+  bool get _fullMode => _requiresFullRead(_filter);
+
+  /// Counters are shown only when the loaded rows actually carry them. The
+  /// deployment flag requests them, but an old server omits the `counters`
+  /// object, so the sheet stays honest («غير متاحة بعد») instead of showing
+  /// zeros/controls the backend cannot serve.
+  bool get _countersAvailable =>
+      _items.any((row) => row.counters != null) ||
+      _allRows.any((row) => row.counters != null);
+
+  /// The first-page cache is keyed on the legacy args only, so it is safe just
+  /// when the filter carries no facet at all.
+  bool get _canUseCachedPage =>
+      _filter.query.trim().isEmpty &&
+      _filter.effectiveTeamIds.isEmpty &&
+      _filter.active == null &&
+      _filter.yearFrom == null &&
+      _filter.yearTo == null &&
+      _filter.hasBarcode == null &&
+      _filter.minPages == null &&
+      _filter.minSessions == null &&
+      _filter.minTestedJuz == null &&
+      _filter.sort == StudentSort.name;
 
   @override
   void initState() {
@@ -123,9 +151,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     if (_fullMode) {
       try {
         if (_allRows.isEmpty) {
-          final rows = await repo.students().timeout(
-            const Duration(seconds: 20),
-          );
+          // Client-only facet: one full read with counters, then match/sort
+          // locally (counter minima and year range also work here).
+          final rows = await repo
+              .students(includeCounters: true)
+              .timeout(const Duration(seconds: 20));
           if (!mounted || requestId != _requestId) return;
           _capped = rows.length > 1000;
           _allRows
@@ -159,7 +189,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     }
 
     final fetchPage = reset ? 1 : _page;
-    if (reset) {
+    if (reset && _canUseCachedPage) {
       try {
         final cached = await repo.studentsPageCached(
           query: _filter.query,
@@ -186,9 +216,10 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     try {
       final result = await repo
           .studentsPage(
-            query: _filter.query,
-            teamId: _filter.teamId,
-            active: _filter.active,
+            // The whole filter (not just query/team/active) travels with every
+            // page, so load-more keeps the same facet set as page 1.
+            filter: _filter,
+            includeCounters: true,
             page: fetchPage,
             pageSize: 30,
           )
@@ -287,7 +318,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       teamName: name,
       clearTeamName: name == null,
     );
-    final full = !filter.isDefault;
+    final full = _requiresFullRead(filter);
     setState(() {
       _filter = filter;
       _page = 1;
@@ -685,12 +716,13 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       context,
       filter: _filter,
       teams: teams,
+      showCounters: _countersAvailable,
     );
     if (result != null && mounted) _applyFilter(result);
   }
 
   Future<void> _openSortSheet() async {
-    final counters = AdminCapabilities.current.studentCounters;
+    final counters = _countersAvailable;
     final options = <({StudentSort value, String label, IconData icon})>[
       (value: StudentSort.name, label: 'الاسم', icon: Icons.sort_by_alpha),
       (
@@ -1016,23 +1048,20 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       _snack('لا حلقات متاحة');
       return;
     }
-    final team = await showStudentTeamActionsSheet(
+    final outcome = await showStudentTeamActionsSheet(
       context,
       title: 'إضافة إلى حلقة',
       actionLabel: 'إضافة',
       subtitle: '${rows.length} طالب',
       teams: teams,
+      repository: repo,
+      studentIds: [for (final row in rows) row.id],
+      add: true,
     );
-    if (team == null || !mounted) return;
-    try {
-      await repo.addStudentsToTeam(team.id, [for (final row in rows) row.id]);
-      if (!mounted) return;
-      _snack('تمت إضافة ${rows.length} إلى ${team.name}');
-      _selection.end();
-      _load(reset: true, forceFull: true);
-    } catch (error) {
-      if (mounted) _snack('تعذّرت الإضافة: $error');
-    }
+    if (outcome == null || !mounted) return;
+    _bulkSnack('تمت إضافة', outcome.result);
+    _selection.end();
+    _load(reset: true, forceFull: true);
   }
 
   Future<void> _removeFromTeam() async {
@@ -1041,41 +1070,38 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     final repo = AdminRepositoryScope.of(context);
     final allTeams = await _ensureTeams();
     if (!mounted) return;
+    final ids = {for (final row in rows) ...row.teamIds};
     final names = <String>{for (final row in rows) ...row.teamList};
     final teams = [
       for (final team in allTeams)
-        if (names.contains(team.name)) team,
+        if (ids.contains(team.id) || names.contains(team.name)) team,
     ];
     if (teams.isEmpty) {
       _snack('لا حلقة مشتركة بين الطلاب المحددين');
       return;
     }
-    final team = await showStudentTeamActionsSheet(
+    final outcome = await showStudentTeamActionsSheet(
       context,
       title: 'إزالة من حلقة',
       actionLabel: 'إزالة',
       subtitle: '${rows.length} طالب',
       teams: teams,
+      repository: repo,
+      studentIds: [for (final row in rows) row.id],
+      add: false,
+      confirm: (team) async =>
+          await _confirm(
+            title: 'إزالة ${rows.length} طالب من ${team.name}؟',
+            body: 'سيبقون في سجلات الحضور.',
+            confirmLabel: 'إزالة',
+            danger: true,
+          ) ??
+          false,
     );
-    if (team == null || !mounted) return;
-    final confirmed = await _confirm(
-      title: 'إزالة ${rows.length} طالب من ${team.name}؟',
-      body: 'سيبقون في سجلات الحضور.',
-      confirmLabel: 'إزالة',
-      danger: true,
-    );
-    if (confirmed != true || !mounted) return;
-    try {
-      await repo.removeStudentsFromTeam(team.id, [
-        for (final row in rows) row.id,
-      ]);
-      if (!mounted) return;
-      _snack('تمت إزالة ${rows.length} من ${team.name}');
-      _selection.end();
-      _load(reset: true, forceFull: true);
-    } catch (error) {
-      if (mounted) _snack('تعذّرت الإزالة: $error');
-    }
+    if (outcome == null || !mounted) return;
+    _bulkSnack('تمت إزالة', outcome.result);
+    _selection.end();
+    _load(reset: true, forceFull: true);
   }
 
   Future<void> _setActive(bool active) async {
@@ -1091,26 +1117,17 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     );
     if (ok != true || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final failures = <int>[];
-    await _runBounded(rows.map((row) => row.id), (id) async {
-      try {
-        if (active) {
-          await repo.activateStudent(id);
-        } else {
-          await repo.deleteStudent(id);
-        }
-      } catch (_) {
-        failures.add(id);
-      }
-    });
-    if (!mounted) return;
-    if (failures.isEmpty) {
-      _snack('تم ${active ? 'تنشيط' : 'تعطيل'} ${rows.length}');
-    } else {
-      _snack('تعذّر تحديث ${failures.length} من ${rows.length}');
+    try {
+      final result = await repo.bulkSetStudentsActive([
+        for (final row in rows) row.id,
+      ], active);
+      if (!mounted) return;
+      _bulkSnack(active ? 'تم تنشيط' : 'تم تعطيل', result);
+      _selection.end();
+      _load(reset: true, forceFull: true);
+    } catch (error) {
+      if (mounted) _snack('تعذّر تحديث الطلاب: $error');
     }
-    _selection.end();
-    _load(reset: true, forceFull: true);
   }
 
   Future<bool?> _confirm({
@@ -1143,25 +1160,28 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     );
   }
 
-  Future<void> _runBounded(
-    Iterable<int> ids,
-    Future<void> Function(int id) action,
-  ) async {
-    final queue = ids.toList(growable: false);
-    var index = 0;
-    Future<void> worker() async {
-      while (true) {
-        final i = index++;
-        if (i >= queue.length) return;
-        await action(queue[i]);
-      }
+  /// One compact snack for a bulk result: updated count plus a per-reason
+  /// skipped summary (`forbidden`, `typeConflict`), never a raw error dump.
+  void _bulkSnack(String done, AdminBulkStudentResult result) {
+    if (!result.hasSkipped) {
+      _snack('$done ${result.updated}');
+      return;
     }
-
-    final workers = <Future<void>>[];
-    for (var i = 0; i < 4 && i < queue.length; i++) {
-      workers.add(worker());
+    final counts = <String, int>{};
+    for (final skip in result.skipped) {
+      counts.update(skip.reason, (value) => value + 1, ifAbsent: () => 1);
     }
-    await Future.wait(workers);
+    String label(String reason) => switch (reason) {
+      'forbidden' => 'بلا صلاحية',
+      'typeConflict' => 'تعارض نوع',
+      _ => 'سبب آخر',
+    };
+    final summary = counts.entries
+        .map((entry) => '${label(entry.key)} ${entry.value}')
+        .join('، ');
+    _snack(
+      '$done ${result.updated} · تُخطّي ${result.skipped.length} ($summary)',
+    );
   }
 
   void _snack(String message) {

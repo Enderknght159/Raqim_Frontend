@@ -97,7 +97,17 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
     }
   }
 
-  int _usage(AdminContentItem type) {
+  /// Usage as reported by the API (`teamsCount`, including its real zero).
+  /// The old server omits `teamsCount`; the model then leaves it at `0`, so a
+  /// zero falls back to the client-derived count. `null` means the team list
+  /// could not be read and the server gave no non-zero count.
+  int? _usage(AdminContentItem type) {
+    if (type.teamTypeTeamsCount > 0) return type.teamTypeTeamsCount;
+    if (!_usageKnown) return null;
+    return _derivedUsage(type);
+  }
+
+  int _derivedUsage(AdminContentItem type) {
     var count = 0;
     for (final team in _teams) {
       if (team.typeId != null && type.id != 0) {
@@ -195,7 +205,7 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
       return;
     }
     final used = _usage(type);
-    if (_usageKnown && used > 0) {
+    if (used != null && used > 0) {
       _notice(
         'النوع «${type.name}» مستخدم في $used حلقة — انقل الحلقات أولًا.',
       );
@@ -232,8 +242,41 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
+      if (error is ApiException && error.statusCode == 409) {
+        await _handleDeleteConflict(type, error);
+        return;
+      }
       _notice(_friendly(error));
     }
+  }
+
+  /// The backend rejects a delete with `409` and a body
+  /// `{error: "type_in_use"|"system_type", teamsCount}`. The API client only
+  /// keeps `code`/`message`, so refresh the list and report the authoritative
+  /// state instead of guessing.
+  Future<void> _handleDeleteConflict(
+    AdminContentItem type,
+    ApiException error,
+  ) async {
+    await _load();
+    if (!mounted) return;
+    final current = _types.where((item) => item.id == type.id).firstOrNull;
+    final name = current?.name ?? type.name;
+    if (current?.teamTypeIsSystem ?? type.teamTypeIsSystem) {
+      _notice('النوع «$name» نظامي ولا يمكن حذفه.');
+      return;
+    }
+    final used = current == null ? null : _usage(current);
+    if (used != null && used > 0) {
+      _notice('النوع «$name» مستخدم في $used حلقة — لا يمكن حذفه.');
+      return;
+    }
+    final serverMessage = error.message().trim();
+    _notice(
+      serverMessage.isNotEmpty
+          ? serverMessage
+          : 'رفض الخادم حذف النوع (409): النوع محمي أو مستخدم.',
+    );
   }
 
   void _notice(String message) {
@@ -442,14 +485,15 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
   Widget _typeRow(AppTokens tokens, AdminContentItem type) {
     final used = _usage(type);
     final details = <String>[
-      if ((type.teamTypeKind ?? '').trim().isNotEmpty)
-        _kindLabel(type.teamTypeKind!),
-      if (_usageKnown)
-        used == 0 ? 'غير مستخدم' : 'مستخدم في $used حلقة'
+      if (used == null)
+        'الاستخدام غير معروف'
+      else if (used == 0)
+        'غير مستخدم'
       else
-        'الاستخدام غير معروف',
+        'مستخدم في $used حلقة',
     ];
     return Container(
+      key: Key('type-row-${type.id}'),
       constraints: const BoxConstraints(minHeight: 56),
       padding: const EdgeInsetsDirectional.only(
         start: 12,
@@ -469,9 +513,8 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
       child: Row(
         children: [
           Icon(
-            type.teamTypeIsSystem
-                ? Icons.verified_outlined
-                : Icons.category_outlined,
+            _typeIcon(type),
+            key: Key('type-icon-${type.id}'),
             size: 18,
             color: type.teamTypeIsSystem ? tokens.info : tokens.brandText,
           ),
@@ -519,18 +562,26 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
           if (_canEdit && !type.teamTypeIsSystem) ...[
             IconButton(
               key: Key('type-edit-${type.id}'),
-              tooltip: used > 0 ? 'النوع مستخدم — لا يُعدّل' : 'تعديل النوع',
-              onPressed: _saving || used > 0 ? null : () => _startEdit(type),
+              tooltip: (used ?? 0) > 0
+                  ? 'النوع مستخدم — لا يُعدّل'
+                  : 'تعديل النوع',
+              onPressed: _saving || (used ?? 0) > 0
+                  ? null
+                  : () => _startEdit(type),
               icon: const Icon(Icons.edit_outlined, size: 18),
             ),
             IconButton(
               key: Key('type-delete-${type.id}'),
-              tooltip: used > 0 ? 'النوع مستخدم — لا يُحذف' : 'حذف النوع',
+              tooltip: (used ?? 0) > 0
+                  ? 'النوع مستخدم — لا يُحذف'
+                  : 'حذف النوع',
               onPressed: _saving ? null : () => _delete(type),
               icon: Icon(
                 Icons.delete_outline,
                 size: 18,
-                color: used > 0 ? tokens.textMuted : tokens.dangerText,
+                color: (used ?? 0) > 0
+                    ? tokens.textMuted
+                    : tokens.dangerText,
               ),
             ),
           ],
@@ -539,14 +590,26 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
     );
   }
 
-  String _kindLabel(String kind) {
-    return switch (kind.trim().toLowerCase()) {
-      'quran' || 'qurantasmi' || 'memorization' || 'hifz' => 'قرآن',
-      'matn' => 'متون',
-      'tajweed' || 'recitation' => 'تلاوة',
-      'points' || 'rewards' => 'نقاط',
-      'attendance' => 'حضور',
-      _ => 'مخصّص',
+  /// Icon per stable server `kind`, falling back to the type's write switches
+  /// (then the generic hub) for custom kinds the client does not know yet.
+  IconData _typeIcon(AdminContentItem type) {
+    final permissions = type.teamTypePermissions;
+    return switch ((type.teamTypeKind ?? '').trim().toLowerCase()) {
+      'quran' ||
+      'qurantasmi' ||
+      'memorization' ||
+      'hifz' ||
+      'halaqa' => Icons.menu_book_outlined,
+      'matn' || 'general' => Icons.auto_stories_outlined,
+      'tajweed' || 'recitation' => Icons.record_voice_over_outlined,
+      'points' || 'rewards' => Icons.stars_outlined,
+      'attendance' => Icons.how_to_reg_outlined,
+      'custom' => Icons.category_outlined,
+      _ when permissions.quranTasmi => Icons.menu_book_outlined,
+      _ when permissions.matn => Icons.auto_stories_outlined,
+      _ when permissions.attendance => Icons.how_to_reg_outlined,
+      _ when permissions.points => Icons.stars_outlined,
+      _ => Icons.hub_outlined,
     };
   }
 }

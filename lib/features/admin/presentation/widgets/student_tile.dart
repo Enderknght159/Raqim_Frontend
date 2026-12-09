@@ -223,6 +223,10 @@ class _AvatarSlot extends StatelessWidget {
 
 /// Barcode (with a small icon) then the birth year (cake icon), at the start
 /// of the line. No «رقم»/«ميلاد» words; overridden by [meta] when supplied.
+///
+/// Counter minima are not shown here; pages/sessions appear only when the row
+/// carries them **and** the line has room (>= 220px), so 320px phones keep the
+/// same minimal rhythm instead of crowding the barcode.
 class _MetaLine extends StatelessWidget {
   const _MetaLine({required this.student, this.meta});
 
@@ -245,38 +249,66 @@ class _MetaLine extends StatelessWidget {
     final style = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(fontSize: 12, color: tokens.textMuted);
-    final pieces = <Widget>[
-      if (student.hasBarcode) ...[
-        Icon(Icons.qr_code_2, size: 13, color: tokens.textMuted),
-        const SizedBox(width: 3),
-        Flexible(
-          child: Text(
-            student.barcode,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: TextDirection.ltr,
-            style: style,
-          ),
-        ),
-      ],
-      if (student.yearOfBirth != null) ...[
-        if (student.hasBarcode) const SizedBox(width: 8),
-        Icon(Icons.cake_outlined, size: 13, color: tokens.textMuted),
-        const SizedBox(width: 3),
-        Text('${student.yearOfBirth}', style: style),
-      ],
-      if (!student.active)
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8),
-          child: _MiniBadge(
-            label: 'معطّل',
-            color: tokens.dangerText,
-            background: tokens.danger.withValues(alpha: 0.10),
-          ),
-        ),
-    ];
-    if (pieces.isEmpty) return const SizedBox.shrink();
-    return Row(children: pieces);
+    final counters = student.counters;
+    final pages = counters?.memorizedPages;
+    final sessions = counters?.attendedSessions;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final roomForCounters =
+            constraints.maxWidth >= 220 && (pages != null || sessions != null);
+        final pieces = <Widget>[
+          if (student.hasBarcode) ...[
+            Icon(Icons.qr_code_2, size: 13, color: tokens.textMuted),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Text(
+                student.barcode,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textDirection: TextDirection.ltr,
+                style: style,
+              ),
+            ),
+          ],
+          if (student.yearOfBirth != null) ...[
+            if (student.hasBarcode) const SizedBox(width: 8),
+            Icon(Icons.cake_outlined, size: 13, color: tokens.textMuted),
+            const SizedBox(width: 3),
+            Text('${student.yearOfBirth}', style: style),
+          ],
+          if (roomForCounters) ...[
+            if (pages != null) ...[
+              if (student.hasBarcode || student.yearOfBirth != null)
+                const SizedBox(width: 8),
+              Icon(Icons.menu_book_outlined, size: 13, color: tokens.textMuted),
+              const SizedBox(width: 3),
+              Text('$pages', style: style),
+            ],
+            if (sessions != null) ...[
+              const SizedBox(width: 8),
+              Icon(
+                Icons.event_available_outlined,
+                size: 13,
+                color: tokens.textMuted,
+              ),
+              const SizedBox(width: 3),
+              Text('$sessions', style: style),
+            ],
+          ],
+          if (!student.active)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: _MiniBadge(
+                label: 'معطّل',
+                color: tokens.dangerText,
+                background: tokens.danger.withValues(alpha: 0.10),
+              ),
+            ),
+        ];
+        if (pieces.isEmpty) return const SizedBox.shrink();
+        return Row(children: pieces);
+      },
+    );
   }
 }
 

@@ -394,19 +394,19 @@ void main() {
       AdminCapabilities.current = const AdminCapabilities();
     });
 
-    test('defaults are false and the override is resettable', () {
-      expect(AdminCapabilities.current.studentCounters, isFalse);
-      expect(AdminCapabilities.current.courseStudentStats, isFalse);
-      expect(AdminCapabilities.current.sessionRosterPages, isFalse);
+    test('defaults are on after phase 3 and the override is resettable', () {
+      expect(AdminCapabilities.current.studentCounters, isTrue);
+      expect(AdminCapabilities.current.courseStudentStats, isTrue);
+      expect(AdminCapabilities.current.sessionRosterPages, isTrue);
 
       AdminCapabilities.current = const AdminCapabilities(
-        studentCounters: true,
+        studentCounters: false,
       );
-      expect(AdminCapabilities.current.studentCounters, isTrue);
+      expect(AdminCapabilities.current.studentCounters, isFalse);
 
       // Explicit restore path documented for tests.
       AdminCapabilities.current = const AdminCapabilities();
-      expect(AdminCapabilities.current.studentCounters, isFalse);
+      expect(AdminCapabilities.current.studentCounters, isTrue);
     });
   });
 }

@@ -40,7 +40,10 @@ class _FakePhonesRepository extends AdminLocalRepository {
   List<int> lastIds = const [];
 
   @override
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  }) async {
     lastIds = List<int>.from(ids);
     return [
       for (final id in ids)

@@ -22,7 +22,10 @@ class _CountingRepository extends AdminLocalRepository {
   int profileCalls = 0;
 
   @override
-  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+  Future<List<AdminPhoneRow>> phonesForStudents(
+    List<int> ids, {
+    List<String>? types,
+  }) async {
     phoneBatchCalls++;
     // Simulates an old backend: the batch is unavailable, so every caller
     // would otherwise fan out to one profile read per student.

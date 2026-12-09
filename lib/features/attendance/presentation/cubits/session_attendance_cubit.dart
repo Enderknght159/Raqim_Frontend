@@ -41,6 +41,7 @@ class SessionAttendanceState {
     this.externalQuery = '',
     this.filter,
     this.error,
+    this.permissions,
     this.lastScan,
     this.lastScanOk = true,
     this.event,
@@ -67,12 +68,20 @@ class SessionAttendanceState {
   final String externalQuery;
   final String? filter;
   final Object? error;
+
+  /// Bundle `permissions` (G7). Null on old servers; when present and
+  /// `attendance == false`, the caller may read records but not mark
+  /// attendance, so every mutation below is a no-op.
+  final SessionPermissions? permissions;
   final String? lastScan;
   final bool lastScanOk;
   final AttendanceEvent? event;
   final int eventId;
 
   bool get isReady => session != null && !loading && error == null;
+
+  /// Legacy servers omit `permissions`; marking stays available for them.
+  bool get attendanceAllowed => permissions?.attendance ?? true;
 
   /// Roster fallback when the server has no course roster yet: the students
   /// already scanned in this session still need to be visible.
@@ -162,6 +171,7 @@ class SessionAttendanceState {
     bool clearFilter = false,
     Object? error,
     bool clearError = false,
+    SessionPermissions? permissions,
     String? lastScan,
     bool? lastScanOk,
     AttendanceEvent? event,
@@ -184,6 +194,7 @@ class SessionAttendanceState {
       externalQuery: externalQuery ?? this.externalQuery,
       filter: clearFilter ? null : (filter ?? this.filter),
       error: clearError ? null : (error ?? this.error),
+      permissions: permissions ?? this.permissions,
       lastScan: lastScan ?? this.lastScan,
       lastScanOk: lastScanOk ?? this.lastScanOk,
       event: event ?? this.event,
@@ -230,6 +241,7 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
           members: members,
           attendance: attendance,
           registered: registered,
+          permissions: bundle.permissions,
         ),
       );
     } catch (error) {
@@ -302,7 +314,11 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
     bool silent = false,
   }) async {
     final current = state;
-    if (!current.isReady || current.pending.contains(member.studentId)) return;
+    if (!current.isReady ||
+        !current.attendanceAllowed ||
+        current.pending.contains(member.studentId)) {
+      return;
+    }
     final previous = current.registered[member.studentId];
     emit(
       current.copyWith(
@@ -349,7 +365,7 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
   /// Returns true when attendance ended up registered in this session.
   Future<bool> registerExternal(AdminStudentRow student, {DateTime? at}) async {
     final current = state;
-    if (!current.isReady) return false;
+    if (!current.isReady || !current.attendanceAllowed) return false;
     final existing = current.members
         .where((m) => m.studentId == student.id)
         .firstOrNull;
@@ -376,6 +392,7 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
     final value = code.trim();
     final current = state;
     if (value.isEmpty || current.scanning || !current.isReady) return;
+    if (!current.attendanceAllowed) return;
     emit(current.copyWith(scanning: true, clearError: true));
     try {
       final result = await _repository.addAttendanceByBarcode(sessionId, value);
@@ -419,7 +436,11 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
 
   Future<void> undo(int studentId, {DateTime? previousTime}) async {
     final current = state;
-    if (!current.isReady || current.pending.contains(studentId)) return;
+    if (!current.isReady ||
+        !current.attendanceAllowed ||
+        current.pending.contains(studentId)) {
+      return;
+    }
     final member = current.roster
         .where((m) => m.studentId == studentId)
         .firstOrNull;
@@ -449,7 +470,11 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
 
   Future<void> adjustTime(AdminSessionMember member, DateTime time) async {
     final current = state;
-    if (!current.isReady || current.pending.contains(member.studentId)) return;
+    if (!current.isReady ||
+        !current.attendanceAllowed ||
+        current.pending.contains(member.studentId)) {
+      return;
+    }
     final previous = current.registered[member.studentId];
     emit(current.copyWith(pending: {...current.pending, member.studentId}));
     try {
@@ -474,7 +499,11 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
 
   Future<void> remove(AdminSessionMember member) async {
     final current = state;
-    if (!current.isReady || current.pending.contains(member.studentId)) return;
+    if (!current.isReady ||
+        !current.attendanceAllowed ||
+        current.pending.contains(member.studentId)) {
+      return;
+    }
     final previous = current.registered[member.studentId];
     emit(current.copyWith(pending: {...current.pending, member.studentId}));
     try {
