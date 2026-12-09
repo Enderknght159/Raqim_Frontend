@@ -42,7 +42,10 @@ void main() {
     });
 
     test('falls back to raqim for an unrecognised name', () {
-      expect(MosqueAppIcon.forMosque(name: 'جامع الفرقان'), MosqueAppIcon.raqim);
+      expect(
+        MosqueAppIcon.forMosque(name: 'جامع الفرقان'),
+        MosqueAppIcon.raqim,
+      );
     });
 
     test('prefers the code over a conflicting name', () {

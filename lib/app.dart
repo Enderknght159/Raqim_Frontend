@@ -104,6 +104,12 @@ class _AuthLifecycleState extends State<_AuthLifecycle>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Android: change the launcher icon only once the user is leaving the app,
+    // so the activity-alias switch never restarts the task mid-session.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(AppIconService.instance.flushPending());
+    }
     if (state != AppLifecycleState.resumed) return;
     try {
       context.read<AuthCubit>().refreshProfile();

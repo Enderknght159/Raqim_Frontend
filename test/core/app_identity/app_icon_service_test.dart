@@ -13,6 +13,9 @@ void main() {
         .setMockMethodCallHandler(channel, handler);
   }
 
+  List<MethodCall> setIconCalls(List<MethodCall> calls) =>
+      calls.where((call) => call.method == 'setIcon').toList();
+
   /// Handles only the two documented methods and fails on anything else.
   Future<Object?> Function(MethodCall call) recordingHandler(
     List<MethodCall> calls, {
@@ -46,67 +49,125 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  test('Android sync(aby) sends one setIcon call with the full payload', () async {
+  test('Android queues the icon and applies it only on flushPending', () async {
     final calls = <MethodCall>[];
     setHandler(recordingHandler(calls));
     final service = AppIconService(platform: () => TargetPlatform.android);
 
-    expect(await service.apply(MosqueAppIcon.aby), isTrue);
-    expect(calls, hasLength(1));
-    expect(calls.single.method, 'setIcon');
-    expect(calls.single.arguments, <String, Object?>{
+    await service.sync(mosqueCode: 'aby');
+    expect(
+      setIconCalls(calls),
+      isEmpty,
+      reason: 'account switching must not touch the icon',
+    );
+
+    expect(await service.flushPending(), isTrue);
+    final sets = setIconCalls(calls);
+    expect(sets, hasLength(1));
+    expect(sets.single.arguments, <String, Object?>{
       'alias': 'aby',
       'iosIcon': 'AppIcon-ABY',
       'label': 'جامع سيدنا عمار بن ياسر',
     });
 
-    // The already-applied icon is not sent again.
-    await service.sync(mosqueCode: 'aby');
-    expect(calls, hasLength(1));
+    // Already applied: a second background transition does nothing.
+    expect(await service.flushPending(), isFalse);
+    expect(setIconCalls(calls), hasLength(1));
   });
 
-  test('repeated same sync is deduped, switching sends one more', () async {
+  test(
+    'hydration skips the switch when the OS already shows the icon',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(recordingHandler(calls, currentAlias: 'aby'));
+      final service = AppIconService(platform: () => TargetPlatform.android);
+
+      await service.sync(mosqueCode: 'aby');
+      expect(await service.flushPending(), isFalse);
+      expect(setIconCalls(calls), isEmpty);
+      expect(calls.where((call) => call.method == 'getIcon'), hasLength(1));
+    },
+  );
+
+  test(
+    'repeated account changes before exit collapse into one flush',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(recordingHandler(calls));
+      final service = AppIconService(platform: () => TargetPlatform.android);
+
+      await service.sync(mosqueCode: 'aby');
+      await service.sync(mosqueCode: 'razi');
+      expect(setIconCalls(calls), isEmpty);
+
+      expect(await service.flushPending(), isTrue);
+      expect(setIconCalls(calls), hasLength(1));
+      expect((setIconCalls(calls).single.arguments as Map)['alias'], 'razi');
+
+      await service.sync();
+      expect(setIconCalls(calls), hasLength(1), reason: 'still queued');
+      expect(await service.flushPending(), isTrue);
+      expect(setIconCalls(calls), hasLength(2));
+      expect(setIconCalls(calls).last.arguments, <String, Object?>{
+        'alias': 'default',
+        'iosIcon': null,
+        'label': 'رقيم',
+      });
+    },
+  );
+
+  test('switching to an already applied icon needs no platform call', () async {
     final calls = <MethodCall>[];
     setHandler(recordingHandler(calls));
     final service = AppIconService(platform: () => TargetPlatform.android);
 
     await service.sync(mosqueCode: 'aby');
-    await service.sync(mosqueCode: 'aby');
-    expect(calls, hasLength(1), reason: 'same icon must not re-send');
+    await service.flushPending();
+    await service.sync(mosqueCode: 'razi');
+    await service.flushPending();
+    expect(setIconCalls(calls), hasLength(2));
 
     await service.sync(mosqueCode: 'razi');
-    expect(calls, hasLength(2));
-    expect(calls.last.arguments, <String, Object?>{
-      'alias': 'razi',
-      'iosIcon': 'AppIcon-RAZI',
-      'label': 'جامع الرازي',
-    });
-
-    await service.sync();
-    expect(calls, hasLength(3));
-    expect(calls.last.arguments, <String, Object?>{
-      'alias': 'default',
-      'iosIcon': null,
-      'label': 'رقيم',
-    });
+    expect(await service.flushPending(), isFalse);
+    expect(setIconCalls(calls), hasLength(2));
   });
 
-  test('iOS sends the same payload, including iosIcon', () async {
+  test(
+    'iOS applies immediately because the system alert needs an active app',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(recordingHandler(calls));
+      final service = AppIconService(platform: () => TargetPlatform.iOS);
+
+      await service.sync(mosqueCode: 'aby');
+      expect(setIconCalls(calls), hasLength(1));
+      expect(setIconCalls(calls).single.arguments, <String, Object?>{
+        'alias': 'aby',
+        'iosIcon': 'AppIcon-ABY',
+        'label': 'جامع سيدنا عمار بن ياسر',
+      });
+
+      await service.sync(mosqueCode: 'razi');
+      expect(setIconCalls(calls), hasLength(2));
+      expect(
+        (setIconCalls(calls).last.arguments as Map)['iosIcon'],
+        'AppIcon-RAZI',
+      );
+
+      await service.sync();
+      expect(setIconCalls(calls), hasLength(3));
+      expect((setIconCalls(calls).last.arguments as Map)['alias'], 'default');
+    },
+  );
+
+  test('iOS hydration avoids a redundant confirmation alert', () async {
     final calls = <MethodCall>[];
-    setHandler(recordingHandler(calls));
+    setHandler(recordingHandler(calls, currentAlias: 'AppIcon-ABY'));
     final service = AppIconService(platform: () => TargetPlatform.iOS);
 
     await service.sync(mosqueCode: 'aby');
-    expect(calls, hasLength(1));
-    expect(calls.single.arguments, <String, Object?>{
-      'alias': 'aby',
-      'iosIcon': 'AppIcon-ABY',
-      'label': 'جامع سيدنا عمار بن ياسر',
-    });
-
-    await service.sync(mosqueCode: 'razi');
-    expect(calls, hasLength(2));
-    expect((calls.last.arguments as Map)['iosIcon'], 'AppIcon-RAZI');
+    expect(setIconCalls(calls), isEmpty);
+    expect(calls.where((call) => call.method == 'getIcon'), hasLength(1));
   });
 
   test('Windows is a no-op: no channel calls, apply returns false', () async {
@@ -115,39 +176,81 @@ void main() {
     final service = AppIconService(platform: () => TargetPlatform.windows);
 
     await service.sync(mosqueCode: 'aby');
+    expect(await service.flushPending(), isFalse);
     expect(await service.apply(MosqueAppIcon.razi), isFalse);
     expect(await service.current(), MosqueAppIcon.raqim);
     expect(calls, isEmpty);
   });
 
-  test('missing plugin returns false and never throws', () async {
-    final service = AppIconService(platform: () => TargetPlatform.android);
+  test(
+    'missing plugin returns false, keeps the request, and never throws',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(
+        recordingHandler(
+          calls,
+          errorFor: (call) =>
+              call.method == 'setIcon' ? MissingPluginException() : null,
+        ),
+      );
+      final service = AppIconService(platform: () => TargetPlatform.android);
 
-    expect(await service.apply(MosqueAppIcon.aby), isFalse);
-    expect(await service.current(), MosqueAppIcon.raqim);
-  });
+      await service.sync(mosqueCode: 'aby');
+      expect(await service.flushPending(), isFalse);
+      expect(await service.flushPending(), isFalse);
+      expect(
+        setIconCalls(calls),
+        hasLength(2),
+        reason: 'a failed flush stays pending',
+      );
+    },
+  );
 
-  test('PlatformException returns false and the next call is attempted', () async {
-    final calls = <MethodCall>[];
-    setHandler(
-      recordingHandler(
-        calls,
-        errorFor: (call) => call.method == 'setIcon'
-            ? PlatformException(code: 'boom', message: 'nope')
-            : null,
-      ),
-    );
-    final service = AppIconService(platform: () => TargetPlatform.android);
+  test(
+    'PlatformException keeps the request so the next exit retries',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(
+        recordingHandler(
+          calls,
+          errorFor: (call) => call.method == 'setIcon'
+              ? PlatformException(code: 'boom', message: 'nope')
+              : null,
+        ),
+      );
+      final service = AppIconService(platform: () => TargetPlatform.android);
 
-    expect(await service.apply(MosqueAppIcon.aby), isFalse);
-    expect(calls, hasLength(1));
+      await service.sync(mosqueCode: 'aby');
+      expect(await service.flushPending(), isFalse);
+      expect(setIconCalls(calls), hasLength(1));
 
-    expect(await service.apply(MosqueAppIcon.aby), isFalse);
-    expect(calls, hasLength(2), reason: 'each requested icon is attempted');
+      expect(await service.flushPending(), isFalse);
+      expect(
+        setIconCalls(calls),
+        hasLength(2),
+        reason: 'not cleared on failure',
+      );
 
-    expect(await service.apply(MosqueAppIcon.razi), isFalse);
-    expect(calls, hasLength(3));
-  });
+      expect(await service.flushPending(), isFalse);
+      expect(setIconCalls(calls), hasLength(3));
+    },
+  );
+
+  test(
+    'apply is the immediate low-level path and marks the icon applied',
+    () async {
+      final calls = <MethodCall>[];
+      setHandler(recordingHandler(calls));
+      final service = AppIconService(platform: () => TargetPlatform.android);
+
+      expect(await service.apply(MosqueAppIcon.aby), isTrue);
+      expect(setIconCalls(calls), hasLength(1));
+
+      await service.sync(mosqueCode: 'aby');
+      expect(await service.flushPending(), isFalse);
+      expect(setIconCalls(calls), hasLength(1));
+    },
+  );
 
   test('current() maps native aliases back to the enum', () async {
     final calls = <MethodCall>[];
@@ -190,11 +293,15 @@ void main() {
     final service = AppIconService(platform: () => TargetPlatform.android);
 
     await service.sync(mosqueCode: 'aby');
+    await service.flushPending();
     await service.sync(mosqueCode: 'razi');
+    await service.flushPending();
     await service.sync();
+    await service.flushPending();
     await service.current();
 
     expect(calls.map((call) => call.method), [
+      'getIcon', // hydration on the first sync
       'setIcon',
       'setIcon',
       'setIcon',
