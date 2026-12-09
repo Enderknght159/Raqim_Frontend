@@ -111,6 +111,7 @@ flutter:
 
   assets:
     - assets/logo/
+    - assets/mosque_icons/
 
   fonts:
     - family: Zain

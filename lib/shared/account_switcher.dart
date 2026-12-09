@@ -9,6 +9,7 @@ import '../core/widgets/app_card.dart';
 import '../features/auth/domain/models/stored_account.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
 import '../features/auth/presentation/cubits/auth_state.dart';
+import 'mosque_account_avatar.dart';
 
 /// Shows saved accounts and lets the user switch or add one **without**
 /// logging out the current account.
@@ -188,25 +189,19 @@ class _AccountTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final initial = account.displayName.trim().isEmpty
-        ? '?'
-        : account.displayName.trim().substring(0, 1);
     return AppCard(
       onTap: busy ? null : onTap,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       borderColor: active ? tokens.brandBorder : null,
       child: Row(
         children: [
-          CircleAvatar(
+          MosqueAccountAvatar(
+            displayName: account.displayName,
+            mosqueCode: account.mosqueCode,
+            mosqueName: account.mosqueName,
             radius: 20,
             backgroundColor: active ? tokens.brandTint : tokens.surfaceSubtle,
-            child: Text(
-              initial,
-              style: TextStyle(
-                color: active ? tokens.brandText : tokens.textSecondary,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+            foregroundColor: active ? tokens.brandText : tokens.textSecondary,
           ),
           const SizedBox(width: 12),
           Expanded(

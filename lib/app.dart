@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/app_identity/app_icon_service.dart';
 import 'core/config/app_config.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/theme/app_theme.dart';
@@ -10,6 +13,7 @@ import 'features/admin/presentation/admin_shell.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/auth/domain/models/user_profile.dart';
 import 'features/auth/presentation/cubits/auth_cubit.dart';
+import 'features/auth/presentation/cubits/auth_state.dart';
 import 'features/student/data/student_repository.dart';
 import 'features/student/presentation/student_shell.dart';
 
@@ -109,5 +113,36 @@ class _AuthLifecycleState extends State<_AuthLifecycle>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    return BlocListener<AuthCubit, AuthState>(
+      listenWhen: (previous, current) =>
+          _iconKey(previous) != _iconKey(current),
+      listener: (context, state) {
+        if (state is AuthAuthenticated) {
+          unawaited(
+            AppIconService.instance.sync(
+              mosqueCode: state.profile.mosqueCode,
+              mosqueName: state.profile.mosqueName,
+            ),
+          );
+        } else if (state is AuthUnauthenticated || state is AuthLoggedOut) {
+          unawaited(AppIconService.instance.sync());
+        }
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// Distinct launcher-icon target for an auth state.
+///
+/// Restoring/loading/failure return `null` so an in-flight state change never
+/// resets the icon the user is currently seeing.
+String? _iconKey(AuthState state) {
+  if (state is AuthAuthenticated) {
+    return '${state.profile.mosqueCode ?? ''}|'
+        '${state.profile.mosqueName ?? ''}';
+  }
+  if (state is AuthUnauthenticated || state is AuthLoggedOut) return '';
+  return null;
 }
