@@ -48,6 +48,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
             children: [
               AsyncSection<StudentCourseBundle>(
                 cacheKey: 'student-course-${widget.courseId}',
+                cacheTtl: const Duration(seconds: 15),
                 revision: _revision,
                 load: () => repo.courseBundle(widget.courseId),
                 skeleton: const _BundleSkeleton(),
@@ -64,6 +65,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
               const SizedBox(height: 12),
               AsyncSection<List<StudentLeaderboardEntry>>(
                 cacheKey: 'student-course-lb-${widget.courseId}',
+                cacheTtl: const Duration(seconds: 15),
                 revision: _revision,
                 delay: const Duration(milliseconds: 60),
                 load: () => repo.leaderboard(widget.courseId),

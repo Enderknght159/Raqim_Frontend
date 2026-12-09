@@ -1,0 +1,521 @@
+import 'package:flutter/material.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
+import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/search_picker_field.dart';
+import '../../../../core/widgets/status_badge.dart';
+import '../../domain/admin_capabilities.dart';
+import '../../domain/admin_models.dart';
+import '../../domain/student_filters.dart';
+
+/// Staged student filter sheet: quick chips first, advanced fields collapsed.
+///
+/// [showCounters] defaults to [AdminCapabilities.current.studentCounters];
+/// when it is false every counter control is omitted (never disabled zeros).
+/// Returns the applied [StudentFilter] (sort included) or `null`.
+Future<StudentFilter?> showStudentFilterSheet(
+  BuildContext context, {
+  required StudentFilter filter,
+  required List<AdminTeamRow> teams,
+  bool? showCounters,
+}) {
+  final counters = showCounters ?? AdminCapabilities.current.studentCounters;
+  return showAppSheet<StudentFilter>(
+    context: context,
+    maxWidth: 560,
+    builder: (context) => _StudentFilterSheet(
+      filter: filter,
+      teams: teams,
+      showCounters: counters,
+    ),
+  );
+}
+
+class _StudentFilterSheet extends StatefulWidget {
+  const _StudentFilterSheet({
+    required this.filter,
+    required this.teams,
+    required this.showCounters,
+  });
+
+  final StudentFilter filter;
+  final List<AdminTeamRow> teams;
+  final bool showCounters;
+
+  @override
+  State<_StudentFilterSheet> createState() => _StudentFilterSheetState();
+}
+
+/// One option of the team picker: all teams, a named team, or «بلا حلقة».
+class _TeamChoice {
+  const _TeamChoice({this.id, required this.label, this.noTeam = false});
+
+  final int? id;
+  final String label;
+  final bool noTeam;
+}
+
+class _StudentFilterSheetState extends State<_StudentFilterSheet> {
+  late StudentFilter _draft = widget.filter;
+  late final int _minYear;
+  late final int _maxYear;
+  late final List<_TeamChoice> _teamChoices;
+  bool _advanced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now().year;
+    _minYear = widget.filter.yearFrom != null && widget.filter.yearFrom! < 1980
+        ? widget.filter.yearFrom!
+        : 1980;
+    _maxYear = widget.filter.yearTo != null && widget.filter.yearTo! > now
+        ? widget.filter.yearTo!
+        : now;
+    _teamChoices = [
+      const _TeamChoice(label: 'كل الحلقات'),
+      for (final team in widget.teams)
+        _TeamChoice(id: team.id, label: team.name),
+      const _TeamChoice(label: 'بلا حلقة', noTeam: true),
+    ];
+  }
+
+  _TeamChoice get _teamValue {
+    if (_draft.noTeam) return _teamChoices.last;
+    final id = _draft.teamId;
+    if (id == null) return _teamChoices.first;
+    for (final choice in _teamChoices) {
+      if (choice.id == id) return choice;
+    }
+    return _teamChoices.first;
+  }
+
+  void _update(StudentFilter next) => setState(() => _draft = next);
+
+  void _resetFacets() =>
+      _update(StudentFilter(query: _draft.query, sort: _draft.sort));
+
+  void _toggleNoTeam() {
+    if (_draft.noTeam) {
+      _update(_draft.copyWith(noTeam: false));
+    } else {
+      _update(_draft.copyWith(noTeam: true, clearTeam: true));
+    }
+  }
+
+  void _toggleDisabled() => _update(
+    _draft.active == false
+        ? _draft.copyWith(clearActive: true)
+        : _draft.copyWith(active: false),
+  );
+
+  void _selectTeamChoice(_TeamChoice choice) {
+    if (choice.noTeam) {
+      _update(_draft.copyWith(noTeam: true, clearTeam: true));
+    } else if (choice.id == null) {
+      _update(_draft.copyWith(noTeam: false, clearTeam: true));
+    } else {
+      _update(_draft.copyWith(teamId: choice.id, noTeam: false));
+    }
+  }
+
+  void _setActive(bool? value) => _update(
+    value == null
+        ? _draft.copyWith(clearActive: true)
+        : _draft.copyWith(active: value),
+  );
+
+  void _setYearRange(RangeValues values) {
+    final from = values.start.round();
+    final to = values.end.round();
+    if (from <= _minYear && to >= _maxYear) {
+      _update(_draft.copyWith(clearYear: true));
+    } else {
+      _update(_draft.copyWith(yearFrom: from, yearTo: to));
+    }
+  }
+
+  void _setMinPages(int? value) => _update(
+    _draft.copyWith(minPages: value, clearMinPages: value == null),
+  );
+
+  void _setMinSessions(int? value) => _update(
+    _draft.copyWith(minSessions: value, clearMinSessions: value == null),
+  );
+
+  void _setMinTestedJuz(int? value) => _update(
+    _draft.copyWith(minTestedJuz: value, clearMinTestedJuz: value == null),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final count = _draft.activeCount;
+    final yearValues = RangeValues(
+      (_draft.yearFrom ?? _minYear).toDouble().clamp(
+        _minYear.toDouble(),
+        _maxYear.toDouble(),
+      ),
+      (_draft.yearTo ?? _maxYear).toDouble().clamp(
+        _minYear.toDouble(),
+        _maxYear.toDouble(),
+      ),
+    );
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.86,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 0),
+                  child: Row(
+                    children: [
+                      Text(
+                        'تصفية الطلاب',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      if (count > 0) ...[
+                        const SizedBox(width: 8),
+                        StatusBadge(label: '$count', color: tokens.brand),
+                      ],
+                      const Spacer(),
+                      IconButton(
+                        key: const Key('student-filter-close'),
+                        tooltip: 'إغلاق',
+                        icon: const Icon(Icons.close, size: 20),
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsetsDirectional.fromSTEB(
+                      20,
+                      4,
+                      20,
+                      12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            _choice(
+                              key: const Key('student-filter-quick-all'),
+                              label: 'الكل',
+                              selected: count == 0,
+                              onTap: _resetFacets,
+                            ),
+                            _choice(
+                              key: const Key('student-filter-quick-no-team'),
+                              label: 'بلا حلقة',
+                              selected: _draft.noTeam,
+                              onTap: _toggleNoTeam,
+                            ),
+                            _choice(
+                              key: const Key('student-filter-quick-disabled'),
+                              label: 'معطّل',
+                              selected: _draft.active == false,
+                              onTap: _toggleDisabled,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        InkWell(
+                          key: const Key('student-filter-advanced-toggle'),
+                          borderRadius: BorderRadius.circular(
+                            tokens.radiusSmall,
+                          ),
+                          onTap: () => setState(() => _advanced = !_advanced),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.tune,
+                                  size: 18,
+                                  color: tokens.textMuted,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'فلاتر متقدمة',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: tokens.textPrimary,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Icon(
+                                  _advanced
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 20,
+                                  color: tokens.textMuted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_advanced) ...[
+                          _label('الحلقة'),
+                          SearchPickerField<_TeamChoice>(
+                            key: const Key('student-filter-team-picker'),
+                            items: _teamChoices,
+                            label: 'كل الحلقات',
+                            titleBuilder: (choice) => choice.label,
+                            subtitleBuilder: (_) => null,
+                            value: _teamValue,
+                            onChanged: _selectTeamChoice,
+                            emptyLabel: 'لا حلقات',
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              _label('سنة الميلاد'),
+                              const Spacer(),
+                              if (_draft.yearFrom != null ||
+                                  _draft.yearTo != null)
+                                TextButton(
+                                  key: const Key('student-filter-year-any'),
+                                  onPressed: () =>
+                                      _update(_draft.copyWith(clearYear: true)),
+                                  child: const Text('أي سنة'),
+                                ),
+                            ],
+                          ),
+                          RangeSlider(
+                            values: yearValues,
+                            min: _minYear.toDouble(),
+                            max: _maxYear.toDouble(),
+                            divisions: _maxYear - _minYear,
+                            labels: RangeLabels(
+                              '${yearValues.start.round()}',
+                              '${yearValues.end.round()}',
+                            ),
+                            onChanged: _setYearRange,
+                          ),
+                          Text(
+                            _draft.yearFrom == null && _draft.yearTo == null
+                                ? 'أي سنة'
+                                : '${yearValues.start.round()} – '
+                                      '${yearValues.end.round()}',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: tokens.textMuted),
+                          ),
+                          const SizedBox(height: 16),
+                          _label('الحالة'),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _choice(
+                                key: const Key('student-filter-status-any'),
+                                label: 'الكل',
+                                selected: _draft.active == null,
+                                onTap: () => _setActive(null),
+                              ),
+                              _choice(
+                                key: const Key('student-filter-status-active'),
+                                label: 'نشط',
+                                selected: _draft.active == true,
+                                onTap: () => _setActive(true),
+                              ),
+                              _choice(
+                                key: const Key(
+                                  'student-filter-status-inactive',
+                                ),
+                                label: 'معطّل',
+                                selected: _draft.active == false,
+                                onTap: () => _setActive(false),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          if (widget.showCounters) ...[
+                            _label('المؤشرات (الحد الأدنى)'),
+                            _counterStepper(
+                              id: 'pages',
+                              label: 'الصفحات المحفوظة',
+                              value: _draft.minPages,
+                              step: 5,
+                              onChanged: _setMinPages,
+                            ),
+                            _counterStepper(
+                              id: 'attendance',
+                              label: 'الجلسات المحضورة',
+                              value: _draft.minSessions,
+                              onChanged: _setMinSessions,
+                            ),
+                            _counterStepper(
+                              id: 'juz',
+                              label: 'الأجزاء المختبرة',
+                              value: _draft.minTestedJuz,
+                              onChanged: _setMinTestedJuz,
+                            ),
+                          ] else
+                            Text(
+                              'فلاتر الصفحات والجلسات والأجزاء غير متاحة بعد.',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.textMuted),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(color: tokens.borderStructural),
+                    ),
+                  ),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 20, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: AppButton(
+                          key: const Key('student-filter-reset'),
+                          label: 'إعادة تعيين',
+                          variant: AppButtonVariant.secondary,
+                          onPressed: _resetFacets,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 2,
+                        child: AppButton(
+                          key: const Key('student-filter-apply'),
+                          label: count > 0 ? 'تطبيق ($count)' : 'تطبيق',
+                          onPressed: () => Navigator.of(context).pop(_draft),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Minimum-counter row. `null` renders «أي» (no minimum) and never a fake 0.
+  Widget _counterStepper({
+    required String id,
+    required String label,
+    required int? value,
+    required ValueChanged<int?> onChanged,
+    int step = 1,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final current = value;
+    return Padding(
+      key: Key('student-filter-counter-$id'),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: tokens.textSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          IconButton(
+            key: Key('student-filter-counter-$id-dec'),
+            tooltip: 'إنقاص',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.remove_circle_outline, size: 20),
+            onPressed: current == null
+                ? null
+                : () {
+                    final next = current - step;
+                    onChanged(next <= 0 ? null : next);
+                  },
+          ),
+          Container(
+            constraints: const BoxConstraints(minWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: tokens.surfaceSubtle,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: tokens.borderStructural),
+            ),
+            child: Text(
+              current == null ? 'أي' : '$current',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: current == null ? tokens.textMuted : tokens.brandText,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            key: Key('student-filter-counter-$id-inc'),
+            tooltip: 'زيادة',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_circle_outline, size: 20),
+            onPressed: () => onChanged((current ?? 0) + step),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _label(String text) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text,
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+      ),
+    );
+  }
+
+  Widget _choice({
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return ChoiceChip(
+      key: key,
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: tokens.brandTint,
+      backgroundColor: tokens.surfaceSubtle,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      labelStyle: TextStyle(
+        color: selected ? tokens.brandText : tokens.textSecondary,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      ),
+      onSelected: (_) => onTap(),
+    );
+  }
+}

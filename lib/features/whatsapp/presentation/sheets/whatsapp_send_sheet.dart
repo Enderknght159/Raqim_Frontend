@@ -1,0 +1,641 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'package:raqim/core/widgets/app_button.dart';
+import 'package:raqim/core/widgets/app_card.dart';
+import 'package:raqim/core/widgets/sheet_search_field.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_message_data.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_message_formatter.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_message_options.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_recipient.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_link_builder.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_message_options_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_send_settings_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
+import 'package:raqim/features/whatsapp/presentation/whatsapp_strings.dart';
+import 'package:raqim/features/whatsapp/presentation/widgets/whatsapp_action.dart';
+
+Future<void> showWhatsAppSendSheet(
+  BuildContext context, {
+  required List<WhatsAppRecipient> recipients,
+  String title = WhatsAppStrings.sendTitle,
+  String? intro,
+  WhatsAppMessageScope? scope,
+  List<WhatsAppGroupMessageData>? groups,
+  WhatsAppMessageOptions? options,
+  Future<bool> Function(Uri)? launcher,
+}) {
+  return showAppSheet<void>(
+    context: context,
+    maxWidth: 640,
+    builder: (sheetContext) => _WhatsAppSendSheet(
+      recipients: List<WhatsAppRecipient>.unmodifiable(recipients),
+      groups: groups,
+      title: title,
+      intro: intro,
+      scope: scope,
+      options: options,
+      launcher: launcher,
+    ),
+  );
+}
+
+class _WhatsAppSendSheet extends StatefulWidget {
+  const _WhatsAppSendSheet({
+    required this.recipients,
+    required this.groups,
+    required this.title,
+    required this.intro,
+    required this.scope,
+    required this.options,
+    required this.launcher,
+  });
+
+  final List<WhatsAppRecipient> recipients;
+  final List<WhatsAppGroupMessageData>? groups;
+  final String title;
+  final String? intro;
+  final WhatsAppMessageScope? scope;
+  final WhatsAppMessageOptions? options;
+  final Future<bool> Function(Uri)? launcher;
+
+  @override
+  State<_WhatsAppSendSheet> createState() => _WhatsAppSendSheetState();
+}
+
+class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
+  late WhatsAppMessageOptions _options;
+  late List<WhatsAppRecipient> _recipients;
+  late List<String> _keys;
+  late Set<String> _selected;
+  final _search = TextEditingController();
+  String _query = '';
+
+  WhatsAppMessageScope get _scope =>
+      widget.scope ?? WhatsAppMessageScope.session;
+
+  bool get _canEditContent => widget.groups != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _options = widget.options ?? WhatsAppMessageOptions.defaultsFor(_scope);
+    _recipients = _compose();
+    _keys = _buildKeys(_recipients);
+    _selected = {..._keys};
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Stable per-recipient key: students + phone, with an ordinal only when two
+  /// identical rows coexist, so filtering never changes what is selected.
+  List<String> _buildKeys(List<WhatsAppRecipient> rows) {
+    final seen = <String, int>{};
+    final keys = <String>[];
+    for (final row in rows) {
+      final base =
+          '${row.studentIds.join('-')}|${row.studentId ?? ''}|${row.phoneE164}';
+      final ordinal = seen.update(base, (v) => v + 1, ifAbsent: () => 0);
+      keys.add('$base#$ordinal');
+    }
+    return keys;
+  }
+
+  List<int> get _visibleIndexes {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return [for (var i = 0; i < _recipients.length; i++) i];
+    final digits = q.replaceAll(RegExp(r'\D'), '');
+    return [
+      for (var i = 0; i < _recipients.length; i++)
+        if (_matches(_recipients[i], q, digits)) i,
+    ];
+  }
+
+  bool _matches(WhatsAppRecipient recipient, String q, String digits) {
+    if (recipient.name.toLowerCase().contains(q)) return true;
+    if (recipient.phoneE164.toLowerCase().contains(q)) return true;
+    if (digits.isNotEmpty &&
+        recipient.phoneE164.replaceAll(RegExp(r'\D'), '').contains(digits)) {
+      return true;
+    }
+    for (final child in recipient.childrenNames) {
+      if (child.toLowerCase().contains(q)) return true;
+    }
+    return false;
+  }
+
+  List<WhatsAppRecipient> _compose() {
+    final groups = widget.groups;
+    if (groups == null) return widget.recipients;
+    return [
+      for (final group in groups)
+        WhatsAppRecipient(
+          studentId: group.students.isEmpty
+              ? null
+              : group.students.first.studentId,
+          studentIds: [for (final student in group.students) student.studentId],
+          name: group.guardianName,
+          phoneLabel: 'ولي الأمر',
+          phoneE164: group.phoneE164,
+          childrenNames: [
+            for (final student in group.students)
+              if (student.name.trim().isNotEmpty) student.name.trim(),
+          ],
+          message: WhatsAppMessageFormatter.format(
+            group,
+            scope: _scope,
+            options: _options,
+          ),
+          linkUrl: _linkFor(group),
+        ),
+    ];
+  }
+
+  String? _linkFor(WhatsAppGroupMessageData group) {
+    final own = group.linkUrl?.trim();
+    if (own != null && own.isNotEmpty) return own;
+    for (final student in group.students) {
+      final link = student.linkUrl?.trim();
+      if (link != null && link.isNotEmpty) return link;
+    }
+    return null;
+  }
+
+  Future<void> _editContent() async {
+    if (!_canEditContent) return;
+    final next = await showWhatsAppMessageOptionsSheet(
+      context,
+      scope: _scope,
+      initial: _options,
+    );
+    if (next == null || !mounted) return;
+    setState(() {
+      _options = next;
+      _recipients = _compose();
+      final previous = _selected;
+      _keys = _buildKeys(_recipients);
+      _selected = {
+        for (final key in _keys)
+          if (previous.contains(key)) key,
+      };
+    });
+  }
+
+  Future<void> _editSettings() async {
+    await showWhatsAppSendSettingsSheet(context);
+  }
+
+  void _toggleAll() {
+    setState(() {
+      final visible = [for (final i in _visibleIndexes) _keys[i]];
+      if (visible.isNotEmpty && visible.every(_selected.contains)) {
+        _selected.removeAll(visible);
+      } else {
+        _selected.addAll(visible);
+      }
+    });
+  }
+
+  void _toggle(String key, bool? value) {
+    setState(() {
+      if (value == true) {
+        _selected.add(key);
+      } else {
+        _selected.remove(key);
+      }
+    });
+  }
+
+  Future<void> _continue() async {
+    final selected = [
+      for (var i = 0; i < _recipients.length; i++)
+        if (_selected.contains(_keys[i])) _recipients[i],
+    ];
+    if (selected.isEmpty) return;
+
+    // One recipient goes straight to WhatsApp; only a real batch needs the
+    // queue screen for its preview and per-recipient sending.
+    if (selected.length == 1) {
+      final recipient = selected.single;
+      final text = recipient.message?.trim() ?? '';
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      Uri uri;
+      try {
+        uri = text.isEmpty
+            ? WhatsAppLinkBuilder.chat(recipient.phoneE164)
+            : WhatsAppLinkBuilder.message(recipient.phoneE164, text);
+      } on ArgumentError {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('رقم غير صالح')));
+        return;
+      }
+      final opened = await (widget.launcher ?? WhatsAppLauncher.open)(uri);
+      if (!opened) {
+        messenger
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text(WhatsAppStrings.launchFailed)),
+          );
+      }
+      return;
+    }
+
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.push('/admin/whatsapp-queue', extra: selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final total = _recipients.length;
+    final selectedCount = _selected.length;
+    final visible = _visibleIndexes;
+    final allSelected =
+        visible.isNotEmpty &&
+        visible.every((i) => _selected.contains(_keys[i]));
+    final anySelected = visible.any((i) => _selected.contains(_keys[i]));
+    final preview = _previewRecipient();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: WhatsAppColors.tint,
+                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                    border: Border.all(color: WhatsAppColors.border),
+                  ),
+                  child: const Icon(
+                    Icons.chat_bubble_outline,
+                    size: 20,
+                    color: WhatsAppColors.dark,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (total > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: WhatsAppColors.tint,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: WhatsAppColors.border),
+                    ),
+                    child: Text(
+                      '$total مستلم',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: WhatsAppColors.dark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: 'إغلاق',
+                ),
+              ],
+            ),
+            if (widget.intro?.trim().isNotEmpty ?? false) ...[
+              const SizedBox(height: 4),
+              Text(
+                widget.intro!.trim(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _ToolButton(
+                    icon: Icons.tune,
+                    label: 'إعدادات الإرسال',
+                    onTap: _editSettings,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ToolButton(
+                    icon: Icons.checklist,
+                    label: 'محتوى الرسالة',
+                    onTap: _canEditContent ? _editContent : null,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (total == 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 26),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.person_off_outlined,
+                      size: 30,
+                      color: tokens.textMuted,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'لا يوجد مستلمون مؤهلون',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              SheetSearchField(
+                key: const ValueKey('whatsapp-search'),
+                controller: _search,
+                hint: 'ابحث بالاسم أو الهاتف',
+                onChanged: (value) => setState(() => _query = value),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Checkbox(
+                    value: allSelected
+                        ? true
+                        : anySelected
+                        ? null
+                        : false,
+                    tristate: true,
+                    visualDensity: VisualDensity.compact,
+                    onChanged: visible.isEmpty ? null : (_) => _toggleAll(),
+                  ),
+                  Text(
+                    _query.trim().isEmpty
+                        ? (allSelected ? 'إلغاء الكل' : 'تحديد الكل')
+                        : (allSelected ? 'إلغاء تحديد الظاهر' : 'تحديد الظاهر'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$selectedCount / $total',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: tokens.textMuted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: visible.isEmpty
+                    ? SizedBox(
+                        height: 72,
+                        child: Center(
+                          child: Text(
+                            'لا نتائج',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: tokens.textMuted),
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        itemCount: visible.length,
+                        separatorBuilder: (context, index) =>
+                            Divider(height: 1, color: tokens.borderStructural),
+                        itemBuilder: (context, position) {
+                          final index = visible[position];
+                          final recipient = _recipients[index];
+                          return _RecipientRow(
+                            recipient: recipient,
+                            selected: _selected.contains(_keys[index]),
+                            onChanged: (value) => _toggle(_keys[index], value),
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: 12),
+              _PreviewCard(recipient: preview, maxLength: _options.maxLength),
+            ],
+            const SizedBox(height: 16),
+            AppButton(
+              label: 'متابعة ($selectedCount)',
+              icon: Icons.send_outlined,
+              onPressed: selectedCount == 0 ? null : _continue,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  WhatsAppRecipient? _previewRecipient() {
+    for (var i = 0; i < _recipients.length; i++) {
+      if (_selected.contains(_keys[i])) return _recipients[i];
+    }
+    return null;
+  }
+}
+
+class _ToolButton extends StatelessWidget {
+  const _ToolButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 18),
+        label: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: tokens.textPrimary,
+          side: BorderSide(color: tokens.borderStructural),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(tokens.radiusSmall),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecipientRow extends StatelessWidget {
+  const _RecipientRow({
+    required this.recipient,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final WhatsAppRecipient recipient;
+  final bool selected;
+  final ValueChanged<bool?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final children = recipient.childrenNames
+        .where((name) => name.trim().isNotEmpty)
+        .toList();
+    return CheckboxListTile(
+      value: selected,
+      onChanged: onChanged,
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              recipient.name.trim().isEmpty ? 'مستلم' : recipient.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: tokens.textPrimary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            recipient.phoneE164,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+          ),
+        ],
+      ),
+      subtitle: children.length > 1
+          ? Text(
+              children.join('، '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            )
+          : null,
+    );
+  }
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({required this.recipient, required this.maxLength});
+
+  final WhatsAppRecipient? recipient;
+  final int maxLength;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final message = recipient?.message?.trim() ?? '';
+    final length = message.length;
+    final limit = maxLength > 0 ? maxLength : 1600;
+    final ratio = length / limit;
+    final nearLimit = length > 0 && ratio >= 0.9;
+
+    return AppCard(
+      color: tokens.surfaceSubtle,
+      borderColor: tokens.borderStructural,
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.visibility_outlined,
+                size: 16,
+                color: tokens.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'معاينة',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: tokens.textMuted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              if (nearLimit) ...[
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 15,
+                  color: tokens.dangerText,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                '$length / $limit',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: nearLimit ? tokens.dangerText : tokens.textMuted,
+                  fontWeight: nearLimit ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message.isEmpty ? 'بدون رسالة' : message,
+            maxLines: 8,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: message.isEmpty ? tokens.textMuted : tokens.textPrimary,
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

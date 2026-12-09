@@ -13,7 +13,14 @@ import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 import '../widgets/course_metrics_panel.dart';
+import '../widgets/selection_action_bar.dart';
+import '../widgets/student_selection.dart';
+import '../widgets/student_tile.dart';
 import '../widgets/team_manager_sheet.dart';
+import 'package:raqim/features/barcodes/domain/barcode_student.dart';
+import 'package:raqim/features/barcodes/presentation/barcode_export_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/custom_message_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet.dart';
 
 /// Full team (halaqa) page: summary, teacher management, and members.
 ///
@@ -44,17 +51,42 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
   /// Last team payload, mirrored for the AppBar and the teacher actions.
   AdminTeamRow? _team;
   bool _saving = false;
+  bool _exportingBarcodes = false;
+  bool _removingMembers = false;
+
+  /// Multi-select for the members list. Keyed by student id, so a selection
+  /// survives the local search and every page refresh.
+  final _selection = StudentSelectionController();
+  final _memberSearch = TextEditingController();
+  String _memberQuery = '';
+  List<AdminStudentRow> _members = const [];
 
   @override
   void initState() {
     super.initState();
     AdminRefresh.instance.addListener(_onOrgChanged);
+    _selection.addListener(_onSelectionChanged);
+    _memberSearch.addListener(_onMemberSearchChanged);
   }
 
   @override
   void dispose() {
     AdminRefresh.instance.removeListener(_onOrgChanged);
+    _selection
+      ..removeListener(_onSelectionChanged)
+      ..dispose();
+    _memberSearch
+      ..removeListener(_onMemberSearchChanged)
+      ..dispose();
     super.dispose();
+  }
+
+  void _onSelectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _onMemberSearchChanged() {
+    setState(() => _memberQuery = _memberSearch.text.trim());
   }
 
   void _onOrgChanged() {
@@ -163,6 +195,37 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     _reload();
   }
 
+  Future<void> _exportBarcodes() async {
+    if (_exportingBarcodes) return;
+    setState(() => _exportingBarcodes = true);
+    final repo = AdminRepositoryScope.of(context);
+    try {
+      final members = await repo.teamStudents(widget.teamId);
+      final missing = members.any((m) => m.barcode.trim().isEmpty);
+      final codes = missing
+          ? await repo.barcodesFor([for (final m in members) m.id])
+          : const <int, String>{};
+      final title = _team?.name ?? widget.initialName ?? 'الحلقة';
+      final students = [
+        for (final member in members)
+          BarcodeStudent(
+            id: member.id,
+            name: member.name,
+            code: member.barcode.trim().isNotEmpty
+                ? member.barcode
+                : codes[member.id] ?? '',
+          ),
+      ];
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      await showBarcodeExportSheet(context, title: title, students: students);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      _notice('تعذّر تحميل أعضاء الحلقة');
+    }
+  }
+
   Future<void> _openTeacher() async {
     final team = _team;
     if (team == null || team.teacherName.isEmpty) return;
@@ -173,121 +236,294 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     _reload();
   }
 
+  List<AdminStudentRow> get _visibleMembers {
+    if (_memberQuery.isEmpty) return _members;
+    return [
+      for (final member in _members)
+        if (studentMatchesQuery(member, _memberQuery)) member,
+    ];
+  }
+
+  /// Enters selection without pre-picking a row; the plan's «تحديد» action is
+  /// a mode switch, not a select-all. Long-press still enters with one row.
+  void _enterSelection(List<AdminStudentRow> visible) {
+    if (_selection.active) {
+      _selection.end();
+      return;
+    }
+    if (visible.isEmpty) return;
+    final first = visible.first;
+    _selection
+      ..begin(first.id, first)
+      ..deselect(first.id);
+  }
+
+  /// Keeps the controller's visible set in sync with the rendered members
+  /// without notifying listeners during build.
+  void _syncVisible(List<AdminStudentRow> visible) {
+    if (!_selection.active) return;
+    final ids = {for (final row in visible) row.id};
+    final current = _selection.visibleIds;
+    if (ids.length == current.length && ids.every(current.contains)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _selection.syncVisible(ids);
+    });
+  }
+
+  Future<void> _exportSelectedBarcodes() async {
+    if (_exportingBarcodes) return;
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    setState(() => _exportingBarcodes = true);
+    final repo = AdminRepositoryScope.of(context);
+    try {
+      final missing = rows.any((row) => !row.hasBarcode);
+      final codes = missing
+          ? await repo.barcodesFor([for (final row in rows) row.id])
+          : const <int, String>{};
+      final students = [
+        for (final row in rows)
+          BarcodeStudent(
+            id: row.id,
+            name: row.name,
+            code: row.hasBarcode ? row.barcode : codes[row.id] ?? '',
+          ),
+      ];
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      await showBarcodeExportSheet(
+        context,
+        title: '${_team?.name ?? widget.initialName ?? 'الحلقة'} — المحددون',
+        students: students,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      _notice('تعذّر تحميل باركودات الطلاب المحددين');
+    }
+  }
+
+  Future<void> _showSelectedPhones() async {
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    await showStudentPhonesSheet(
+      context,
+      AdminRepositoryScope.of(context),
+      rows,
+    );
+  }
+
+  Future<void> _messageSelected() async {
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    await showCustomMessageSheet(
+      context,
+      repository: AdminRepositoryScope.of(context),
+      students: rows,
+      scopeLabel: _team?.name ?? widget.initialName,
+    );
+  }
+
+  Future<void> _removeSelectedMembers() async {
+    if (_removingMembers || !_canEdit) return;
+    final rows = _selection.selectedRows;
+    final team = _team;
+    if (rows.isEmpty || team == null) return;
+    final confirmed = await _confirm(
+      title: 'إزالة من الحلقة',
+      message:
+          'إزالة ${rows.length} طالب من حلقة «${team.name}»؟ '
+          'لن تُحذف حساباتهم.',
+      confirmLabel: 'إزالة',
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _removingMembers = true);
+    try {
+      await AdminRepositoryScope.of(
+        context,
+      ).removeStudentsFromTeam(widget.teamId, [for (final row in rows) row.id]);
+      if (!mounted) return;
+      _selection.end();
+      _notice('أُزيل ${rows.length} طالب من الحلقة.');
+      AdminRefresh.instance.teamsChanged();
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      _notice('تعذّر إزالة الطلاب من الحلقة: $error');
+    } finally {
+      if (mounted) setState(() => _removingMembers = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final team = _team;
     final title = team?.name ?? widget.initialName ?? 'الحلقة';
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: [
-          if (team != null && team.teacherName.isNotEmpty && _canEdit)
-            IconButton(
-              tooltip: 'إزالة معلم الحلقة',
-              icon: Icon(
-                Icons.person_remove_outlined,
-                color: tokens.dangerText,
-              ),
-              onPressed: _saving ? null : _removeTeacher,
-            ),
-        ],
-      ),
-      body: ResponsivePage(
-        maxWidth: 900,
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Summary + teacher card share the team request; members load
-              // independently so a slow roster never hides the header.
-              AsyncSection<AdminTeamRow?>(
-                cacheKey: 'admin-team-${widget.teamId}',
-                revision: _revision,
-                skeleton: const SectionSkeleton(height: 96, lines: 2),
-                errorBuilder: (context, retry) => SectionError(
-                  onRetry: retry,
-                  message: 'تعذر تحميل بيانات الحلقة',
-                ),
-                load: _loadTeam,
-                builder: (context, team) {
-                  if (team == null) {
-                    return const EmptyState(
-                      title: 'الحلقة غير موجودة',
-                      message: 'ربما حُذفت أو لم تعد متاحة لحسابك.',
-                      icon: Icons.hub_outlined,
-                    );
-                  }
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _summaryCard(context, team),
-                      const SizedBox(height: 16),
-                      const SectionHeader(
-                        icon: Icons.school_outlined,
-                        title: 'معلم الحلقة',
-                      ),
-                      const SizedBox(height: 8),
-                      _teacherCard(context, team),
-                      if (_saving) ...[
-                        const SizedBox(height: 12),
-                        LinearProgressIndicator(color: tokens.brand),
-                      ],
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              AsyncSection<List<AdminStudentRow>>(
-                cacheKey: 'admin-team-students-${widget.teamId}',
-                revision: _revision,
-                delay: const Duration(milliseconds: 80),
-                skeleton: const SectionSkeleton(height: 52, lines: 3),
-                errorBuilder: (context, retry) => SectionError(
-                  onRetry: retry,
-                  message: 'تعذر تحميل طلاب الحلقة',
-                ),
-                load: () =>
-                    AdminRepositoryScope.of(context).teamStudents(widget.teamId),
-                builder: (context, members) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SectionHeader(
-                      icon: Icons.groups_outlined,
-                      title: 'الطلاب (${members.length})',
-                      trailing: _canEdit
-                          ? TextButton.icon(
-                              onPressed: _saving || _team == null
-                                  ? null
-                                  : _manageMembers,
-                              icon: const Icon(
-                                Icons.manage_accounts_outlined,
-                                size: 18,
-                              ),
-                              label: const Text('إدارة الطلاب'),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(height: 8),
-                    if (members.isEmpty)
-                      const EmptyState(
-                        title: 'لا طلاب في الحلقة',
-                        message: 'أضف طلابًا من «إدارة الطلاب».',
-                        icon: Icons.person_add_alt_1_outlined,
-                      )
-                    else
-                      for (final student in members)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: _memberRow(context, student),
+    return PopScope<void>(
+      canPop: !_selection.active,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _selection.active) _selection.end();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(title),
+          actions: [
+            if (hasAnyAbility(context, const ['barcodeExport']))
+              _exportingBarcodes
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 18),
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                  ],
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: 'طباعة الباركودات',
+                      icon: const Icon(Icons.qr_code_2),
+                      onPressed: _exportBarcodes,
+                    ),
+            if (team != null && team.teacherName.isNotEmpty && _canEdit)
+              IconButton(
+                tooltip: 'إزالة معلم الحلقة',
+                icon: Icon(
+                  Icons.person_remove_outlined,
+                  color: tokens.dangerText,
                 ),
+                onPressed: _saving ? null : _removeTeacher,
               ),
-              const SizedBox(height: 24),
-            ],
+          ],
+        ),
+        body: ResponsivePage(
+          maxWidth: 900,
+          child: RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Summary + teacher card share the team request; members load
+                // independently so a slow roster never hides the header.
+                AsyncSection<AdminTeamRow?>(
+                  cacheKey: 'admin-team-${widget.teamId}',
+                  revision: _revision,
+                  skeleton: const SectionSkeleton(height: 96, lines: 2),
+                  errorBuilder: (context, retry) => SectionError(
+                    onRetry: retry,
+                    message: 'تعذر تحميل بيانات الحلقة',
+                  ),
+                  load: _loadTeam,
+                  builder: (context, team) {
+                    if (team == null) {
+                      return const EmptyState(
+                        title: 'الحلقة غير موجودة',
+                        message: 'ربما حُذفت أو لم تعد متاحة لحسابك.',
+                        icon: Icons.hub_outlined,
+                      );
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _summaryCard(context, team),
+                        const SizedBox(height: 16),
+                        const SectionHeader(
+                          icon: Icons.school_outlined,
+                          title: 'معلم الحلقة',
+                        ),
+                        const SizedBox(height: 8),
+                        _teacherCard(context, team),
+                        if (_saving) ...[
+                          const SizedBox(height: 12),
+                          LinearProgressIndicator(color: tokens.brand),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                AsyncSection<List<AdminStudentRow>>(
+                  cacheKey: 'admin-team-students-${widget.teamId}',
+                  cacheTtl: const Duration(seconds: 15),
+                  revision: _revision,
+                  delay: const Duration(milliseconds: 80),
+                  skeleton: const SectionSkeleton(height: 52, lines: 3),
+                  errorBuilder: (context, retry) => SectionError(
+                    onRetry: retry,
+                    message: 'تعذر تحميل طلاب الحلقة',
+                  ),
+                  load: () => AdminRepositoryScope.of(
+                    context,
+                  ).teamStudents(widget.teamId),
+                  builder: (context, members) {
+                    _members = members;
+                    final visible = _visibleMembers;
+                    _syncVisible(visible);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SectionHeader(
+                          icon: Icons.groups_outlined,
+                          title: 'الطلاب (${members.length})',
+                          trailing: _selection.active
+                              ? null
+                              : _membersTrailing(context, visible),
+                        ),
+                        if (_selection.active) ...[
+                          const SizedBox(height: 8),
+                          _selectionHeader(context, visible),
+                        ],
+                        if (members.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          _memberSearchField(context),
+                        ],
+                        const SizedBox(height: 8),
+                        if (members.isEmpty)
+                          const EmptyState(
+                            title: 'لا طلاب في الحلقة',
+                            message: 'أضف طلابًا من «إدارة الطلاب».',
+                            icon: Icons.person_add_alt_1_outlined,
+                          )
+                        else if (visible.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Text(
+                              'لا نتائج',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: tokens.textMuted),
+                            ),
+                          )
+                        else
+                          for (final student in visible)
+                            AdminStudentTile(
+                              key: ValueKey('team-member-${student.id}'),
+                              student: student,
+                              selecting: _selection.active,
+                              selected: _selection.contains(student.id),
+                              onTap: () {
+                                if (_selection.active) {
+                                  _selection.toggle(student.id, student);
+                                } else {
+                                  context.push('/admin/students/${student.id}');
+                                }
+                              },
+                              onLongPress: () =>
+                                  _selection.begin(student.id, student),
+                            ),
+                        if (_selection.active && _selection.count > 0) ...[
+                          const SizedBox(height: 8),
+                          _selectionBar(context),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
           ),
         ),
       ),
@@ -408,46 +644,150 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     );
   }
 
-  Widget _memberRow(BuildContext context, AdminStudentRow student) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      onTap: () => context.push('/admin/students/${student.id}'),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: tokens.brandTint,
-            child: Text(
-              student.name.isEmpty ? '؟' : student.name.characters.first,
-              style: TextStyle(
+  Widget _membersTrailing(BuildContext context, List<AdminStudentRow> visible) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (visible.isNotEmpty)
+          TextButton(
+            key: const Key('team-select-toggle'),
+            onPressed: () => _enterSelection(visible),
+            child: const Text('تحديد'),
+          ),
+        if (_canEdit)
+          IconButton(
+            tooltip: 'إدارة الطلاب',
+            icon: const Icon(Icons.manage_accounts_outlined, size: 20),
+            onPressed: _saving || _team == null ? null : _manageMembers,
+          ),
+      ],
+    );
+  }
+
+  /// Shared header on roomy widths; a compact 320px-safe variant below 480.
+  Widget _selectionHeader(BuildContext context, List<AdminStudentRow> visible) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 480) {
+          return StudentSelectionHeader(
+            controller: _selection,
+            visible: visible,
+          );
+        }
+        final tokens = Theme.of(context).extension<AppTokens>()!;
+        final all =
+            visible.isNotEmpty &&
+            visible.every((row) => _selection.contains(row.id));
+        return Container(
+          color: tokens.brandTint,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              IconButton(
+                key: StudentSelectionHeader.closeKey,
+                tooltip: 'إنهاء التحديد',
+                icon: const Icon(Icons.close, size: 20),
                 color: tokens.brandText,
-                fontWeight: FontWeight.w800,
+                onPressed: _selection.end,
               ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  student.name.isEmpty ? 'طالب بدون اسم' : student.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                if (student.barcode.isNotEmpty)
-                  Text(
-                    student.barcode,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: tokens.textMuted, fontSize: 12),
+              Expanded(
+                child: Text(
+                  '${_selection.count} محدد',
+                  key: StudentSelectionHeader.countKey,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: tokens.brandText,
+                    fontWeight: FontWeight.w800,
                   ),
-              ],
-            ),
+                ),
+              ),
+              if (visible.isNotEmpty)
+                Flexible(
+                  child: TextButton(
+                    key: StudentSelectionHeader.selectAllKey,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 44),
+                    ),
+                    onPressed: () {
+                      if (all) {
+                        _selection.deselectVisible(
+                          visible.map((row) => row.id),
+                        );
+                      } else {
+                        _selection.selectAllVisible(visible);
+                      }
+                    },
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        all ? 'إلغاء' : 'تحديد الكل (${visible.length})',
+                        style: TextStyle(color: tokens.brandText),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
-          Icon(Icons.chevron_left, color: tokens.borderStructural),
-        ],
+        );
+      },
+    );
+  }
+
+  Widget _memberSearchField(BuildContext context) {
+    return TextField(
+      key: const Key('team-member-search'),
+      controller: _memberSearch,
+      decoration: InputDecoration(
+        hintText: 'ابحث في أعضاء الحلقة',
+        isDense: true,
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: _memberQuery.isEmpty
+            ? null
+            : IconButton(
+                tooltip: 'مسح',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: _memberSearch.clear,
+              ),
       ),
+    );
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final canMessage = hasAnyAbility(context, const ['messagesExport']);
+    return SelectionActionBar(
+      barcode: canBarcode
+          ? SelectionAction(
+              label: 'باركود',
+              icon: Icons.qr_code_2,
+              onPressed: _exportSelectedBarcodes,
+            )
+          : null,
+      message: canMessage
+          ? SelectionAction(
+              label: 'رسالة',
+              icon: Icons.chat_bubble_outline,
+              onPressed: _showSelectedPhones,
+            )
+          : null,
+      more: [
+        if (canMessage)
+          SelectionAction(
+            label: 'رسالة مخصصة',
+            subtitle: 'اكتب نصًا وأرسله للمحددين',
+            icon: Icons.edit_note,
+            onPressed: _messageSelected,
+          ),
+        if (_canEdit)
+          SelectionAction(
+            label: 'إزالة من الحلقة',
+            icon: Icons.group_remove_outlined,
+            danger: true,
+            onPressed: _removeSelectedMembers,
+          ),
+      ],
     );
   }
 

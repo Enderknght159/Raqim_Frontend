@@ -115,13 +115,15 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Re-reads `/me` so permission changes applied by an admin become visible
   /// without signing out (account switch, app resume, or self-edit).
+  ///
+  /// Deliberately does **not** re-run the cache warmer: an app resume must not
+  /// fire dozens of background reads while the user is navigating.
   Future<UserProfile?> refreshProfile() async {
     if (state is! AuthAuthenticated) return null;
     try {
       final profile = await _repository.me();
       emit(AuthAuthenticated(profile));
       _notify();
-      _warmCache(profile);
       return profile;
     } on ApiException catch (e) {
       _log.debug('Profile refresh failed: ${e.code}');

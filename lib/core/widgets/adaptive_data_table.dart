@@ -13,16 +13,42 @@ class AdaptiveDataTable extends StatelessWidget {
     required this.table,
     required this.cards,
     this.forceTable = false,
+    this.onRowLongPress,
+    this.tableRowCount = 0,
+    this.tableHeaderHeight = 0,
+    this.tableRowHeight = 56,
   });
 
   final Widget table;
   final Widget cards;
   final bool forceTable;
 
+  /// Optional long-press hook for the dense table side. The row index is
+  /// derived from the press position using [tableHeaderHeight] and
+  /// [tableRowHeight]; omit it for interactive tables.
+  final void Function(int index)? onRowLongPress;
+  final int tableRowCount;
+  final double tableHeaderHeight;
+  final double tableRowHeight;
+
   @override
   Widget build(BuildContext context) {
     final data = ResponsiveScope.of(context);
-    return (forceTable || data.showTables) ? table : cards;
+    final useTable = forceTable || data.showTables;
+    if (!useTable) return cards;
+    if (onRowLongPress == null || tableRowCount <= 0) return table;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPressStart: (details) {
+        final y = details.localPosition.dy - tableHeaderHeight;
+        if (y < 0) return;
+        final index = y ~/ tableRowHeight;
+        if (index >= 0 && index < tableRowCount) {
+          onRowLongPress!(index);
+        }
+      },
+      child: table,
+    );
   }
 }
 

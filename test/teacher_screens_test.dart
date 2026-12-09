@@ -119,6 +119,28 @@ void main() {
     expect(find.text('لا حلقات مرتبطة بك'), findsNothing);
   });
 
+  testWidgets('teacher roster: system back cancels selection, not the page', (
+    tester,
+  ) async {
+    final repos = await _repos();
+    await tester.pumpWidget(_wrap(repos, const TeacherStudentsScreen()));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const Key('teacher-select-toggle'));
+    expect(toggle, findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text('0 محدد'), findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TeacherStudentsScreen), findsOneWidget);
+    expect(find.text('0 محدد'), findsNothing);
+    expect(find.byKey(const Key('teacher-select-toggle')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('TeacherRosterEntry unions team-type switches', () {
     final entry = TeacherRosterEntry(
       student: const AdminStudentRow(

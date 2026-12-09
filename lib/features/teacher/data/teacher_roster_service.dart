@@ -12,11 +12,17 @@ class TeacherRosterService {
 
   Future<List<TeacherRosterEntry>> load() async {
     final teams = await repository.teams();
-    final byStudent = <int, TeacherRosterEntry>{};
+    if (teams.isEmpty) return const [];
 
-    for (final team in teams) {
-      final students = await repository.teamStudents(team.id);
-      for (final student in students) {
+    // Teams are independent: one wave instead of a round-trip per team.
+    final rosters = await Future.wait([
+      for (final team in teams) repository.teamStudents(team.id),
+    ]);
+
+    final byStudent = <int, TeacherRosterEntry>{};
+    for (var i = 0; i < teams.length; i++) {
+      final team = teams[i];
+      for (final student in rosters[i]) {
         final entry = byStudent.putIfAbsent(
           student.id,
           () => TeacherRosterEntry(student: student),

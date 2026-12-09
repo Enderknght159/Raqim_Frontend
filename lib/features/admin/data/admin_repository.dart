@@ -7,11 +7,27 @@ import '../domain/admin_models.dart';
 abstract class AdminRepository {
   // ── Dashboard / courses ─────────────────────────────────────────────────
   Future<GeneralStats> generalStats();
+
+  /// Legacy cache-backed aggregate (stats + in-memory course cache).
+  ///
+  /// Kept for back-compat; **new screens should call [home]**, which is the
+  /// single `/admin/overview?include=courses` request.
   Future<AdminHomeData?> homeCached();
+
+  /// One-request admin landing aggregate (`/admin/overview?include=courses`).
+  ///
+  /// This is the method the home screen must call. Returns null when
+  /// `courseCards` is missing/empty or the call fails, so the landing keeps its
+  /// legacy 3+2N path. [homeCached] remains only for older callers.
+  Future<AdminHomeData?> home();
   Future<List<AdminCourseSummary>> courses();
   Future<List<AdminCourseSummary>> courseBriefs();
   Future<List<AdminCourseSummary>?> coursesCached();
-  Future<AdminCourseSummary?> courseSummary(int courseId);
+  Future<AdminCourseSummary?> courseSummary(
+    int courseId, {
+    bool withSeries = true,
+    AdminCourseSummary? base,
+  });
   Future<LeaderboardResult> leaderboard(int courseId);
   Future<AdminSessionRow?> lastSession();
   Future<List<AdminSessionRow>> courseSessions(int courseId);
@@ -20,18 +36,29 @@ abstract class AdminRepository {
 
   // ── Students / reference data ───────────────────────────────────────────
   Future<List<AdminStudentRow>> students({String? query, int? teamId});
+
+  /// Barcode value per student id (`GET /students/barcodes?format=json`).
+  Future<Map<int, String>> barcodesFor(List<int> ids);
   Future<PagedResult<AdminStudentRow>> studentsPage({
     String? query,
     int? teamId,
+    bool? active,
     int page = 1,
     int pageSize = 30,
   });
   Future<PagedResult<AdminStudentRow>?> studentsPageCached({
     String? query,
     int? teamId,
+    bool? active,
     int page = 1,
     int pageSize = 30,
   });
+
+  /// Batch read (`GET /students?ids=`, chunks of 200, normal envelope).
+  Future<List<AdminStudentRow>> studentsByIds(List<int> ids);
+
+  /// Batch phones (`GET /phones?studentIds=`, bare array, chunks of 200).
+  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids);
   Future<AdminStudentProfile> studentProfile(int id);
   Future<List<AdminTeamRow>> teams();
   Future<List<AdminTeacherRow>> teachers();
@@ -105,6 +132,16 @@ abstract class AdminRepository {
   // ── Sessions / attendance ───────────────────────────────────────────────
   Future<List<AdminAttendanceRow>> sessionAttendance(int sessionId);
   Future<List<AdminSessionMember>> sessionMembers(int sessionId);
+
+  /// One-request session payload (`GET /sessions/{id}/bundle`).
+  ///
+  /// [include] is the **roster source** (`course|all`) — never `summary`
+  /// (the backend answers 422 E26 for that). Falls back to the legacy reads on
+  /// 403/404/405/422 so every caller receives a non-null bundle.
+  Future<SessionBundle> sessionBundle(
+    int sessionId, {
+    String include = 'course',
+  });
   Future<AttendanceScanResult?> addAttendanceByBarcode(
     int sessionId,
     String barcode,
@@ -137,6 +174,25 @@ abstract class AdminRepository {
     required String lateFrom,
     DateTime? date,
   });
+
+  // ── Messages ────────────────────────────────────────────────────────────
+
+  /// Ready-to-send rows for one session (`GET /messages/session/{id}`).
+  Future<List<AdminMessageRow>> sessionMessages(int sessionId);
+
+  /// Ready-to-send rows for one course (`GET /messages/course/{id}`).
+  ///
+  /// `minRecords` is sent to the server (BR-717), never filtered locally.
+  Future<List<AdminMessageRow>> courseMessages(
+    int courseId, {
+    int minRecords = 0,
+  });
+
+  /// Structured message preview (`POST /messages/preview`).
+  ///
+  /// Returns `null` when the server does not expose the endpoint
+  /// (404/405/501), so callers can fall back to the per-student reads.
+  Future<Map<String, dynamic>?> messagePreview(Map<String, dynamic> payload);
 
   // ── Records entry ───────────────────────────────────────────────────────
   Future<void> addMemorization({
@@ -197,17 +253,32 @@ abstract class AdminRepository {
   });
   Future<void> removePhone(int phoneId);
 
+  /// `DELETE /students/{id}` — the endpoint deactivates, it does not erase.
+  Future<void> deleteStudent(int studentId);
+
+  /// `POST /students/{id}/activate`.
+  Future<void> activateStudent(int studentId);
+
   // ── Teams / teachers ────────────────────────────────────────────────────
   Future<AdminTeamRow?> team(int teamId);
   Future<List<AdminStudentRow>> teamStudents(int teamId);
   Future<void> addStudentsToTeam(int teamId, List<int> studentIds);
   Future<void> removeStudentsFromTeam(int teamId, List<int> studentIds);
-  Future<void> addTeam({
+
+  /// Creates a team and returns its id (`POST /teams`). Zero when the server
+  /// accepts the write without echoing an id.
+  Future<int> addTeam({
     required String name,
     int? teamTypeId,
     String typeName = '',
     String teacherName = '',
   });
+
+  /// Renames a team or changes its type (`PATCH /teams/{id}`).
+  Future<void> updateTeam(int teamId, {String? name, int? teamTypeId});
+
+  /// Deletes a team (`DELETE /teams/{id}`).
+  Future<void> deleteTeam(int teamId);
   Future<void> addTeamType(
     String name, {
     TeamTypePermissions permissions = const TeamTypePermissions.none(),

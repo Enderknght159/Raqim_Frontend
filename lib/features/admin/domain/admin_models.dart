@@ -67,6 +67,43 @@ class AdminCourseSummary {
   final int veryGoodPoints;
   final int excellentPoints;
   final int certificatePoints;
+
+  /// `courseCards` may carry null dates; the parser falls back to 1970 and the
+  /// card hides the date range when this is false.
+  bool get hasDates => startDate.year > 1970;
+}
+
+/// Optional per-student counters (G1). Missing keys stay null — never 0 — so
+/// the UI can hide the field instead of rendering a fake value.
+class StudentCounters {
+  const StudentCounters({
+    this.memorizedPages,
+    this.attendedSessions,
+    this.testedJuz,
+  });
+
+  factory StudentCounters.fromJson(Map<String, dynamic> json) {
+    int? value(String key) => json[key] == null ? null : _adminInt(json[key]);
+    return StudentCounters(
+      memorizedPages: value('memorizedPages'),
+      attendedSessions: value('attendedSessions'),
+      testedJuz: value('testedJuz'),
+    );
+  }
+
+  final int? memorizedPages;
+  final int? attendedSessions;
+  final int? testedJuz;
+
+  bool get hasAny =>
+      memorizedPages != null || attendedSessions != null || testedJuz != null;
+}
+
+int _adminInt(dynamic value, [int fallback = 0]) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? fallback;
+  return fallback;
 }
 
 class AdminStudentRow {
@@ -77,6 +114,8 @@ class AdminStudentRow {
     this.barcode = '',
     this.yearOfBirth,
     this.active = true,
+    this.teamList = const [],
+    this.counters,
   });
 
   final int id;
@@ -85,6 +124,55 @@ class AdminStudentRow {
   final String barcode;
   final int? yearOfBirth;
   final bool active;
+
+  /// Ordered team names (additive; [teamNames] stays the display/search string).
+  final List<String> teamList;
+
+  /// Null until the backend exposes counters (capability `studentCounters`).
+  final StudentCounters? counters;
+
+  /// `''` | `'أ'` | `'أ +2'` for the student tile badge.
+  String get teamBadge {
+    if (teamList.isEmpty) return '';
+    final first = teamList.first.trim();
+    if (first.isEmpty) return '';
+    final initial = first.substring(0, 1);
+    return teamList.length > 1 ? '$initial +${teamList.length - 1}' : initial;
+  }
+
+  bool get hasBarcode => barcode.trim().isNotEmpty;
+}
+
+/// One phone number row of the batch `GET /phones?studentIds=` endpoint.
+class AdminPhoneRow {
+  const AdminPhoneRow({
+    required this.studentId,
+    required this.number,
+    required this.type,
+    this.isPrimary = false,
+  });
+
+  factory AdminPhoneRow.fromJson(Map<String, dynamic> json) {
+    final number = _adminString(json['number']).isNotEmpty
+        ? _adminString(json['number'])
+        : _adminString(json['phone']);
+    return AdminPhoneRow(
+      studentId: _adminInt(json['studentId']),
+      number: number,
+      type: _adminString(json['type'], 'parent'),
+      isPrimary: json['isPrimary'] == true,
+    );
+  }
+
+  final int studentId;
+  final String number;
+  final String type;
+  final bool isPrimary;
+}
+
+String _adminString(dynamic value, [String fallback = '']) {
+  if (value == null) return fallback;
+  return value is String ? value : value.toString();
 }
 
 /// Tolerant (BR-627) match for the global student search: name, id, barcode
@@ -250,9 +338,10 @@ class AdminSessionRecord {
     required this.title,
     required this.subtitle,
     required this.when,
+    this.pages,
   });
 
-  /// memorization | matn | transaction
+  /// memorization | matn | transaction | recitation | tajweed | test
   final String kind;
   final int id;
   final int studentId;
@@ -260,6 +349,10 @@ class AdminSessionRecord {
   final String title;
   final String subtitle;
   final DateTime when;
+
+  /// Present only when the row exposes page units (capability
+  /// `sessionRosterPages`); null means «N سجلات», never 0 pages.
+  final int? pages;
 }
 
 class AdminChangeRequest {
@@ -298,6 +391,7 @@ class AdminSessionRow {
     this.lateFrom = '16:30',
     this.courseId = 0,
     this.courseName = '',
+    this.attendancePercent,
   });
 
   final int id;
@@ -314,6 +408,9 @@ class AdminSessionRow {
 
   /// Filled when the server (or a caller) knows the owning course name.
   final String courseName;
+
+  /// Inline `attendancePercent` from `/courses/{id}/sessions?include=summary`.
+  final double? attendancePercent;
 }
 
 class AdminAttendanceRow {
@@ -328,6 +425,89 @@ class AdminAttendanceRow {
   final String name;
   final DateTime? arrivalTime;
   final AttendanceCategory category;
+}
+
+/// Aggregate record counters of `summary.records` in the session bundle.
+class SessionRecordCounts {
+  const SessionRecordCounts({
+    this.memorization = 0,
+    this.matn = 0,
+    this.transactions = 0,
+    this.memorizations = 0,
+    this.recitations = 0,
+    this.tajweed = 0,
+    this.tests = 0,
+  });
+
+  factory SessionRecordCounts.fromJson(Map<String, dynamic>? json) {
+    final map = json ?? const <String, dynamic>{};
+    int value(String key) => _adminInt(map[key]);
+    return SessionRecordCounts(
+      memorization: value('memorization'),
+      matn: value('matn'),
+      transactions: value('transactions'),
+      memorizations: value('memorizations'),
+      recitations: value('recitations'),
+      tajweed: value('tajweed'),
+      tests: value('tests'),
+    );
+  }
+
+  final int memorization;
+  final int matn;
+  final int transactions;
+  final int memorizations;
+  final int recitations;
+  final int tajweed;
+  final int tests;
+}
+
+/// `summary` section of `GET /sessions/{id}/bundle` (tolerant of missing keys).
+class SessionSummary {
+  const SessionSummary({
+    required this.sessionId,
+    this.present = 0,
+    this.absent = 0,
+    this.total = 0,
+    this.rosterSize = 0,
+    this.absenteeIds = const [],
+    this.early = 0,
+    this.onTime = 0,
+    this.late = 0,
+    this.attendancePercent,
+    this.records,
+  });
+
+  final int sessionId;
+  final int present;
+  final int absent;
+  final int total;
+  final int rosterSize;
+  final List<int> absenteeIds;
+
+  /// Parsed from `summary.attendance.{early,onTime,late}`.
+  final int early;
+  final int onTime;
+  final int late;
+  final double? attendancePercent;
+  final SessionRecordCounts? records;
+}
+
+/// One request payload of `GET /sessions/{id}/bundle`.
+class SessionBundle {
+  const SessionBundle({
+    required this.session,
+    required this.summary,
+    required this.roster,
+    required this.attendance,
+    required this.records,
+  });
+
+  final AdminSessionRow session;
+  final SessionSummary? summary;
+  final List<AdminSessionMember> roster;
+  final List<AdminAttendanceRow> attendance;
+  final List<AdminSessionRecord> records;
 }
 
 /// Result of scanning a barcode into a session.
@@ -354,6 +534,8 @@ class AdminSessionMember {
     required this.name,
     this.barcode = '',
     this.arrivalTime,
+    this.category,
+    this.points = 0,
   });
 
   final int studentId;
@@ -361,7 +543,35 @@ class AdminSessionMember {
   final String barcode;
   final DateTime? arrivalTime;
 
+  /// Bundle roster category (`early|mid|late|absent`); null when the legacy
+  /// roster endpoint did not send one.
+  final AttendanceCategory? category;
+
+  /// Points recorded for this student in the session bundle roster.
+  final int points;
+
   bool get present => arrivalTime != null;
+}
+
+/// One ready-to-send message row (`GET /messages/session|course/{id}`).
+///
+/// Matches the server `MessageRow` (BR-717): one row per eligible phone.
+class AdminMessageRow {
+  const AdminMessageRow({
+    required this.phone,
+    required this.message,
+    this.studentId,
+    this.studentName,
+    this.linkUrl,
+  });
+
+  final String phone;
+  final String message;
+  final int? studentId;
+  final String? studentName;
+
+  /// Optional deep/portal link the message should point to.
+  final String? linkUrl;
 }
 
 /// Aggregated admin notification: same-kind writes on one day collapsed

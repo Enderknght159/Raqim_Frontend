@@ -8,7 +8,6 @@ import '../../../../core/widgets/list_row.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
-import '../../data/student_repository.dart';
 import '../../domain/models/student_models.dart';
 import '../student_shell.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
@@ -43,9 +42,7 @@ class MyTeamsScreen extends StatelessWidget {
               ResponsiveGrid(
                 minItemWidth: 280,
                 maxColumns: 3,
-                children: [
-                  for (final team in teams) _TeamCard(repo: repo, team: team),
-                ],
+                children: [for (final team in teams) _TeamCard(team: team)],
               ),
             ],
           );
@@ -56,9 +53,8 @@ class MyTeamsScreen extends StatelessWidget {
 }
 
 class _TeamCard extends StatefulWidget {
-  const _TeamCard({required this.repo, required this.team});
+  const _TeamCard({required this.team});
 
-  final StudentRepository repo;
   final Team team;
 
   @override
@@ -71,15 +67,14 @@ class _TeamCardState extends State<_TeamCard> {
   @override
   void initState() {
     super.initState();
-    _peers = widget.repo.peersOfTeam(widget.team.id);
+    _peers = Future.value(widget.team.peers);
   }
 
   @override
   void didUpdateWidget(covariant _TeamCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.team.id != widget.team.id ||
-        oldWidget.repo != widget.repo) {
-      _peers = widget.repo.peersOfTeam(widget.team.id);
+    if (oldWidget.team.id != widget.team.id) {
+      _peers = Future.value(widget.team.peers);
     }
   }
 

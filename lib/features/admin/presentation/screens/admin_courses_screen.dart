@@ -25,11 +25,16 @@ typedef _LastSessionData = ({
   List<AdminCourseSummary> courses,
 });
 
+/// Course cards for the grid. `inline` means they came from the aggregate,
+/// so no per-card summary request is needed.
+typedef _CourseCards = ({List<AdminCourseSummary> courses, bool inline});
+
 /// E1 — Admin home: general stats + course cards + last-session shortcut.
 ///
 /// The page shell (Scaffold/RefreshIndicator/ListView) paints immediately and
-/// every block loads on its own [AsyncSection]: a slow stats query never hides
-/// the course list, and each course card fetches its metrics independently.
+/// every block loads on its own [AsyncSection]. The happy path shares one
+/// `/admin/overview?include=courses` request; older backends fall back to the
+/// per-block reads and per-card metrics.
 class AdminCoursesScreen extends StatefulWidget {
   const AdminCoursesScreen({super.key});
 
@@ -44,6 +49,9 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   /// One `/courses` request shared by the last-session card and the grid.
   Future<List<AdminCourseSummary>>? _briefs;
 
+  /// One `/admin/overview?include=courses` request shared by all three blocks.
+  Future<AdminHomeData?>? _home;
+
   Future<void> _refresh() async {
     if (!mounted) return;
     _bump();
@@ -51,17 +59,43 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
 
   void _bump() {
     _briefs = null;
+    _home = null;
     setState(() => _revision++);
   }
+
+  Future<AdminHomeData?> _loadHome(AdminRepository repo) =>
+      _home ??= repo.home();
 
   Future<List<AdminCourseSummary>> _loadBriefs(AdminRepository repo) =>
       _briefs ??= repo.courseBriefs();
 
+  Future<GeneralStats> _loadStats(AdminRepository repo) async {
+    final home = await _loadHome(repo);
+    return home?.stats ?? await repo.generalStats();
+  }
+
+  Future<_LastSessionData> _loadLast(AdminRepository repo) async {
+    final home = await _loadHome(repo);
+    if (home != null) return (session: home.last, courses: home.courses);
+    return _loadLastSession(repo);
+  }
+
+  Future<_CourseCards> _loadCards(AdminRepository repo) async {
+    final home = await _loadHome(repo);
+    if (home != null) return (courses: home.courses, inline: true);
+    return (courses: await _loadBriefs(repo), inline: false);
+  }
+
   Future<_LastSessionData> _loadLastSession(AdminRepository repo) async {
-    // Sequential on purpose: one request at a time per page section.
-    final session = await repo.lastSession();
-    final courses = await _loadBriefs(repo);
-    return (session: session, courses: courses);
+    // Both reads are independent; one wave instead of two.
+    final results = await Future.wait<Object?>([
+      repo.lastSession(),
+      _loadBriefs(repo),
+    ]);
+    return (
+      session: results[0] as AdminSessionRow?,
+      courses: results[1] as List<AdminCourseSummary>,
+    );
   }
 
   @override
@@ -93,17 +127,19 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
           children: [
             AsyncSection<GeneralStats>(
               cacheKey: 'admin-home-stats',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
-              load: repo.generalStats,
+              load: () => _loadStats(repo),
               skeleton: _statsSkeleton(context),
               builder: (context, stats) => _statsStrip(context, stats),
             ),
             const SizedBox(height: 16),
             AsyncSection<_LastSessionData>(
               cacheKey: 'admin-home-last',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 40),
-              load: () => _loadLastSession(repo),
+              load: () => _loadLast(repo),
               skeleton: _lastSessionSkeleton(context),
               builder: (context, data) {
                 final session = data.session;
@@ -114,14 +150,15 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
             const SizedBox(height: 16),
             const SectionHeader(icon: Icons.school_outlined, title: 'الدورات'),
             const SizedBox(height: 8),
-            AsyncSection<List<AdminCourseSummary>>(
+            AsyncSection<_CourseCards>(
               cacheKey: 'admin-course-briefs',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 40),
-              load: () => _loadBriefs(repo),
+              load: () => _loadCards(repo),
               skeleton: _courseGridSkeleton(),
-              builder: (context, courses) {
-                if (courses.isEmpty) {
+              builder: (context, data) {
+                if (data.courses.isEmpty) {
                   return const Padding(
                     padding: EdgeInsets.symmetric(vertical: 24),
                     child: Center(child: Text('لا دورات — أنشئ أول دورة')),
@@ -131,8 +168,11 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                   minItemWidth: 280,
                   maxColumns: 3,
                   children: [
-                    for (var i = 0; i < courses.length; i++)
-                      _courseCardSection(context, repo, courses[i], i),
+                    for (var i = 0; i < data.courses.length; i++)
+                      if (data.inline)
+                        _courseCard(context, data.courses[i])
+                      else
+                        _courseCardSection(context, repo, data.courses[i], i),
                   ],
                 );
               },
@@ -155,10 +195,18 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     return AsyncSection<AdminCourseSummary>(
       key: ValueKey('course-${brief.id}'),
       cacheKey: 'admin-course-${brief.id}',
+      cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: Duration(milliseconds: staggerMs > 300 ? 300 : staggerMs),
       load: () async {
-        final summary = await repo.courseSummary(brief.id);
+        // The landing card does not need the 8-point history: skip it and
+        // fetch only the detail + totals. The course page still loads the
+        // full series.
+        final summary = await repo.courseSummary(
+          brief.id,
+          withSeries: false,
+          base: brief,
+        );
         if (summary == null) throw StateError('course');
         return summary;
       },
@@ -308,6 +356,11 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     final courseName =
         (session.courseName.isNotEmpty ? session.courseName : course?.name) ??
         'الدورة';
+    final card = course;
+    final present = session.total > 0
+        ? session.present
+        : (card?.lastSessionPresent ?? 0);
+    final total = session.total > 0 ? session.total : (card?.lastSessionTotal ?? 0);
     return AppCard(
       color: tokens.brandTint,
       borderColor: tokens.brandBorder,
@@ -367,25 +420,37 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Icon(
-                      Icons.calendar_month_outlined,
-                      size: 14,
-                      color: tokens.textMuted,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        formatDate(session.date),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.textMuted,
+                    if (session.date.year > 1970) ...[
+                      const SizedBox(width: 8),
+                      Icon(
+                        Icons.calendar_month_outlined,
+                        size: 14,
+                        color: tokens.textMuted,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          formatDate(session.date),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: tokens.textMuted,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
+                if (total > 0) ...[
+                  const SizedBox(height: 6),
+                  IconCount(
+                    icon: Icons.fact_check_outlined,
+                    value: present,
+                    fraction: total,
+                    tooltip: 'حضور آخر جلسة',
+                    color: tokens.accentMatn,
+                  ),
+                ],
               ],
             ),
           ),
@@ -408,23 +473,39 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
 
   Widget _courseHeader(BuildContext context, AdminCourseSummary c) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          child: Text(
-            c.name,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: tokens.info,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                c.name,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: tokens.info,
+                ),
+              ),
             ),
+            const SizedBox(width: 8),
+            StatusBadge(
+              label: c.isActive ? 'نشطة' : 'منتهية',
+              color: c.isActive ? tokens.brand : tokens.textMuted,
+            ),
+          ],
+        ),
+        if (c.hasDates) ...[
+          const SizedBox(height: 4),
+          Text(
+            '${formatDate(c.startDate)} – ${formatDate(c.endDate)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
           ),
-        ),
-        const SizedBox(width: 8),
-        StatusBadge(
-          label: c.isActive ? 'نشطة' : 'منتهية',
-          color: c.isActive ? tokens.brand : tokens.textMuted,
-        ),
+        ],
       ],
     );
   }
@@ -460,8 +541,8 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
             series: c.series,
             studentsCount: c.studentsCount,
             sessionsCount: c.sessionsCount,
-            lastPresent: c.lastSessionPresent,
-            lastTotal: c.lastSessionTotal,
+            lastPresent: c.lastSessionTotal > 0 ? c.lastSessionPresent : null,
+            lastTotal: c.lastSessionTotal > 0 ? c.lastSessionTotal : null,
           ),
         ],
       ),

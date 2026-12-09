@@ -34,6 +34,7 @@ class _AdminChangeRequestsScreenState extends State<AdminChangeRequestsScreen> {
       appBar: AppBar(title: const Text('طلبات التغيير')),
       body: AsyncSection<List<AdminChangeRequest>>(
         cacheKey: 'admin-change-requests',
+        cacheTtl: const Duration(seconds: 15),
         revision: _revision,
         skeleton: const _RequestsSkeleton(),
         errorBuilder: (context, retry) => Padding(

@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +25,7 @@ import '../../features/admin/presentation/screens/admin_students_screen.dart';
 import '../../features/admin/presentation/screens/admin_sync_kiosk_screen.dart';
 import '../../features/admin/presentation/screens/admin_system_screen.dart';
 import '../../features/admin/presentation/screens/admin_teacher_screen.dart';
+import '../../features/admin/presentation/screens/admin_teachers_screen.dart';
 import '../../features/admin/presentation/screens/admin_team_screen.dart';
 import '../../features/admin/presentation/screens/admin_teams_screen.dart';
 import '../../features/admin/presentation/screens/admin_tools_screen.dart';
@@ -34,6 +35,7 @@ import '../../features/admin/presentation/screens/student_barcode_scan_screen.da
 import '../../features/attendance/presentation/screens/session_attendance_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
+import '../../features/links/presentation/deep_link_screen.dart';
 import '../../features/student/presentation/screens/achievement_screen.dart';
 import '../../features/student/presentation/screens/course_detail_screen.dart';
 import '../../features/student/presentation/screens/my_courses_screen.dart';
@@ -47,6 +49,10 @@ import '../../features/teacher/presentation/screens/teacher_account_screen.dart'
 import '../../features/teacher/presentation/screens/teacher_students_screen.dart';
 import '../../features/teacher/presentation/screens/teacher_today_screen.dart';
 import '../../features/teacher/presentation/teacher_shell.dart';
+import '../../features/whatsapp/domain/whatsapp_recipient.dart';
+import '../../features/whatsapp/presentation/screens/whatsapp_log_screen.dart';
+import '../../features/whatsapp/presentation/screens/whatsapp_queue_screen.dart';
+import '../../features/whatsapp/presentation/screens/whatsapp_settings_screen.dart';
 import '../../shared/no_access_screen.dart';
 import '../../shared/splash_screen.dart';
 import '../../shared/teacher_soon_screen.dart';
@@ -94,6 +100,13 @@ class AppRouter {
         name: 'teacherSoon',
         redirect: (context, state) => '/teacher/today',
         builder: (context, state) => const TeacherSoonScreen(),
+      ),
+      // ── Shared group links: public, outside the role shells ──
+      GoRoute(
+        path: '/g/:token',
+        name: 'deepLink',
+        builder: (context, state) =>
+            DeepLinkScreen(token: state.pathParameters['token'] ?? ''),
       ),
       ShellRoute(
         builder: (context, state, child) {
@@ -199,6 +212,12 @@ class AppRouter {
             name: 'adminTeam',
             builder: (context, state) =>
                 AdminTeamScreen(teamId: int.parse(state.pathParameters['id']!)),
+          ),
+          GoRoute(
+            path: '/admin/teachers',
+            name: 'adminTeachers',
+            redirect: _adminTeachersRedirect,
+            builder: (context, state) => const AdminTeachersScreen(),
           ),
           GoRoute(
             path: '/admin/teachers/:name',
@@ -357,6 +376,27 @@ class AppRouter {
             name: 'adminAccount',
             builder: (context, state) => const AdminAccountScreen(),
           ),
+          // ── WhatsApp follow-up screens (reached from send sheets) ──
+          GoRoute(
+            path: '/admin/whatsapp-queue',
+            name: 'adminWhatsAppQueue',
+            builder: (context, state) {
+              final extra = state.extra;
+              return WhatsAppQueueScreen(
+                recipients: extra is List<WhatsAppRecipient> ? extra : const [],
+              );
+            },
+          ),
+          GoRoute(
+            path: '/admin/whatsapp-log',
+            name: 'adminWhatsAppLog',
+            builder: (context, state) => const WhatsAppLogScreen(),
+          ),
+          GoRoute(
+            path: '/admin/whatsapp-settings',
+            name: 'adminWhatsAppSettings',
+            builder: (context, state) => const WhatsAppSettingsScreen(),
+          ),
         ],
       ),
     ],
@@ -366,3 +406,17 @@ class AppRouter {
 /// Central go_router configuration with auth + section guards.
 GoRouter createAppRouter({Listenable? refreshListenable}) =>
     AppRouter(refreshListenable: refreshListenable).router;
+
+/// Teachers list guard: mirrors the People segment's `teams` visibility.
+/// Standalone tests without an AuthCubit stay permissive.
+String? _adminTeachersRedirect(BuildContext context, GoRouterState state) {
+  try {
+    final auth = context.read<AuthCubit>().state;
+    if (auth is AuthAuthenticated && !canView(auth.profile, 'teams')) {
+      return '/not-allowed';
+    }
+  } catch (_) {
+    // Router can be used in isolation (tests) without an AuthCubit.
+  }
+  return null;
+}

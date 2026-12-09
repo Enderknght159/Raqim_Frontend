@@ -23,16 +23,11 @@ import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 import '../widgets/course_metrics_panel.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/custom_message_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
+import 'package:raqim/features/whatsapp/presentation/widgets/whatsapp_action.dart';
 
-/// E7 — Student profile (admin): the student's whole record — header (teams
-/// open their manager), overview, the full Quran map + tasmi'/certificates
-/// sheets, academic output with show-more (exams + matn log), editable data,
-/// phones, QR, course records (each opens the student's course achievement)
-/// and change requests.
-///
-/// With [teacherMode] the same page is read-only: phones are visible but not
-/// editable, personal data is locked, and change requests / QR / admin links
-/// are hidden.
 class AdminStudentProfileScreen extends StatefulWidget {
   const AdminStudentProfileScreen({
     super.key,
@@ -42,8 +37,6 @@ class AdminStudentProfileScreen extends StatefulWidget {
 
   final int studentId;
 
-  /// Teacher mode: read-only personal data, phones visible, no change requests,
-  /// no QR/admin links.
   final bool teacherMode;
 
   @override
@@ -52,11 +45,9 @@ class AdminStudentProfileScreen extends StatefulWidget {
 }
 
 class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
-  /// Bumped after every write so all card sections reload.
   int _revision = 0;
   String? _studentName;
 
-  /// One profile request shared by the card sections.
   Future<AdminStudentProfile>? _profileFuture;
   int _profileToken = 0;
   bool _cacheSeeded = false;
@@ -66,7 +57,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     super.didChangeDependencies();
     if (_cacheSeeded) return;
     _cacheSeeded = true;
-    // Paint the title immediately on a revisit instead of «ملف الطالب».
     final prefix =
         '${widget.teacherMode ? 'teacher' : 'admin'}-student-${widget.studentId}';
     final cached = ScreenCache.instance.read<AdminStudentProfile>(
@@ -97,8 +87,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     return profile;
   }
 
-  /// Memoized profile for the header/overview/Quran/output/data cards. A
-  /// failure is not memoized so a section retry hits the repository again.
   Future<AdminStudentProfile> _profile() {
     final existing = _profileFuture;
     if (existing != null) return existing;
@@ -138,8 +126,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     });
   }
 
-  /// Shared error card for the profile-backed cards. Retrying reloads the
-  /// whole page so every card that failed on the same request recovers.
   Widget _profileError(BuildContext context, VoidCallback _) =>
       SectionError(onRetry: _reload, message: 'تعذر تحميل بيانات الطالب');
 
@@ -184,7 +170,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
                 builder: (context, profile) => _teamsCard(context, profile),
               ),
               const SizedBox(height: 12),
-              // Quran map + tasmi' + certificates sheet.
               AsyncSection<AdminStudentProfile>(
                 cacheKey: '$prefix-quran',
                 revision: _revision,
@@ -194,7 +179,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
                 builder: (context, profile) => _quranCard(context, profile),
               ),
               const SizedBox(height: 12),
-              // Academic activity/output (subjects, exams, matn, show-more).
               AsyncSection<AdminStudentProfile>(
                 cacheKey: '$prefix-output',
                 revision: _revision,
@@ -234,7 +218,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
                 ),
               ],
               const SizedBox(height: 12),
-              // Course records: their own request.
               AsyncSection<List<({int courseId, String course, int points})>>(
                 cacheKey: '$prefix-records',
                 revision: _revision,
@@ -278,8 +261,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
       ),
     );
   }
-
-  // ── Header (teams are tappable → team manager) ─────────────────────────
 
   Widget _header(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -326,7 +307,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     );
   }
 
-  /// Explicit access to the student's teams (tap → team manager).
   Widget _teamsCard(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final teams = p.teams;
@@ -388,8 +368,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     _reload();
   }
 
-  // ── Overview ───────────────────────────────────────────────────────────
-
   Widget _overview(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppCard(
@@ -401,8 +379,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
             title: 'نظرة عامة',
           ),
           const SizedBox(height: 10),
-          // Three tiles on a phone squeeze the Arabic labels into ellipses,
-          // so they reflow to two per row below 520px.
           LayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.maxWidth >= 520 ? 3 : 2;
@@ -448,8 +424,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     );
   }
 
-  // ── Quran card: full map + tasmi' + certificates (student parity) ─────
-
   Widget _quranCard(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final tested = <int>{
@@ -465,8 +439,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
             title: 'البطاقة القرآنية',
           ),
           const SizedBox(height: 8),
-          // Icon + number pairs: the caption lives in the tooltip so the three
-          // counters never wrap into «رقم فوقه كلمة» stacks.
           Wrap(
             spacing: 16,
             runSpacing: 8,
@@ -533,7 +505,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
       ),
     );
   }
-  // ── Academic output: subjects + exams + matn + show more ──────────────
 
   Widget _achievementCard(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
@@ -599,7 +570,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
           if (p.examResults.isEmpty)
             Text('لا نتائج بعد', style: Theme.of(context).textTheme.bodyMedium)
           else
-            // Preview: the 3 latest — «عرض المزيد» shows the full list.
             for (final r in p.examResults.take(3)) _examRow(context, tokens, r),
           if (p.matnProgress.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -698,8 +668,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     );
   }
 
-  /// Full academic output: every exam result + the complete matn recitation
-  /// log (E7 «عرض المزيد»).
   void _showOutputSheet(BuildContext context, AdminStudentProfile p) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     showAppSheet<void>(
@@ -801,8 +769,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
 
   String _fmtMark(double mark) =>
       mark == mark.roundToDouble() ? '${mark.toInt()}' : '$mark';
-
-  // ── Data / phones / QR ─────────────────────────────────────────────────
 
   Widget _dataCard(BuildContext context, AdminStudentProfile p) {
     final profile = p.profile;
@@ -1004,31 +970,84 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
                 leading: const Icon(Icons.phone_outlined),
                 title: Text(phone.phone, textDirection: TextDirection.ltr),
                 subtitle: Text(phone.typeLabel),
-                trailing: canEdit
-                    ? Row(
+                trailing: phone.type == 'landline' && !canEdit
+                    ? null
+                    : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            tooltip: 'تعديل',
-                            icon: const Icon(Icons.edit_outlined, size: 20),
-                            onPressed: () =>
-                                _phoneSheet(context, p, editing: phone),
-                          ),
-                          IconButton(
-                            tooltip: 'إزالة',
-                            icon: const Icon(Icons.delete_outline, size: 20),
-                            onPressed: () => _removePhone(p, phone),
-                          ),
+                          if (phone.type != 'landline')
+                            WhatsAppAction(phone: phone.phone, iconOnly: true),
+                          if (canEdit) ...[
+                            IconButton(
+                              tooltip: 'تعديل',
+                              icon: const Icon(Icons.edit_outlined, size: 20),
+                              onPressed: () =>
+                                  _phoneSheet(context, p, editing: phone),
+                            ),
+                            IconButton(
+                              tooltip: 'إزالة',
+                              icon: const Icon(Icons.delete_outline, size: 20),
+                              onPressed: () => _removePhone(p, phone),
+                            ),
+                          ],
                         ],
-                      )
-                    : null,
+                      ),
               ),
+          if (!widget.teacherMode && _canMessage(context)) ...[
+            const SizedBox(height: 6),
+            const Divider(height: 1),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => showStudentPhonesSheet(
+                    context,
+                    AdminRepositoryScope.of(context),
+                    [_messageRow(p)],
+                  ),
+                  icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                  label: const Text('أرقام واتساب'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: WhatsAppColors.dark,
+                    backgroundColor: WhatsAppColors.tint,
+                    side: const BorderSide(color: WhatsAppColors.border),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => showCustomMessageSheet(
+                    context,
+                    repository: AdminRepositoryScope.of(context),
+                    students: [_messageRow(p)],
+                    scopeLabel: 'ملف الطالب',
+                  ),
+                  icon: const Icon(Icons.edit_note, size: 18),
+                  label: const Text('رسالة مخصصة'),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  /// Removes a phone with confirmation + undo window.
+  bool _canMessage(BuildContext context) =>
+      hasAnyAbility(context, const ['messagesExport']);
+
+  AdminStudentRow _messageRow(AdminStudentProfile p) {
+    final teams = [for (final team in p.teams) team.name];
+    return AdminStudentRow(
+      id: p.profile.id,
+      name: p.profile.name,
+      teamNames: teams.join(' · '),
+      barcode: p.profile.barcode,
+      yearOfBirth: p.profile.yearOfBirth,
+      teamList: teams,
+    );
+  }
+
   Future<void> _removePhone(AdminStudentProfile p, Phone phone) async {
     if (!_canEditStudents(context)) return;
     final confirm = await showDialog<bool>(
@@ -1203,8 +1222,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
     );
   }
 
-  // ── Course records (tap → the student's achievement in that course) ───
-
   Widget _records(
     BuildContext context,
     List<({int courseId, String course, int points})> records,
@@ -1344,7 +1361,6 @@ class _AdminStudentProfileScreenState extends State<AdminStudentProfileScreen> {
       '${d.day}/${d.month}/${d.year} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }
 
-/// A tappable row with icon + title + subtitle + chevron (E7 cards).
 class _TapRow extends StatelessWidget {
   const _TapRow({
     required this.icon,

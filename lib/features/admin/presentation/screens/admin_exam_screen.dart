@@ -101,6 +101,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
                 // Stats and the submissions list share one request.
                 AsyncSection<List<AdminSubmissionRow>>(
                   cacheKey: 'admin-exam-submissions-${widget.examId}',
+                  cacheTtl: const Duration(seconds: 15),
                   revision: _revision,
                   skeleton: const Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -125,6 +126,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
                 const SizedBox(height: 12),
                 AsyncSection<List<AdminContentItem>>(
                   cacheKey: 'admin-exam-subjects',
+                  cacheTtl: const Duration(seconds: 15),
                   revision: _revision,
                   // Below the fold: let the stats section win the first frame.
                   delay: const Duration(milliseconds: 120),
@@ -137,7 +139,9 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
                     onSaved: () {
                       _reload();
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم حفظ تعديلات الامتحان')),
+                        const SnackBar(
+                          content: Text('تم حفظ تعديلات الامتحان'),
+                        ),
                       );
                     },
                     onDeleted: () => Navigator.of(context).pop(true),

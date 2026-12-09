@@ -220,6 +220,16 @@ Team mapTeam(Map<String, dynamic> json) {
         : optionalName(json['type']),
     teacherName: teacherName,
     teacherId: teacherId,
+    peers: [
+      for (final peer in asMapList(json['peers']))
+        StudentBrief(
+          id: asInt(peer['id']),
+          name: asString(peer['name']),
+          yearOfBirth: peer['yearOfBirth'] == null
+              ? null
+              : asInt(peer['yearOfBirth']),
+        ),
+    ],
   );
 }
 

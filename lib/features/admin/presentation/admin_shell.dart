@@ -58,6 +58,12 @@ class AdminShell extends StatelessWidget {
       path: '/admin/courses',
     ),
     (
+      icon: Icons.groups_outlined,
+      selectedIcon: Icons.groups,
+      label: 'الطلاب',
+      path: '/admin/students',
+    ),
+    (
       icon: Icons.folder_outlined,
       selectedIcon: Icons.folder,
       label: 'المحتوى',
@@ -83,14 +89,23 @@ class AdminShell extends StatelessWidget {
       switch (tab.path) {
         case '/admin/courses':
           return profile.isAdmin || profile.canView('courses');
-        case '/admin/content':
+        case '/admin/students':
+          // People are a primary destination for anyone who browses students
+          // or teams; a teams-only supervisor keeps access to «الحلقات».
           return profile.isAdmin ||
               profile.canView('students') ||
-              profile.canView('teams') ||
-              profile.canView('matn') ||
-              profile.canView('courses');
-        case '/admin/system':
+              profile.canView('teams');
+        case '/admin/content':
           return profile.isAdmin ||
+              profile.canView('matn') ||
+              profile.canView('exams') ||
+              profile.canView('distributions') ||
+              profile.canView('imports');
+        case '/admin/system':
+          // Teams-only supervisors still need النظام to reach the teachers
+          // screen, so team visibility keeps the tab reachable.
+          return profile.isAdmin ||
+              profile.canView('teams') ||
               profile.specialAbilities.any(
                 (ability) => const {
                   'auditView',

@@ -13,8 +13,13 @@ import '../../features/auth/presentation/cubits/auth_state.dart';
 /// unauthenticated users are sent to `/welcome`; authenticated users who land
 /// on the splash (`/`) go to their first available section.
 FutureOr<String?> authRedirect(BuildContext context, GoRouterState state) {
-  final auth = context.read<AuthCubit>().state;
   final path = state.uri.path;
+
+  // Shared group links are public: the landing screen only shows an opaque
+  // token and asks the visitor to sign in. Everything else stays guarded.
+  if (path == '/g' || path.startsWith('/g/')) return null;
+
+  final auth = context.read<AuthCubit>().state;
   final isPublic = path == '/welcome' || path == '/login';
 
   if (auth is AuthRestoring) {

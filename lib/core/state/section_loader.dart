@@ -10,16 +10,17 @@ import '../widgets/skeleton.dart';
 
 /// Limits how many section requests are in flight at once.
 ///
-/// Pages are built from several independent [AsyncSection] cards, so the
-/// scheduler runs their requests **one at a time in enqueue order**. This
-/// avoids firing every endpoint of a page simultaneously and keeps the first
-/// (above-the-fold) section ahead of the rest.
+/// Four requests in flight is the sweet spot for the shared Laravel host:
+/// enough to hide the network round-trip, while still leaving room for the
+/// first screenful and avoiding a burst that saturates the server workers.
+/// Sections keep their enqueue order, so above-the-fold cards still start
+/// first.
 class SectionScheduler {
   SectionScheduler._();
 
   static final SectionScheduler instance = SectionScheduler._();
 
-  static const int _maxConcurrent = 1;
+  static const int _maxConcurrent = 4;
 
   int _active = 0;
   final Queue<void Function()> _queue = Queue<void Function()>();
@@ -69,6 +70,9 @@ class SectionScheduler {
 /// inline retry instead of replacing the whole screen with an error page.
 ///
 /// * [cacheKey] enables the session-only [ScreenCache] (immediate stale paint).
+/// * [cacheTtl] keeps a fresh cached payload without revalidating. It defaults
+///   to [Duration.zero] because some screens apply side effects (controllers,
+///   joined maps) inside `load`; pure list sections opt in explicitly.
 /// * [delay] staggers secondary sections so the first screenful wins the
 ///   request queue.
 /// * [revision] lets a pull-to-refresh bump every section at once.
@@ -78,6 +82,7 @@ class AsyncSection<T> extends StatefulWidget {
     required this.load,
     required this.builder,
     this.cacheKey,
+    this.cacheTtl = Duration.zero,
     this.skeleton,
     this.delay = Duration.zero,
     this.revision = 0,
@@ -87,6 +92,7 @@ class AsyncSection<T> extends StatefulWidget {
   final Future<T> Function() load;
   final Widget Function(BuildContext context, T data) builder;
   final String? cacheKey;
+  final Duration cacheTtl;
   final Widget? skeleton;
   final Duration delay;
   final int revision;
@@ -99,6 +105,7 @@ class AsyncSection<T> extends StatefulWidget {
 class _AsyncSectionState<T> extends State<AsyncSection<T>> {
   T? _data;
   bool _hasData = false;
+  bool _freshCache = false;
   Object? _error;
   int _requestId = 0;
   Timer? _delayTimer;
@@ -122,11 +129,12 @@ class _AsyncSectionState<T> extends State<AsyncSection<T>> {
     if (oldWidget.cacheKey != widget.cacheKey) {
       _data = null;
       _hasData = false;
+      _freshCache = false;
       _readCache();
       _schedule();
       return;
     }
-    if (oldWidget.revision != widget.revision) _schedule();
+    if (oldWidget.revision != widget.revision) _schedule(force: true);
   }
 
   void _readCache() {
@@ -136,9 +144,12 @@ class _AsyncSectionState<T> extends State<AsyncSection<T>> {
     if (cached == null) return;
     _data = cached;
     _hasData = true;
+    _freshCache = ScreenCache.instance.isFresh(key, widget.cacheTtl);
   }
 
-  void _schedule() {
+  void _schedule({bool force = false}) {
+    if (!force && _freshCache) return;
+    _freshCache = false;
     final id = ++_requestId;
     _delayTimer?.cancel();
     _error = null;
@@ -152,6 +163,7 @@ class _AsyncSectionState<T> extends State<AsyncSection<T>> {
         setState(() {
           _data = value;
           _hasData = true;
+          _freshCache = true;
           _error = null;
         });
       } catch (error) {
@@ -178,7 +190,7 @@ class _AsyncSectionState<T> extends State<AsyncSection<T>> {
     setState(() {
       _error = null;
     });
-    _schedule();
+    _schedule(force: true);
   }
 
   @override

@@ -84,6 +84,7 @@ abstract class ApiEndpoints {
   static String sessionRecords(int id) => '$sessions/$id/records';
   static String sessionRoster(int id) => '$sessions/$id/roster';
   static String sessionSummary(int id) => '$sessions/$id/summary';
+  static String sessionBundle(int id) => '$sessions/$id/bundle';
   static String sessionAbsenceNotices(int id) =>
       '$sessions/$id/absence-notices';
   static String attendanceDetail(int id) => '$attendance/$id';
@@ -185,6 +186,7 @@ abstract class ApiEndpoints {
 
   // ── Messages ────────────────────────────────────────────────────────────
   static const String messages = '/messages';
+  static const String messagePreview = '/messages/preview';
 
   static String messageSession(int id) => '$messages/session/$id';
   static String messageSessionExport(int id) => '$messages/session/$id/export';

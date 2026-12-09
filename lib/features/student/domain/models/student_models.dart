@@ -149,6 +149,7 @@ class Team {
     required this.typeName,
     required this.teacherName,
     this.teacherId,
+    this.peers = const [],
   });
 
   /// Fallback label used when the API only sends a teacher id.
@@ -159,6 +160,10 @@ class Team {
   final String typeName;
   final String teacherName;
   final int? teacherId;
+
+  /// `GET /me/teams` already embeds the peer list; keep it on the model so the
+  /// teams screen never re-requests the same payload per card.
+  final List<StudentBrief> peers;
 
   /// A raw id/number is never a displayable teacher name.
   static bool isDisplayableTeacherName(String value) {

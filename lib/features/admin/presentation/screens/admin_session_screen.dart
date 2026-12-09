@@ -25,20 +25,36 @@ import '../admin_shell.dart';
 import '../widgets/absence_notice_sheet.dart';
 import '../widgets/attendance_status_chip.dart';
 import '../widgets/course_metrics_panel.dart';
+import '../widgets/selection_action_bar.dart';
 import '../widgets/session_records_section.dart';
 import '../widgets/session_setup_sheet.dart';
+import '../widgets/sort_sheet.dart';
+import '../widgets/student_selection.dart';
 import 'record_entry_sheet.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'package:raqim/features/whatsapp/data/whatsapp_session_message_builder.dart';
+import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_message_options.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/custom_message_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_send_sheet.dart';
+import 'package:raqim/features/barcodes/domain/barcode_student.dart';
+import 'package:raqim/features/barcodes/presentation/barcode_export_sheet.dart';
 
-/// Payload of the attendance block: the scanned rows (categories + times) and
-/// the session roster, which is the source of truth for absences.
 typedef _AttendanceData = ({
   List<AdminAttendanceRow> attendance,
   List<AdminSessionMember> members,
+  List<AdminSessionRecord> records,
+  SessionSummary? summary,
 });
 
-/// E3 — Session page: independent progressive sections (attendance → records →
-/// summary), so a slow card never blocks the page shell.
+/// Local (bottom-sheet) filter state for the session list.
+typedef _SessionFilters = ({
+  AttendanceCategory? category,
+  SessionPointsFilter points,
+  SessionPagesFilter pages,
+});
+
 class AdminSessionScreen extends StatefulWidget {
   const AdminSessionScreen({super.key, required this.sessionId});
 
@@ -51,54 +67,77 @@ class AdminSessionScreen extends StatefulWidget {
 class _AdminSessionScreenState extends State<AdminSessionScreen> {
   final Set<int> _pendingMembers = {};
 
-  /// Bumped by pull-to-refresh and after every write so each section reloads
-  /// on its own.
+  final StudentSelectionController _selection = StudentSelectionController();
+
   int _revision = 0;
 
-  /// Last known session date (filled by the page shell). Used as the base day
-  /// when adjusting an arrival time and for the attendance header.
   DateTime? _sessionDate;
+
+  AdminSessionRow? _sessionData;
+
+  var _sessionSummaryLoading = false;
+
+  var _exportingBarcodes = false;
 
   late Future<AdminSessionRow> _sessionFuture;
 
+  /// One memoized bundle future: the session row, roster, attendance and
+  /// records all come from it, so the screen issues a single request.
+  Future<SessionBundle>? _bundle;
+
   AttendanceCategory? _filter;
+  SessionListSort _sort = SessionListSort.roster;
+  SessionPointsFilter _pointsFilter = SessionPointsFilter.all;
+  SessionPagesFilter _pagesFilter = SessionPagesFilter.all;
+  final TextEditingController _searchController = TextEditingController();
   static const int _previewCount = 6;
 
   @override
   void initState() {
     super.initState();
-    // `AdminRepositoryScope.of` uses `getInheritedWidgetOfExactType`, so the
-    // repository can be resolved before the first build.
     _sessionFuture = _loadSessionRow();
   }
 
-  Future<AdminSessionRow> _loadSessionRow() async {
-    final row = await AdminRepositoryScope.of(
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _selection.dispose();
+    super.dispose();
+  }
+
+  Future<SessionBundle> _loadBundle() {
+    return _bundle ??= AdminRepositoryScope.of(
       context,
-    ).sessionRow(widget.sessionId);
+    ).sessionBundle(widget.sessionId);
+  }
+
+  Future<AdminSessionRow> _loadSessionRow() async {
+    final row = (await _loadBundle()).session;
     _sessionDate = row.date;
+    _sessionData = row;
     return row;
   }
 
-  /// One request pair for the three cards that share the same dependency.
   Future<_AttendanceData> _loadAttendance() async {
-    final repo = AdminRepositoryScope.of(context);
-    // Sequential: the page must not fire both endpoints at the same time.
-    final attendance = await repo.sessionAttendance(widget.sessionId);
-    final members = await repo.sessionMembers(widget.sessionId);
-    return (attendance: attendance, members: members);
+    final bundle = await _loadBundle();
+    return (
+      attendance: bundle.attendance,
+      members: bundle.roster,
+      records: bundle.records,
+      summary: bundle.summary,
+    );
   }
 
   void _reload() {
     if (!mounted) return;
+    _selection.end();
     setState(() {
+      _bundle = null;
       _revision++;
       _sessionFuture = _loadSessionRow();
     });
   }
 
-  /// The absence-notice action is available to everyone who can manage
-  /// attendance (trial: the admin demo profile always can).
   bool _canSendAbsenceNotice(BuildContext context) {
     AuthState? state;
     try {
@@ -123,66 +162,114 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
         appBar: AppBar(title: const Text('الجلسة')),
         body: child,
       ),
-      builder: (context, session) => Scaffold(
-        appBar: AppBar(
-          title: Text('جلسة #${session.index}'),
-          actions: [
-            if (canEditModule(context, 'courses'))
-              IconButton(
-                tooltip: 'تعديل الجلسة',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => _editSession(context, session),
-              ),
-          ],
-        ),
-        body: ResponsivePage(
-          maxWidth: 1100,
-          child: RefreshIndicator(
-            onRefresh: () async => _reload(),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (canViewAttendance) ...[
-                  AsyncSection<_AttendanceData>(
-                    cacheKey: 'admin-session-attendance-${widget.sessionId}',
-                    revision: _revision,
-                    skeleton: const SectionSkeleton(height: 96, lines: 3),
-                    load: _loadAttendance,
-                    builder: (context, data) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _attendanceBar(
-                          context,
-                          data,
-                          canSendAbsence: canSendAbsence,
-                          canRegister: canEditModule(context, 'attendance'),
+      builder: (context, session) => ListenableBuilder(
+        listenable: _selection,
+        builder: (context, _) => PopScope(
+          // Back cancels selection instead of leaving the session.
+          canPop: !_selection.active,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && _selection.active) _selection.end();
+          },
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text('جلسة #${session.index}'),
+              actions: [
+                if (hasAnyAbility(context, const ['barcodeExport']))
+                  _exportingBarcodes
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 18),
+                          child: Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      : IconButton(
+                          tooltip: 'طباعة الباركودات',
+                          icon: const Icon(Icons.qr_code_2),
+                          onPressed: _exportBarcodes,
+                        ),
+                if (canEditModule(context, 'courses'))
+                  IconButton(
+                    tooltip: 'تعديل الجلسة',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _editSession(context, session),
+                  ),
+              ],
+            ),
+            body: ResponsivePage(
+              maxWidth: 1100,
+              child: Stack(
+                children: [
+                  Column(
+                    children: [
+                      Expanded(
+                        child: RefreshIndicator(
+                          onRefresh: () async => _reload(),
+                          child: ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                    children: [
+                      if (canViewAttendance) ...[
+                        AsyncSection<_AttendanceData>(
+                          cacheKey:
+                              'admin-session-attendance-${widget.sessionId}',
+                          cacheTtl: Duration.zero,
+                          revision: _revision,
+                          skeleton: const SectionSkeleton(height: 96, lines: 3),
+                          load: _loadAttendance,
+                          builder: (context, data) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _attendanceBar(
+                                context,
+                                data,
+                                canSendAbsence: canSendAbsence,
+                                canRegister: canEditModule(
+                                  context,
+                                  'attendance',
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              _attendanceList(context, data),
+                              const SizedBox(height: 12),
+                              _summarySection(context, data),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 12),
-                        _attendanceList(context, data),
-                        const SizedBox(height: 12),
-                        _summarySection(context, data),
                       ],
-                    ),
+                      _recordSection(context),
+                      if (canViewAttendance) ...[
+                        const SizedBox(height: 12),
+                        AsyncSection<List<AdminSessionRecord>>(
+                          cacheKey: 'admin-session-records-${widget.sessionId}',
+                          cacheTtl: Duration.zero,
+                          revision: _revision,
+                          delay: const Duration(milliseconds: 80),
+                          skeleton: const SectionSkeleton(height: 64, lines: 2),
+                          load: () =>
+                              _loadBundle().then((bundle) => bundle.records),
+                          builder: (context, records) =>
+                              SessionRecordsSection(records: records),
+                        ),
+                      ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                ],
-                _recordSection(context),
-                if (canViewAttendance) ...[
-                  const SizedBox(height: 12),
-                  AsyncSection<List<AdminSessionRecord>>(
-                    cacheKey: 'admin-session-records-${widget.sessionId}',
-                    revision: _revision,
-                    delay: const Duration(milliseconds: 80),
-                    skeleton: const SectionSkeleton(height: 64, lines: 2),
-                    load: () => AdminRepositoryScope.of(
-                      context,
-                    ).sessionRecords(widget.sessionId),
-                    builder: (context, records) =>
-                        SessionRecordsSection(records: records),
+                  PositionedDirectional(
+                    start: 0,
+                    end: 0,
+                    bottom: 0,
+                    child: _selectionActionBar(context),
                   ),
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -190,14 +277,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  /// The roster of the session; falls back to the scanned attendees when the
-  /// server roster is empty (e.g. a brand-new session).
   List<AdminSessionMember> _roster(_AttendanceData data) =>
       data.members.isEmpty ? _fallbackMembers(data) : data.members;
 
-  /// Roster-based absence count: every roster member without an arrival time
-  /// is absent. This stays consistent with the visible day list (the old
-  /// `session.total` could be 0 and wrongly report «غياب 0»).
+  // The roster is the source of truth; session.total can read 0.
   int _absentCount(_AttendanceData data) =>
       _roster(data).where((m) => !m.present).length;
 
@@ -251,7 +334,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          // Words stay hidden until hover / long press; only icons + counts.
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -289,7 +371,15 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
               label: 'إشعارات الغياب (${absentees.length})',
               icon: Icons.campaign_outlined,
               variant: AppButtonVariant.secondary,
-              onPressed: () => _sendAbsenceNotices(absentees),
+              onPressed: () => _sendAbsenceNotices(absentees, data),
+            ),
+            const SizedBox(height: 8),
+            AppButton(
+              label: _sessionSummaryLoading ? 'جارِ التجهيز…' : 'ملخص الجلسة',
+              icon: Icons.chat_bubble_outline,
+              variant: AppButtonVariant.secondary,
+              loading: _sessionSummaryLoading,
+              onPressed: () => _sendSessionSummaryWhatsApp(data),
             ),
           ],
         ],
@@ -297,7 +387,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  Future<void> _sendAbsenceNotices(List<AdminSessionMember> absentees) async {
+  Future<void> _sendAbsenceNotices(
+    List<AdminSessionMember> absentees,
+    _AttendanceData data,
+  ) async {
     if (absentees.isEmpty) {
       ScaffoldMessenger.of(
         context,
@@ -310,6 +403,8 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       sessionId: widget.sessionId,
       absentees: absentees,
       repository: repo,
+      sessionRow: _sessionData,
+      members: _roster(data),
     );
     if (count == null || !mounted) return;
     ScaffoldMessenger.of(context)
@@ -317,60 +412,335 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       ..showSnackBar(SnackBar(content: Text('أُرسل $count إشعار غياب')));
   }
 
+  Future<void> _exportBarcodes() async {
+    if (_exportingBarcodes) return;
+    setState(() => _exportingBarcodes = true);
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bundle = await _loadBundle();
+      final members = bundle.roster;
+      final missing = members.any((m) => m.barcode.trim().isEmpty);
+      final codes = missing
+          ? await repo.barcodesFor([for (final m in members) m.studentId])
+          : const <int, String>{};
+      final row = _sessionData;
+      final title = row == null || row.courseName.trim().isEmpty
+          ? 'الجلسة'
+          : '${row.courseName} · جلسة ${row.index}';
+      final students = [
+        for (final member in members)
+          BarcodeStudent(
+            id: member.studentId,
+            name: member.name,
+            code: member.barcode.trim().isNotEmpty
+                ? member.barcode
+                : codes[member.studentId] ?? '',
+          ),
+      ];
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      await showBarcodeExportSheet(context, title: title, students: students);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('تعذّر تحميل طلاب الجلسة')),
+        );
+    }
+  }
+
+  Future<void> _sendSessionSummaryWhatsApp(_AttendanceData data) async {
+    if (_sessionSummaryLoading) return;
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _sessionSummaryLoading = true);
+    try {
+      final row = _sessionData ?? (await _loadBundle()).session;
+      final settings = await WhatsAppStore.instance.loadSettings();
+      final courseName = row.courseName.trim();
+      final groups = await WhatsAppSessionMessageBuilder(repo).build(
+        sessionId: widget.sessionId,
+        courseName: courseName.isEmpty ? 'الجلسة' : courseName,
+        dateLabel: formatDate(row.date),
+        members: _roster(data),
+        attendance: data.attendance,
+        records: const [],
+        linksByStudent: null,
+        includeLinks: settings.linksEnabled,
+        allPhones: settings.allPhonesDefault,
+      );
+      if (!mounted) return;
+      if (groups.isEmpty) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(content: Text('لا يوجد رقم مؤهل')));
+        return;
+      }
+      setState(() => _sessionSummaryLoading = false);
+      await showWhatsAppSendSheet(
+        context,
+        recipients: const [],
+        groups: groups,
+        scope: WhatsAppMessageScope.session,
+        title: 'ملخص الجلسة',
+      );
+    } on Object catch (error) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text('تعذر تجهيز ملخص واتساب: $error')),
+        );
+    } finally {
+      if (mounted && _sessionSummaryLoading) {
+        setState(() => _sessionSummaryLoading = false);
+      }
+    }
+  }
+
   Widget _attendanceList(BuildContext context, _AttendanceData data) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final members = _roster(data);
-    final visible = members.where((m) => _matchesFilter(m, data)).toList();
+    final views = buildSessionMemberViews(
+      roster: members,
+      records: data.records,
+      attendance: data.attendance,
+    );
+    final visible = composeSessionMemberViews(
+      views,
+      category: _filter,
+      pointsFilter: _pointsFilter,
+      pagesFilter: _pagesFilter,
+      sort: _sort,
+      query: _searchController.text,
+    );
+    final hasPages = views.any((view) => view.pages != null);
+    final visibleRows = [for (final view in visible) _memberAsRow(view.member)];
     int countOf(AttendanceCategory c) =>
         members.where((m) => _categoryOf(m, data) == c).length;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: SectionHeader(
-                  icon: Icons.people_outline,
-                  title: 'قائمة اليوم',
-                ),
-              ),
-              TextButton(
-                onPressed: () => _showAll(context, data),
-                child: const Text('عرض الكل'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          _filterGroup(tokens, countOf),
-          const SizedBox(height: 6),
-          if (visible.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'لا نتائج لهذا الفلتر',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            )
-          else
-            for (final m in visible.take(_previewCount))
-              _memberRow(context, data, m),
-          if (visible.length > _previewCount)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: TextButton(
-                onPressed: () => _showAll(context, data),
-                child: Text('عرض الكل (${visible.length})'),
+
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) => AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 48,
+              child: _selection.active
+                  ? LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (constraints.maxWidth >= 420) {
+                          return StudentSelectionHeader(
+                            controller: _selection,
+                            visible: visibleRows,
+                            onClose: () {},
+                          );
+                        }
+                        return _sessionSelectionHeader(context, visibleRows);
+                      },
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                  final wide = constraints.maxWidth >= 420;
+                  return Row(
+                    children: [
+                      const Expanded(
+                        child: SectionHeader(
+                          icon: Icons.people_outline,
+                          title: 'قائمة اليوم',
+                        ),
+                      ),
+                      if (visibleRows.isNotEmpty)
+                        if (constraints.maxWidth >= 360)
+                          TextButton(
+                            key: const ValueKey('session-selection-start'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () => _startSelection(visibleRows.first),
+                            child: const Text('تحديد'),
+                          )
+                        else
+                          IconButton(
+                            key: const ValueKey('session-selection-start'),
+                            tooltip: 'تحديد',
+                            icon: const Icon(Icons.checklist, size: 20),
+                            onPressed: () => _startSelection(visibleRows.first),
+                          ),
+                      IconButton(
+                        key: const ValueKey('session-sort-button'),
+                        tooltip: 'ترتيب',
+                        onPressed: () => _openSort(context),
+                        icon: Icon(
+                          Icons.sort,
+                          size: 20,
+                          color: _sort == SessionListSort.roster
+                              ? tokens.textMuted
+                              : tokens.brandText,
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('session-filter-button'),
+                        tooltip: 'تصفية',
+                        onPressed: () =>
+                            _openFilter(context, hasPages: hasPages),
+                        icon: Badge(
+                          isLabelVisible: _filterCount > 0,
+                          label: Text('$_filterCount'),
+                          child: Icon(
+                            Icons.filter_list,
+                            size: 20,
+                            color: _filterCount > 0
+                                ? tokens.brandText
+                                : tokens.textMuted,
+                          ),
+                        ),
+                      ),
+                      if (wide)
+                        TextButton(
+                          onPressed: () => _showAll(context, data),
+                          child: const Text('عرض الكل'),
+                        )
+                      else
+                        IconButton(
+                          key: const ValueKey('session-show-all-button'),
+                          tooltip: 'عرض الكل',
+                          onPressed: () => _showAll(context, data),
+                          icon: const Icon(Icons.open_in_full, size: 20),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
+            const SizedBox(height: 6),
+            _filterGroup(tokens, countOf),
+            const SizedBox(height: 4),
+            _rosterSearchField(),
+            const SizedBox(height: 6),
+            if (visible.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  'لا نتائج',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              )
+            else
+              for (final view in visible.take(_previewCount))
+                _memberRow(context, data, view),
+            if (visible.length > _previewCount)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: TextButton(
+                  onPressed: () => _showAll(context, data),
+                  child: Text('عرض الكل (${visible.length})'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  int get _filterCount =>
+      (_filter == null ? 0 : 1) +
+      (_pointsFilter == SessionPointsFilter.all ? 0 : 1) +
+      (_pagesFilter == SessionPagesFilter.all ? 0 : 1);
+
+  /// Narrow-width selection header. The U1 header is used from 420px up; at
+  /// 320px its fixed close/count/select-all row overflows, so this compact
+  /// variant keeps the same controls with flexible text.
+  Widget _sessionSelectionHeader(
+    BuildContext context,
+    List<AdminStudentRow> visibleRows,
+  ) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final all =
+        visibleRows.isNotEmpty &&
+        visibleRows.every((row) => _selection.contains(row.id));
+    return Container(
+      color: tokens.brandTint,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const ValueKey('session-selection-close'),
+            tooltip: 'إنهاء التحديد',
+            icon: const Icon(Icons.close, size: 20),
+            color: tokens.brandText,
+            onPressed: _selection.end,
+          ),
+          Flexible(
+            flex: 1,
+            child: Text(
+              '${_selection.count} محدد',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: tokens.brandText,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Flexible(
+            flex: 2,
+            child: TextButton(
+              key: const ValueKey('session-selection-all'),
+              onPressed: () {
+                if (all) {
+                  _selection.deselectVisible(visibleRows.map((row) => row.id));
+                } else {
+                  _selection.selectAllVisible(visibleRows);
+                }
+              },
+              child: Text(
+                all ? 'إلغاء' : 'تحديد الكل (${visibleRows.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: tokens.brandText),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  /// Horizontal, icon-first filters above the day list: the Arabic label only
-  /// surfaces on hover / long press, so every row does not repeat «مبكر /
-  /// في الوقت …». Wraps into a second line on narrow windows.
+  Widget _rosterSearchField() {
+    final hasQuery = _searchController.text.isNotEmpty;
+    return TextField(
+      key: const ValueKey('session-search-field'),
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: 'ابحث في قائمة اليوم',
+        prefixIcon: const Icon(Icons.search, size: 20),
+        suffixIcon: hasQuery
+            ? IconButton(
+                key: const ValueKey('session-search-clear'),
+                tooltip: 'مسح البحث',
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
   Widget _filterGroup(
     AppTokens tokens,
     int Function(AttendanceCategory) countOf,
@@ -407,8 +777,201 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  /// Fallback when the roster is empty (e.g. brand-new session): show the
-  /// scanned attendees only.
+  Future<void> _openSort(BuildContext context) async {
+    final selected = await showSortSheet<SessionListSort>(
+      context,
+      title: 'ترتيب الطلاب',
+      options: const [
+        (
+          value: SessionListSort.roster,
+          label: 'الافتراضي',
+          icon: Icons.format_list_numbered,
+        ),
+        (
+          value: SessionListSort.name,
+          label: 'الاسم',
+          icon: Icons.sort_by_alpha,
+        ),
+        (
+          value: SessionListSort.arrival,
+          label: 'وقت الوصول',
+          icon: Icons.schedule,
+        ),
+        (
+          value: SessionListSort.category,
+          label: 'حالة الحضور',
+          icon: Icons.how_to_reg_outlined,
+        ),
+        (
+          value: SessionListSort.points,
+          label: 'النقاط',
+          icon: Icons.stars_outlined,
+        ),
+        (
+          value: SessionListSort.pages,
+          label: 'الصفحات المحفوظة',
+          icon: Icons.menu_book_outlined,
+        ),
+        (
+          value: SessionListSort.records,
+          label: 'عدد السجلات',
+          icon: Icons.receipt_long_outlined,
+        ),
+        (
+          value: SessionListSort.recitations,
+          label: 'التلاوات',
+          icon: Icons.record_voice_over_outlined,
+        ),
+        (
+          value: SessionListSort.tests,
+          label: 'الاختبارات',
+          icon: Icons.fact_check_outlined,
+        ),
+      ],
+      selected: _sort,
+    );
+    if (selected == null || !mounted) return;
+    setState(() => _sort = selected);
+  }
+
+  Future<void> _openFilter(
+    BuildContext context, {
+    required bool hasPages,
+  }) async {
+    final applied = await showAppSheet<_SessionFilters>(
+      context: context,
+      maxWidth: 480,
+      builder: (sheetContext) => _SessionFilterSheet(
+        category: _filter,
+        points: _pointsFilter,
+        pages: _pagesFilter,
+        hasPages: hasPages,
+      ),
+    );
+    if (applied == null || !mounted) return;
+    setState(() {
+      _filter = applied.category;
+      _pointsFilter = applied.points;
+      _pagesFilter = applied.pages;
+    });
+  }
+
+  Widget _selectionActionBar(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) {
+        if (!_selection.active) return const SizedBox.shrink();
+        final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+        final canMessage = hasAnyAbility(context, const ['messagesExport']);
+        if (!canBarcode && !canMessage) return const SizedBox.shrink();
+        return SelectionActionBar(
+          barcode: canBarcode
+              ? SelectionAction(
+                  label: 'باركود',
+                  icon: Icons.qr_code_2,
+                  onPressed: _exportSelectedBarcodes,
+                )
+              : null,
+          message: canMessage
+              ? SelectionAction(
+                  label: 'رسالة',
+                  icon: Icons.chat_bubble_outline,
+                  onPressed: _showSelectedPhones,
+                )
+              : null,
+          more: [
+            if (canMessage)
+              SelectionAction(
+                label: 'رسالة مخصصة',
+                subtitle: 'اكتب نصًا وأرسله للمحددين',
+                icon: Icons.edit_note,
+                onPressed: _messageSelected,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  AdminStudentRow _memberAsRow(AdminSessionMember member) => AdminStudentRow(
+    id: member.studentId,
+    name: member.name,
+    teamNames: '',
+    barcode: member.barcode,
+  );
+
+  void _beginSelection(SessionMemberView view) {
+    _selection.begin(view.member.studentId, _memberAsRow(view.member));
+  }
+
+  /// Explicit «تحديد» entry point: opens selection mode with nothing picked.
+  /// [first] only supplies a row shape; it is cleared right after entering.
+  void _startSelection(AdminStudentRow first) {
+    _selection.begin(first.id, first);
+    _selection.clear();
+  }
+
+  Future<void> _exportSelectedBarcodes() async {
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final missing = [
+        for (final row in rows)
+          if (row.barcode.trim().isEmpty) row.id,
+      ];
+      final codes = missing.isEmpty
+          ? const <int, String>{}
+          : await repo.barcodesFor(missing);
+      final students = [
+        for (final row in rows)
+          BarcodeStudent(
+            id: row.id,
+            name: row.name,
+            code: row.barcode.trim().isNotEmpty
+                ? row.barcode
+                : codes[row.id] ?? '',
+          ),
+      ];
+      if (!mounted) return;
+      await showBarcodeExportSheet(
+        context,
+        title: 'الطلاب المحددون',
+        students: students,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('تعذّر تحميل باركودات المحددين')),
+        );
+    }
+  }
+
+  Future<void> _showSelectedPhones() async {
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    await showStudentPhonesSheet(
+      context,
+      AdminRepositoryScope.of(context),
+      rows,
+    );
+  }
+
+  Future<void> _messageSelected() async {
+    final rows = _selection.selectedRows;
+    if (rows.isEmpty) return;
+    final repo = AdminRepositoryScope.of(context);
+    await showCustomMessageSheet(
+      context,
+      repository: repo,
+      students: rows,
+      scopeLabel: 'الجلسة',
+    );
+  }
+
   List<AdminSessionMember> _fallbackMembers(_AttendanceData data) => [
     for (final a in data.attendance)
       AdminSessionMember(
@@ -418,14 +981,9 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       ),
   ];
 
-  bool _matchesFilter(AdminSessionMember m, _AttendanceData data) {
-    final filter = _filter;
-    if (filter == null) return true;
-    return _categoryOf(m, data) == filter;
-  }
-
   AttendanceCategory? _categoryOf(AdminSessionMember m, _AttendanceData data) {
     if (!m.present) return AttendanceCategory.absent;
+    if (m.category != null) return m.category;
     for (final a in data.attendance) {
       if (a.studentId == m.studentId) return a.category;
     }
@@ -435,68 +993,128 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   Widget _memberRow(
     BuildContext context,
     _AttendanceData data,
-    AdminSessionMember m,
-  ) {
+    SessionMemberView view, {
+    VoidCallback? onLongPressOverride,
+  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final category = _categoryOf(m, data);
+    final m = view.member;
+    final category = view.category ?? _categoryOf(m, data);
     final absent = !m.present;
     final canEdit = canEditModule(context, 'attendance');
     final pending = _pendingMembers.contains(m.studentId);
+    final selecting = _selection.active;
+    final selected = _selection.contains(m.studentId);
+    final showStats =
+        _sort == SessionListSort.points ||
+        _sort == SessionListSort.pages ||
+        _sort == SessionListSort.records ||
+        _sort == SessionListSort.recitations ||
+        _sort == SessionListSort.tests ||
+        _pointsFilter != SessionPointsFilter.all ||
+        _pagesFilter != SessionPagesFilter.all;
+    final statLine = [
+      if (view.points > 0) '${view.points} نقطة',
+      if (view.pages != null) '${view.pages} صفحة' else '${view.records} سجل',
+    ].join(' · ');
+    final row = _memberAsRow(m);
+
+    void toggle() => _selection.toggle(m.studentId, row);
+
     return InkWell(
       key: ValueKey('session-member-${m.studentId}'),
       borderRadius: BorderRadius.circular(tokens.radiusSmall),
-      onTap: canEdit && !pending ? () => _editAttendance(data, m) : null,
+      onTap: selecting
+          ? toggle
+          : (canEdit && !pending ? () => _editAttendance(data, m) : null),
+      onLongPress: selecting
+          ? toggle
+          : (onLongPressOverride ?? () => _beginSelection(view)),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
-            Icon(
-              absent ? Icons.person_off_outlined : Icons.person,
-              size: 18,
-              color: absent ? tokens.textMuted : tokens.brandText,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                m.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: absent ? tokens.textMuted : tokens.textPrimary,
-                  decoration: absent ? TextDecoration.lineThrough : null,
-                  fontWeight: absent ? FontWeight.w400 : FontWeight.w600,
+            if (selecting) ...[
+              SizedBox(
+                width: 32,
+                height: 44,
+                child: Checkbox(
+                  key: ValueKey('session-member-check-${m.studentId}'),
+                  value: selected,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onChanged: (_) => toggle(),
                 ),
               ),
-            ),
-            if (pending) ...[
-              const SizedBox(width: 8),
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
+              const SizedBox(width: 6),
             ] else ...[
-              if (m.arrivalTime != null) ...[
+              Icon(
+                absent ? Icons.person_off_outlined : Icons.person,
+                size: 18,
+                color: absent ? tokens.textMuted : tokens.brandText,
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    m.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: absent ? tokens.textMuted : tokens.textPrimary,
+                      decoration: absent ? TextDecoration.lineThrough : null,
+                      fontWeight: absent ? FontWeight.w400 : FontWeight.w600,
+                    ),
+                  ),
+                  if (showStats) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      statLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (!selecting) ...[
+              if (pending) ...[
                 const SizedBox(width: 8),
-                Text(
-                  formatTime(m.arrivalTime!),
-                  textDirection: TextDirection.ltr,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ] else ...[
+                if (m.arrivalTime != null) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    formatTime(m.arrivalTime!),
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  ),
+                ],
+                const SizedBox(width: 8),
+                AttendanceStatusChip(
+                  category: category ?? AttendanceCategory.absent,
+                  dense: true,
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_left,
+                  size: 16,
+                  color: tokens.borderStructural,
                 ),
               ],
-              const SizedBox(width: 8),
-              AttendanceStatusChip(
-                category: category ?? AttendanceCategory.absent,
-                dense: true,
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_left,
-                size: 16,
-                color: tokens.borderStructural,
-              ),
             ],
           ],
         ),
@@ -504,8 +1122,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  /// Quick attendance actions from the day list: add / adjust time / remove
-  /// (with an undo window) — saves the supervisor a trip to the scan page.
   Future<void> _editAttendance(
     _AttendanceData data,
     AdminSessionMember m,
@@ -657,40 +1273,64 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   void _showAll(BuildContext context, _AttendanceData data) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final members = _roster(data);
-    final visible = members.where((m) => _matchesFilter(m, data)).toList();
+    final views = buildSessionMemberViews(
+      roster: members,
+      records: data.records,
+      attendance: data.attendance,
+    );
+    final visible = composeSessionMemberViews(
+      views,
+      category: _filter,
+      pointsFilter: _pointsFilter,
+      pagesFilter: _pagesFilter,
+      sort: _sort,
+      query: _searchController.text,
+    );
     showAppSheet<void>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.85,
-        builder: (context, controller) => ListView(
-          controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'قائمة اليوم (${visible.length})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge,
+      builder: (context) => ListenableBuilder(
+        listenable: _selection,
+        builder: (context, _) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          builder: (context, controller) => ListView(
+            controller: controller,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'قائمة اليوم (${visible.length})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  IconCount(
+                    icon: Icons.how_to_reg_outlined,
+                    value: visible.where((m) => m.member.present).length,
+                    tooltip: 'الحاضرون في القائمة',
+                    color: tokens.brandText,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (final view in visible)
+                _memberRow(
+                  context,
+                  data,
+                  view,
+                  onLongPressOverride: () {
+                    Navigator.of(context).pop();
+                    _beginSelection(view);
+                  },
                 ),
-                const SizedBox(width: 8),
-                IconCount(
-                  icon: Icons.how_to_reg_outlined,
-                  value: visible.where((m) => m.present).length,
-                  tooltip: 'الحاضرون في القائمة',
-                  color: tokens.brandText,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            for (final m in visible) _memberRow(context, data, m),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -727,8 +1367,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final roster = _roster(data);
     final present = roster.where((m) => m.present).length;
-    // The roster is the source of truth when it is loaded; `session.total`
-    // can be 0 and must never drive the absence count.
     final total = math.max(math.max(roster.length, present), 0);
     final absent = _absentCount(data);
     final percent = total == 0 ? 0.0 : (present / total) * 100;
@@ -791,7 +1429,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  /// Thin stacked bar: brand = present, muted = absent.
   Widget _attendanceRatioBar({
     required AppTokens tokens,
     required int present,
@@ -857,9 +1494,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   }
 }
 
-/// Icon-first filter chip for the day list: the Arabic label only appears on
-/// hover / long press, while the count stays visible. Keeps rows free of the
-/// repeated «مبكر / في الوقت / متأخر / غائب» words.
 class _FilterIconChip extends StatelessWidget {
   const _FilterIconChip({
     required this.icon,
@@ -932,6 +1566,412 @@ class _FilterIconChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Sort options for the session attendance list.
+enum SessionListSort {
+  roster,
+  name,
+  arrival,
+  category,
+  points,
+  pages,
+  records,
+  recitations,
+  tests,
+}
+
+/// Points filter for the session attendance list.
+enum SessionPointsFilter { all, withPoints, withoutPoints }
+
+/// Pages filter for the session attendance list.
+enum SessionPagesFilter { all, withPages, withoutPages }
+
+/// One roster row enriched with client-side session stats.
+///
+/// Everything is derived from the single bundle payload: `roster[].points`,
+/// `records[].pages` and the record kinds. No extra reads and no N+1.
+@visibleForTesting
+class SessionMemberView {
+  const SessionMemberView({
+    required this.member,
+    required this.category,
+    required this.points,
+    required this.records,
+    required this.pages,
+    required this.memorizations,
+    required this.recitations,
+    required this.tests,
+  });
+
+  final AdminSessionMember member;
+  final AttendanceCategory? category;
+  final int points;
+  final int records;
+
+  /// Sum of `record.pages` for this student; null when no record exposed a
+  /// page unit (the UI then shows «N سجل» instead of inventing pages).
+  final int? pages;
+  final int memorizations;
+  final int recitations;
+  final int tests;
+}
+
+/// Builds the per-student stats from the bundle roster/records/attendance.
+@visibleForTesting
+List<SessionMemberView> buildSessionMemberViews({
+  required List<AdminSessionMember> roster,
+  required List<AdminSessionRecord> records,
+  required List<AdminAttendanceRow> attendance,
+}) {
+  final recordsByStudent = <int, List<AdminSessionRecord>>{};
+  for (final record in records) {
+    recordsByStudent.putIfAbsent(record.studentId, () => []).add(record);
+  }
+  final categoryByStudent = <int, AttendanceCategory>{
+    for (final row in attendance) row.studentId: row.category,
+  };
+  int countKind(List<AdminSessionRecord> list, Set<String> kinds) =>
+      list.where((record) => kinds.contains(record.kind)).length;
+
+  return [
+    for (final member in roster)
+      () {
+        final list = recordsByStudent[member.studentId] ?? const [];
+        final pageValues = [
+          for (final record in list)
+            if (record.pages != null) record.pages!,
+        ];
+        return SessionMemberView(
+          member: member,
+          category: member.category ?? categoryByStudent[member.studentId],
+          points: member.points,
+          records: list.length,
+          pages: pageValues.isEmpty
+              ? null
+              : pageValues.fold<int>(0, (sum, value) => sum + value),
+          memorizations: countKind(list, const {'memorization'}),
+          recitations: countKind(list, const {'recitation'}),
+          tests: countKind(list, const {'test'}),
+        );
+      }(),
+  ];
+}
+
+/// Applies the text search, category/points/pages filters and the chosen sort
+/// in one pass. The sort is stable: ties keep the roster order.
+@visibleForTesting
+List<SessionMemberView> composeSessionMemberViews(
+  List<SessionMemberView> views, {
+  AttendanceCategory? category,
+  SessionPointsFilter pointsFilter = SessionPointsFilter.all,
+  SessionPagesFilter pagesFilter = SessionPagesFilter.all,
+  SessionListSort sort = SessionListSort.roster,
+  String query = '',
+}) {
+  final needle = query.trim().toLowerCase();
+  bool passes(SessionMemberView view) {
+    if (needle.isNotEmpty &&
+        !view.member.name.toLowerCase().contains(needle) &&
+        !view.member.barcode.toLowerCase().contains(needle)) {
+      return false;
+    }
+    if (category != null && view.category != category) return false;
+    switch (pointsFilter) {
+      case SessionPointsFilter.withPoints:
+        if (view.points <= 0) return false;
+      case SessionPointsFilter.withoutPoints:
+        if (view.points > 0) return false;
+      case SessionPointsFilter.all:
+        break;
+    }
+    switch (pagesFilter) {
+      case SessionPagesFilter.withPages:
+        if (view.pages == null || view.pages! <= 0) return false;
+      case SessionPagesFilter.withoutPages:
+        if (view.pages != null && view.pages! > 0) return false;
+      case SessionPagesFilter.all:
+        break;
+    }
+    return true;
+  }
+
+  final indexed = <({int index, SessionMemberView view})>[];
+  for (var i = 0; i < views.length; i++) {
+    if (passes(views[i])) indexed.add((index: i, view: views[i]));
+  }
+
+  int categoryRank(AttendanceCategory? value) => switch (value) {
+    AttendanceCategory.early => 0,
+    AttendanceCategory.onTime => 1,
+    AttendanceCategory.late => 2,
+    AttendanceCategory.absent => 3,
+    null => 4,
+  };
+
+  int compare(SessionMemberView a, SessionMemberView b) {
+    switch (sort) {
+      case SessionListSort.roster:
+        return 0;
+      case SessionListSort.name:
+        return a.member.name.compareTo(b.member.name);
+      case SessionListSort.arrival:
+        final aTime = a.member.arrivalTime;
+        final bTime = b.member.arrivalTime;
+        if (aTime == null && bTime == null) return 0;
+        if (aTime == null) return 1;
+        if (bTime == null) return -1;
+        return aTime.compareTo(bTime);
+      case SessionListSort.category:
+        return categoryRank(a.category).compareTo(categoryRank(b.category));
+      case SessionListSort.points:
+        return b.points.compareTo(a.points);
+      case SessionListSort.pages:
+        final aPages = a.pages;
+        final bPages = b.pages;
+        if (aPages == null && bPages == null) return 0;
+        if (aPages == null) return 1;
+        if (bPages == null) return -1;
+        return bPages.compareTo(aPages);
+      case SessionListSort.records:
+        return b.records.compareTo(a.records);
+      case SessionListSort.recitations:
+        return b.recitations.compareTo(a.recitations);
+      case SessionListSort.tests:
+        return b.tests.compareTo(a.tests);
+    }
+  }
+
+  indexed.sort((a, b) {
+    final byValue = compare(a.view, b.view);
+    return byValue != 0 ? byValue : a.index.compareTo(b.index);
+  });
+  return [for (final entry in indexed) entry.view];
+}
+
+class _SessionFilterSheet extends StatefulWidget {
+  const _SessionFilterSheet({
+    required this.category,
+    required this.points,
+    required this.pages,
+    required this.hasPages,
+  });
+
+  final AttendanceCategory? category;
+  final SessionPointsFilter points;
+  final SessionPagesFilter pages;
+  final bool hasPages;
+
+  @override
+  State<_SessionFilterSheet> createState() => _SessionFilterSheetState();
+}
+
+class _SessionFilterSheetState extends State<_SessionFilterSheet> {
+  AttendanceCategory? _category;
+  SessionPointsFilter _points = SessionPointsFilter.all;
+  SessionPagesFilter _pages = SessionPagesFilter.all;
+
+  @override
+  void initState() {
+    super.initState();
+    _category = widget.category;
+    _points = widget.points;
+    _pages = widget.pages;
+  }
+
+  int get _count =>
+      (_category == null ? 0 : 1) +
+      (_points == SessionPointsFilter.all ? 0 : 1) +
+      (_pages == SessionPagesFilter.all ? 0 : 1);
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'تصفية القائمة',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    key: const Key('session-filter-close'),
+                    tooltip: 'إغلاق',
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              _label(context, 'الحضور'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _choice(
+                    key: const ValueKey('session-filter-category-all'),
+                    label: 'الكل',
+                    selected: _category == null,
+                    onSelected: () => setState(() => _category = null),
+                  ),
+                  for (final c in const [
+                    AttendanceCategory.early,
+                    AttendanceCategory.onTime,
+                    AttendanceCategory.late,
+                    AttendanceCategory.absent,
+                  ])
+                    _choice(
+                      key: ValueKey('session-filter-category-${c.name}'),
+                      label: AttendanceStatusChip.labelOf(c),
+                      selected: _category == c,
+                      onSelected: () => setState(() => _category = c),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _label(context, 'النقاط'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _choice(
+                    key: const ValueKey('session-filter-points-all'),
+                    label: 'الكل',
+                    selected: _points == SessionPointsFilter.all,
+                    onSelected: () =>
+                        setState(() => _points = SessionPointsFilter.all),
+                  ),
+                  _choice(
+                    key: const ValueKey('session-filter-points-with'),
+                    label: 'له نقاط',
+                    selected: _points == SessionPointsFilter.withPoints,
+                    onSelected: () => setState(
+                      () => _points = SessionPointsFilter.withPoints,
+                    ),
+                  ),
+                  _choice(
+                    key: const ValueKey('session-filter-points-without'),
+                    label: 'بلا نقاط',
+                    selected: _points == SessionPointsFilter.withoutPoints,
+                    onSelected: () => setState(
+                      () => _points = SessionPointsFilter.withoutPoints,
+                    ),
+                  ),
+                ],
+              ),
+              if (widget.hasPages) ...[
+                const SizedBox(height: 14),
+                _label(context, 'الصفحات'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _choice(
+                      key: const ValueKey('session-filter-pages-all'),
+                      label: 'الكل',
+                      selected: _pages == SessionPagesFilter.all,
+                      onSelected: () =>
+                          setState(() => _pages = SessionPagesFilter.all),
+                    ),
+                    _choice(
+                      key: const ValueKey('session-filter-pages-with'),
+                      label: 'له صفحات',
+                      selected: _pages == SessionPagesFilter.withPages,
+                      onSelected: () =>
+                          setState(() => _pages = SessionPagesFilter.withPages),
+                    ),
+                    _choice(
+                      key: const ValueKey('session-filter-pages-without'),
+                      label: 'بلا صفحات',
+                      selected: _pages == SessionPagesFilter.withoutPages,
+                      onSelected: () => setState(
+                        () => _pages = SessionPagesFilter.withoutPages,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        key: const ValueKey('session-filter-reset'),
+                        onPressed: () => setState(() {
+                          _category = null;
+                          _points = SessionPointsFilter.all;
+                          _pages = SessionPagesFilter.all;
+                        }),
+                        child: Text(
+                          'إعادة تعيين',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: tokens.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 132,
+                    child: AppButton(
+                      key: const ValueKey('session-filter-apply'),
+                      label: 'تطبيق ($_count)',
+                      onPressed: () => Navigator.of(context).pop((
+                        category: _category,
+                        points: _points,
+                        pages: _pages,
+                      )),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _label(BuildContext context, String text) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: tokens.textMuted,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _choice({
+    required Key key,
+    required String label,
+    required bool selected,
+    required VoidCallback onSelected,
+  }) {
+    return ChoiceChip(
+      key: key,
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
     );
   }
 }

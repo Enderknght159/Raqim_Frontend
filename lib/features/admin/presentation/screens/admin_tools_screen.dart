@@ -33,7 +33,7 @@ class AdminToolsScreen extends StatelessWidget {
             const SectionHeader(icon: Icons.qr_code_2, title: 'باركود PDF'),
             const SizedBox(height: 6),
             Text(
-              'اختيار طلاب → PDF/طباعة (يتطلب الخادم).',
+              'رموز QR جاهزة للطباعة على A4 (بطاقات أو ملصقات). متاحة من صفحة الدورة والحلقة والجلسة: اختر الطلاب ثم شارك الملف أو اطبعه.',
               style: Theme.of(
                 context,
               ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),

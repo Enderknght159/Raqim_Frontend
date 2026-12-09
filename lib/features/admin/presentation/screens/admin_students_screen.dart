@@ -8,18 +8,28 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_data_table.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/search_picker_field.dart';
+import '../../../barcodes/domain/barcode_student.dart';
+import '../../../barcodes/presentation/barcode_export_sheet.dart';
 import '../../../student/presentation/widgets/qr_code_view.dart';
-import '../../domain/admin_models.dart';
+import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
+import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../../../../shared/permissions.dart';
+import '../../domain/admin_capabilities.dart';
+import '../../domain/admin_models.dart';
+import '../../domain/student_filters.dart';
 import '../admin_shell.dart';
+import '../widgets/people_directory.dart';
+import '../widgets/selection_action_bar.dart';
+import '../widgets/sort_sheet.dart';
+import '../widgets/student_filter_sheet.dart';
+import '../widgets/student_selection.dart';
+import '../widgets/student_team_actions_sheet.dart';
+import '../widgets/student_tile.dart';
 
-/// Students list (E6 → list): search (name/id/barcode/team) + rows with
-/// barcode preview → student profile (E7). Rich create form opens the new
-/// student's profile on success.
 class AdminStudentsScreen extends StatefulWidget {
   const AdminStudentsScreen({super.key});
 
@@ -30,8 +40,15 @@ class AdminStudentsScreen extends StatefulWidget {
 class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
+  final _selection = StudentSelectionController();
   Timer? _debounce;
   final _items = <AdminStudentRow>[];
+  final _allRows = <AdminStudentRow>[];
+  StudentFilter _filter = const StudentFilter();
+  List<AdminTeamRow> _teams = const [];
+  Future<List<AdminTeamRow>>? _teamsFuture;
+  int _clientWindow = 30;
+  bool _capped = false;
   int _page = 1;
   int _requestId = 0;
   bool _hasMore = true;
@@ -41,6 +58,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   bool _addingStudent = false;
   Object? _error;
   Object? _loadMoreError;
+
+  AdminPeopleSegment _segment = AdminPeopleSegment.students;
+  int _revision = 0;
+
+  bool get _fullMode => !_filter.isDefault;
 
   @override
   void initState() {
@@ -54,13 +76,33 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     _debounce?.cancel();
     _scroll.dispose();
     _search.dispose();
+    _selection.dispose();
     super.dispose();
   }
 
-  Future<void> _load({required bool reset}) async {
+  void _syncVisible() {
+    _selection.syncVisible(_items.map((row) => row.id));
+  }
+
+  Future<void> _load({required bool reset, bool forceFull = false}) async {
     final requestId = ++_requestId;
     if (!mounted) return;
-    if (reset) {
+    if (!reset) {
+      if (_fullMode) {
+        if (!_hasMore) return;
+        setState(() {
+          _clientWindow += 30;
+          _applyClientWindow();
+        });
+        _syncVisible();
+        return;
+      }
+      if (_loadingMore || !_hasMore) return;
+      setState(() {
+        _loadingMore = true;
+        _loadMoreError = null;
+      });
+    } else {
       setState(() {
         _loading = _items.isEmpty;
         _refreshing = _items.isNotEmpty;
@@ -68,21 +110,61 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         _loadMoreError = null;
         _page = 1;
         _hasMore = true;
-      });
-    } else {
-      if (_loadingMore || !_hasMore) return;
-      setState(() {
-        _loadingMore = true;
-        _loadMoreError = null;
+        _clientWindow = 30;
+        if (forceFull) {
+          _allRows.clear();
+          _capped = false;
+        }
       });
     }
 
     final repo = AdminRepositoryScope.of(context);
+
+    if (_fullMode) {
+      try {
+        if (_allRows.isEmpty) {
+          final rows = await repo.students().timeout(
+            const Duration(seconds: 20),
+          );
+          if (!mounted || requestId != _requestId) return;
+          _capped = rows.length > 1000;
+          _allRows
+            ..clear()
+            ..addAll(rows.length > 1000 ? rows.take(1000) : rows);
+        }
+        if (!mounted || requestId != _requestId) return;
+        setState(() {
+          _applyClientWindow();
+          _loading = false;
+          _loadingMore = false;
+          _refreshing = false;
+          _error = null;
+          _loadMoreError = null;
+        });
+        _syncVisible();
+      } catch (error) {
+        if (!mounted || requestId != _requestId) return;
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+          _refreshing = false;
+          if (_items.isEmpty) {
+            _error = error;
+          } else {
+            _loadMoreError = error;
+          }
+        });
+      }
+      return;
+    }
+
     final fetchPage = reset ? 1 : _page;
     if (reset) {
       try {
         final cached = await repo.studentsPageCached(
-          query: _search.text,
+          query: _filter.query,
+          teamId: _filter.teamId,
+          active: _filter.active,
           page: 1,
           pageSize: 30,
         );
@@ -96,15 +178,20 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
             _loading = false;
             _refreshing = true;
           });
+          _syncVisible();
         }
-      } catch (_) {
-        // Cache is a best-effort optimization.
-      }
+      } catch (_) {}
     }
 
     try {
       final result = await repo
-          .studentsPage(query: _search.text, page: fetchPage, pageSize: 30)
+          .studentsPage(
+            query: _filter.query,
+            teamId: _filter.teamId,
+            active: _filter.active,
+            page: fetchPage,
+            pageSize: 30,
+          )
           .timeout(const Duration(seconds: 20));
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -123,6 +210,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         _error = null;
         _loadMoreError = null;
       });
+      _syncVisible();
     } catch (error) {
       if (!mounted || requestId != _requestId) return;
       setState(() {
@@ -138,6 +226,20 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     }
   }
 
+  /// Applies the current filter/sort over the cached full read and re-windows
+  /// the visible slice. Must be called inside `setState`.
+  void _applyClientWindow() {
+    final filtered = [
+      for (final row in _allRows)
+        if (_filter.matches(row)) row,
+    ]..sort(_filter.compare);
+    final visible = filtered.take(_clientWindow).toList(growable: false);
+    _items
+      ..clear()
+      ..addAll(visible);
+    _hasMore = filtered.length > visible.length;
+  }
+
   void _onScroll() {
     if (!_scroll.hasClients || _loadMoreError != null) return;
     if (_scroll.position.maxScrollExtent <= 0) return;
@@ -147,7 +249,27 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   }
 
   void _onSearchChanged(String value) {
+    _filter = _filter.copyWith(query: value);
     _debounce?.cancel();
+    if (_fullMode) {
+      setState(() {
+        _clientWindow = 30;
+        _applyClientWindow();
+      });
+      _syncVisible();
+      return;
+    }
+    // Scan/paste shaped input (no spaces, contains a digit) is a code: filter
+    // at once so a scan never waits for the typing debounce.
+    final trimmed = value.trim();
+    final looksLikeCode =
+        trimmed.isNotEmpty &&
+        !trimmed.contains(RegExp(r'\s')) &&
+        trimmed.contains(RegExp(r'\d'));
+    if (looksLikeCode) {
+      _load(reset: true);
+      return;
+    }
     _debounce = Timer(const Duration(milliseconds: 350), () {
       _load(reset: true);
     });
@@ -155,49 +277,459 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
   void _reload() => _load(reset: true);
 
+  void _applyFilter(StudentFilter next) {
+    // Rows carry team names, not ids, so resolve the selected team before the
+    // client path can filter on it. This keeps a team chip honest when any
+    // other client facet (year/barcode/sort) forces the full-read mode.
+    final name = next.teamId == null ? null : _teamNameFor(next.teamId!);
+    final filter = next.copyWith(
+      query: _search.text,
+      teamName: name,
+      clearTeamName: name == null,
+    );
+    final full = !filter.isDefault;
+    setState(() {
+      _filter = filter;
+      _page = 1;
+      _hasMore = true;
+      _clientWindow = 30;
+      _loadMoreError = null;
+      if (full && _allRows.isNotEmpty) _applyClientWindow();
+    });
+    if (full) {
+      if (_allRows.isEmpty) {
+        _load(reset: true);
+      } else {
+        _syncVisible();
+      }
+    } else {
+      _load(reset: true);
+    }
+  }
+
+  void _clearFilters() {
+    _debounce?.cancel();
+    _search.clear();
+    _applyFilter(const StudentFilter());
+  }
+
+  String? _teamNameFor(int id) {
+    for (final team in _teams) {
+      if (team.id == id) return team.name;
+    }
+    return null;
+  }
+
+  String? get _teamLabel {
+    final id = _filter.teamId;
+    if (id == null) return null;
+    return _teamNameFor(id) ?? 'حلقة';
+  }
+
+  Future<List<AdminTeamRow>> _ensureTeams() {
+    final cached = _teamsFuture;
+    if (cached != null) return cached;
+    final repo = AdminRepositoryScope.of(context);
+    final future = repo
+        .teams()
+        .then((teams) {
+          if (mounted) _teams = teams;
+          return teams;
+        })
+        .catchError((_) => const <AdminTeamRow>[]);
+    _teamsFuture = future;
+    return future;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الطلاب'),
-        actions: [
-          if (canEditModule(context, 'students'))
+    final segments = <AdminPeopleSegment>[
+      if (canViewModule(context, 'students')) AdminPeopleSegment.students,
+      if (canViewModule(context, 'teams')) AdminPeopleSegment.teams,
+    ];
+    if (segments.isEmpty) {
+      return const Scaffold(
+        body: EmptyState(
+          title: 'لا صلاحية',
+          icon: Icons.lock_outline,
+          message: 'لا صلاحية للعرض',
+        ),
+      );
+    }
+    final selected = segments.contains(_segment) ? _segment : segments.first;
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) => PopScope(
+        // Back cancels selection instead of leaving the students page.
+        canPop: !_selection.active,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && _selection.active) _selection.end();
+        },
+        child: Scaffold(
+          body: Column(
+            children: [
+              if (segments.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: AdminPeopleSwitcher(
+                    segments: segments,
+                    selected: selected,
+                    onChanged: (segment) => setState(() => _segment = segment),
+                  ),
+                ),
+              Expanded(
+                child: switch (selected) {
+                  AdminPeopleSegment.students => _studentsView(context),
+                  AdminPeopleSegment.teams => AdminPeopleTeamsPane(
+                    revision: _revision,
+                    openRoute: _openRoute,
+                  ),
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openRoute(String path) async {
+    await context.push(path);
+    if (mounted) setState(() => _revision++);
+  }
+
+  Widget _studentsView(BuildContext context) {
+    return ListenableBuilder(
+      listenable: _selection,
+      builder: (context, _) {
+        final visible = _items;
+        return Column(
+          children: [
+            _searchRow(context),
+            // The contextual header replaces the toolbar in place: the bar
+            // keeps its height (Visibility maintainSize) so entering
+            // selection never pushes the list down. Search stays usable.
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Visibility(
+                  visible: !_selection.active,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _toolbar(context),
+                ),
+                if (_selection.active) _selectionHeader(visible),
+              ],
+            ),
+            if (_filter.activeCount > 0) _summaryRow(context),
+            SizedBox(
+              height: 3,
+              child: _refreshing
+                  ? LinearProgressIndicator(
+                      minHeight: 3,
+                      color: Theme.of(context).extension<AppTokens>()!.brand,
+                      backgroundColor: Theme.of(
+                        context,
+                      ).extension<AppTokens>()!.surfaceSubtle,
+                    )
+                  : null,
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: _body(context)),
+                  // Overlay the bar so the list never resizes when selection
+                  // starts; tiles keep their positions.
+                  if (_selection.active)
+                    PositionedDirectional(
+                      start: 0,
+                      end: 0,
+                      bottom: 0,
+                      child: _selectionBar(context),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _selectionHeader(List<AdminStudentRow> visible) {
+    // The header switches to a 40px icon action below 360px, so it fits the
+    // narrowest phone without a horizontal scroller.
+    return StudentSelectionHeader(controller: _selection, visible: visible);
+  }
+
+  Widget _searchRow(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _search,
+              onChanged: _onSearchChanged,
+              // Neither the server nor the full-read path exposes phones, so
+              // the hint must not promise a phone search that cannot match.
+              decoration: const InputDecoration(
+                hintText: 'ابحث: اسم / باركود / حلقة',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
+          if (canEditModule(context, 'students')) ...[
+            const SizedBox(width: 4),
             IconButton(
               tooltip: _addingStudent ? 'جارٍ تجهيز النموذج…' : 'إضافة طالب',
               icon: const Icon(Icons.person_add_alt),
               onPressed: _addingStudent ? null : _addStudent,
             ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              controller: _search,
-              onChanged: _onSearchChanged,
-              decoration: const InputDecoration(
-                hintText: 'ابحث: اسم / هاتف / باركود / حلقة',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-          ),
-          SizedBox(
-            height: 3,
-            child: _refreshing
-                ? LinearProgressIndicator(
-                    minHeight: 3,
-                    color: Theme.of(context).extension<AppTokens>()!.brand,
-                    backgroundColor: Theme.of(
-                      context,
-                    ).extension<AppTokens>()!.surfaceSubtle,
-                  )
-                : null,
-          ),
-          Expanded(child: _body(context)),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _toolbar(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final sortActive = _filter.sort != StudentSort.name;
+    return SizedBox(
+      height: 44,
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: Row(
+                children: [
+                  _quickChip(
+                    'الكل',
+                    selected: _filter.activeCount == 0,
+                    onTap: _clearFilters,
+                  ),
+                  const SizedBox(width: 6),
+                  _quickChip(
+                    'بلا حلقة',
+                    selected: _filter.noTeam,
+                    onTap: () => _applyFilter(
+                      _filter.noTeam
+                          ? _filter.copyWith(noTeam: false)
+                          : _filter.copyWith(noTeam: true, clearTeam: true),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _quickChip(
+                    'معطّل',
+                    selected: _filter.active == false,
+                    onTap: () => _applyFilter(
+                      _filter.active == false
+                          ? _filter.copyWith(clearActive: true)
+                          : _filter.copyWith(active: false),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            key: const Key('students-filter-button'),
+            tooltip: 'تصفية',
+            icon: Badge(
+              isLabelVisible: _filter.activeCount > 0,
+              label: Text('${_filter.activeCount}'),
+              child: const Icon(Icons.filter_list),
+            ),
+            onPressed: _openFilterSheet,
+          ),
+          IconButton(
+            key: const Key('students-sort-button'),
+            tooltip: 'ترتيب',
+            icon: Badge(
+              isLabelVisible: sortActive,
+              smallSize: 8,
+              child: Icon(Icons.sort, color: sortActive ? tokens.brand : null),
+            ),
+            onPressed: _openSortSheet,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickChip(
+    String label, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      selectedColor: tokens.brandTint,
+      backgroundColor: tokens.surfaceSubtle,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+      labelStyle: TextStyle(
+        color: selected ? tokens.brandText : tokens.textSecondary,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      ),
+      onSelected: (_) => onTap(),
+    );
+  }
+
+  Widget _summaryRow(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final chips = <Widget>[];
+    if (_filter.noTeam) {
+      chips.add(
+        _summaryChip(
+          'بلا حلقة',
+          () => _applyFilter(_filter.copyWith(noTeam: false)),
+        ),
+      );
+    } else if (_filter.teamId != null) {
+      chips.add(
+        _summaryChip(
+          _teamLabel ?? 'حلقة',
+          () => _applyFilter(_filter.copyWith(clearTeam: true)),
+        ),
+      );
+    }
+    if (_filter.yearFrom != null || _filter.yearTo != null) {
+      final from = _filter.yearFrom;
+      final to = _filter.yearTo;
+      chips.add(
+        _summaryChip(
+          from != null && to != null ? 'ميلاد $from–$to' : 'سنة الميلاد',
+          () => _applyFilter(_filter.copyWith(clearYear: true)),
+        ),
+      );
+    }
+    if (_filter.active != null) {
+      chips.add(
+        _summaryChip(
+          _filter.active == false ? 'معطّل' : 'نشط',
+          () => _applyFilter(_filter.copyWith(clearActive: true)),
+        ),
+      );
+    }
+    if (_filter.minPages != null) {
+      chips.add(
+        _summaryChip(
+          'صفحات ≥ ${_filter.minPages}',
+          () => _applyFilter(_filter.copyWith(clearMinPages: true)),
+        ),
+      );
+    }
+    if (_filter.minSessions != null) {
+      chips.add(
+        _summaryChip(
+          'جلسات ≥ ${_filter.minSessions}',
+          () => _applyFilter(_filter.copyWith(clearMinSessions: true)),
+        ),
+      );
+    }
+    if (_filter.minTestedJuz != null) {
+      chips.add(
+        _summaryChip(
+          'أجزاء ≥ ${_filter.minTestedJuz}',
+          () => _applyFilter(_filter.copyWith(clearMinTestedJuz: true)),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: chips,
+            ),
+          ),
+          TextButton(
+            key: const Key('students-clear-filters'),
+            onPressed: _clearFilters,
+            style: TextButton.styleFrom(foregroundColor: tokens.textMuted),
+            child: const Text('مسح'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryChip(String label, VoidCallback onClear) {
+    return AppChip(
+      label: label,
+      icon: Icons.close,
+      color: Theme.of(context).extension<AppTokens>()!.info,
+      onTap: onClear,
+    );
+  }
+
+  Future<void> _openFilterSheet() async {
+    final teams = await _ensureTeams();
+    if (!mounted) return;
+    final result = await showStudentFilterSheet(
+      context,
+      filter: _filter,
+      teams: teams,
+    );
+    if (result != null && mounted) _applyFilter(result);
+  }
+
+  Future<void> _openSortSheet() async {
+    final counters = AdminCapabilities.current.studentCounters;
+    final options = <({StudentSort value, String label, IconData icon})>[
+      (value: StudentSort.name, label: 'الاسم', icon: Icons.sort_by_alpha),
+      (
+        value: StudentSort.yearAsc,
+        label: 'سنة الميلاد (الأقدم)',
+        icon: Icons.arrow_upward,
+      ),
+      (
+        value: StudentSort.yearDesc,
+        label: 'سنة الميلاد (الأحدث)',
+        icon: Icons.arrow_downward,
+      ),
+      if (counters) ...[
+        (
+          value: StudentSort.pagesDesc,
+          label: 'الصفحات المحفوظة',
+          icon: Icons.menu_book_outlined,
+        ),
+        (
+          value: StudentSort.attendanceDesc,
+          label: 'الجلسات المحضورة',
+          icon: Icons.event_available_outlined,
+        ),
+        (
+          value: StudentSort.testedJuzDesc,
+          label: 'الأجزاء المختبرة',
+          icon: Icons.workspace_premium_outlined,
+        ),
+      ],
+    ];
+    final result = await showSortSheet<StudentSort>(
+      context,
+      title: 'ترتيب الطلاب',
+      options: options,
+      selected: _filter.sort,
+    );
+    if (result != null && mounted) {
+      _applyFilter(_filter.copyWith(sort: result));
+    }
   }
 
   Widget _body(BuildContext context) {
@@ -206,6 +738,15 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       return AppErrorView(error: _error, onRetry: _reload);
     }
     if (_items.isEmpty) {
+      if (_filter.activeCount > 0 || _filter.query.trim().isNotEmpty) {
+        return EmptyState(
+          title: 'لا نتائج',
+          message: 'جرّب تعديل الفلاتر أو البحث',
+          icon: Icons.search_off,
+          actionLabel: 'مسح الفلاتر',
+          onAction: _clearFilters,
+        );
+      }
       return const EmptyState(
         title: 'لا طلاب',
         icon: Icons.groups_outlined,
@@ -213,68 +754,110 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       );
     }
     final footer = _footer(context);
+    // The action bar is overlaid while selecting, so reserve its height plus
+    // the bottom safe area here; at rest the list padding stays as it was.
+    final bottomInset = _selection.active
+        ? 88.0 + MediaQuery.viewPaddingOf(context).bottom
+        : 0.0;
+    final listPadding = EdgeInsets.fromLTRB(12, 0, 12, bottomInset);
     return AdaptiveDataTable(
       table: ListView(
         controller: _scroll,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: listPadding,
         children: [
-          AppDataTable(
-            columns: const [
-              DataColumn(label: Text('الطالب')),
-              DataColumn(label: Text('الحلقة')),
-              DataColumn(label: Text('الباركود')),
-              DataColumn(label: Text('الحالة')),
-              DataColumn(label: Text('')),
-            ],
-            rows: [
-              for (final student in _items)
-                DataRow(
-                  onSelectChanged: (_) =>
-                      context.push('/admin/students/${student.id}'),
-                  cells: [
-                    DataCell(Text(student.name)),
-                    DataCell(Text(student.teamNames)),
-                    DataCell(
-                      Text(student.barcode, textDirection: TextDirection.ltr),
-                    ),
-                    DataCell(
-                      Text(
-                        student.active ? 'نشط' : 'معطّل',
-                        style: TextStyle(
-                          color: student.active
-                              ? Theme.of(
-                                  context,
-                                ).extension<AppTokens>()!.brandText
-                              : Theme.of(
-                                  context,
-                                ).extension<AppTokens>()!.dangerText,
-                        ),
-                      ),
-                    ),
-                    DataCell(
-                      IconButton(
-                        tooltip: 'عرض الباركود',
-                        icon: const Icon(Icons.qr_code_2, size: 20),
-                        onPressed: () => _showStudentBarcode(context, student),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
+          _tableCaption(context),
+          for (final student in _items) _studentTile(context, student),
+          if (_capped) _cappedHint(context),
           footer,
         ],
       ),
       cards: ListView.builder(
         controller: _scroll,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        itemCount: _items.length + 1,
+        padding: listPadding,
+        itemCount: _items.length + (_capped ? 2 : 1),
         itemBuilder: (context, i) {
-          if (i >= _items.length) return _footer(context);
-          return _StudentRowTile(student: _items[i]);
+          if (_capped && i == _items.length) return _cappedHint(context);
+          if (i >= _items.length + (_capped ? 1 : 0)) return footer;
+          return _studentTile(context, _items[i]);
         },
       ),
     );
+  }
+
+  Widget _tableCaption(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 8),
+      child: Row(
+        children: [
+          Text(
+            'الطلاب (${_items.length})',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: tokens.textMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (_fullMode) ...[
+            const SizedBox(width: 8),
+            Text(
+              'فلترة محلية',
+              style: TextStyle(color: tokens.textMuted, fontSize: 11),
+            ),
+          ],
+          const Spacer(),
+          Text(
+            'الطالب · الحلقة · الباركود',
+            style: TextStyle(color: tokens.textMuted, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _cappedHint(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        'تُعرض أول 1000 نتيجة فقط. ضيّق الفلاتر لرؤية الباقي.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: tokens.textMuted, fontSize: 12),
+      ),
+    );
+  }
+
+  Widget _studentTile(BuildContext context, AdminStudentRow student) {
+    final canMessage = hasAnyAbility(context, const ['messagesExport']);
+    return AdminStudentTile(
+      key: ValueKey('student-row-${student.id}'),
+      student: student,
+      selected: _selection.contains(student.id),
+      selecting: _selection.active,
+      onTap: () {
+        if (_selection.active) {
+          _selection.toggle(student.id, student);
+          if (_selection.count == 0) _selection.end();
+        } else {
+          context.push('/admin/students/${student.id}');
+        }
+      },
+      onLongPress: () => _beginSelection(student),
+      // Never offer a QR sheet for a row the server returned without a code;
+      // the bulk export path can still resolve missing codes.
+      onBarcode: student.hasBarcode
+          ? () => _showStudentBarcode(context, student)
+          : null,
+      onWhatsApp: canMessage
+          ? () => _sendStudentWhatsApp(context, student)
+          : null,
+      // Selection is entered from the header or a long-press; the old
+      // «تحديد» overflow item only duplicated it and crowded the name column.
+    );
+  }
+
+  void _beginSelection(AdminStudentRow student) {
+    _selection.begin(student.id, student);
+    _syncVisible();
   }
 
   Widget _footer(BuildContext context) {
@@ -310,6 +893,282 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final rows = _selection.selectedRows;
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final canMessage = hasAnyAbility(context, const ['messagesExport']);
+    // Team membership is a teams write, not a students write.
+    final canTeams = canEditModule(context, 'teams');
+    final canActivate = canDeleteModule(context, 'students');
+    final hasTeams = rows.any((row) => row.teamList.isNotEmpty);
+    final anyActive = rows.any((row) => row.active);
+    final anyInactive = rows.any((row) => !row.active);
+    final more = <SelectionAction>[
+      if (canMessage)
+        SelectionAction(
+          label: 'رسالة مخصصة',
+          subtitle: 'اكتب نصًا وأرسله للمحددين',
+          icon: Icons.edit_note,
+          onPressed: _composeMessage,
+        ),
+      if (canTeams)
+        SelectionAction(
+          label: 'إضافة إلى حلقة',
+          icon: Icons.group_add_outlined,
+          onPressed: _addToTeam,
+        ),
+      if (canTeams && hasTeams)
+        SelectionAction(
+          label: 'إزالة من حلقة',
+          icon: Icons.group_remove_outlined,
+          onPressed: _removeFromTeam,
+        ),
+      if (canActivate && anyActive)
+        SelectionAction(
+          label: 'تعطيل',
+          icon: Icons.block,
+          danger: true,
+          onPressed: () => _setActive(false),
+        ),
+      if (canActivate && anyInactive)
+        SelectionAction(
+          label: 'تنشيط',
+          icon: Icons.check_circle_outline,
+          onPressed: () => _setActive(true),
+        ),
+    ];
+    return SelectionActionBar(
+      barcode: canBarcode
+          ? SelectionAction(
+              label: 'باركود',
+              icon: Icons.qr_code_2,
+              onPressed: _exportBarcodes,
+            )
+          : null,
+      message: canMessage
+          ? SelectionAction(
+              label: 'رسالة',
+              icon: Icons.chat_bubble_outline,
+              onPressed: _showPhones,
+            )
+          : null,
+      more: more,
+    );
+  }
+
+  Future<void> _exportBarcodes() async {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    final repo = AdminRepositoryScope.of(context);
+    final missing = [
+      for (final row in rows)
+        if (!row.hasBarcode) row.id,
+    ];
+    var codes = const <int, String>{};
+    if (missing.isNotEmpty) {
+      try {
+        codes = await repo.barcodesFor(missing);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await showBarcodeExportSheet(
+      context,
+      title: 'الطلاب المحددون',
+      students: [
+        for (final row in rows)
+          BarcodeStudent(
+            id: row.id,
+            name: row.name,
+            code: row.hasBarcode ? row.barcode : (codes[row.id] ?? ''),
+          ),
+      ],
+    );
+  }
+
+  /// The visible «رسالة» action is the plain per-number list: no composer,
+  /// no recipient count, no queue.
+  void _showPhones() {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    showStudentPhonesSheet(context, AdminRepositoryScope.of(context), rows);
+  }
+
+  void _composeMessage() {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    showCustomMessageSheet(
+      context,
+      students: rows,
+      repository: AdminRepositoryScope.of(context),
+      scopeLabel: 'الطلاب',
+    );
+  }
+
+  Future<void> _addToTeam() async {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    final repo = AdminRepositoryScope.of(context);
+    final teams = await _ensureTeams();
+    if (!mounted) return;
+    if (teams.isEmpty) {
+      _snack('لا حلقات متاحة');
+      return;
+    }
+    final team = await showStudentTeamActionsSheet(
+      context,
+      title: 'إضافة إلى حلقة',
+      actionLabel: 'إضافة',
+      subtitle: '${rows.length} طالب',
+      teams: teams,
+    );
+    if (team == null || !mounted) return;
+    try {
+      await repo.addStudentsToTeam(team.id, [for (final row in rows) row.id]);
+      if (!mounted) return;
+      _snack('تمت إضافة ${rows.length} إلى ${team.name}');
+      _selection.end();
+      _load(reset: true, forceFull: true);
+    } catch (error) {
+      if (mounted) _snack('تعذّرت الإضافة: $error');
+    }
+  }
+
+  Future<void> _removeFromTeam() async {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    final repo = AdminRepositoryScope.of(context);
+    final allTeams = await _ensureTeams();
+    if (!mounted) return;
+    final names = <String>{for (final row in rows) ...row.teamList};
+    final teams = [
+      for (final team in allTeams)
+        if (names.contains(team.name)) team,
+    ];
+    if (teams.isEmpty) {
+      _snack('لا حلقة مشتركة بين الطلاب المحددين');
+      return;
+    }
+    final team = await showStudentTeamActionsSheet(
+      context,
+      title: 'إزالة من حلقة',
+      actionLabel: 'إزالة',
+      subtitle: '${rows.length} طالب',
+      teams: teams,
+    );
+    if (team == null || !mounted) return;
+    final confirmed = await _confirm(
+      title: 'إزالة ${rows.length} طالب من ${team.name}؟',
+      body: 'سيبقون في سجلات الحضور.',
+      confirmLabel: 'إزالة',
+      danger: true,
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await repo.removeStudentsFromTeam(team.id, [
+        for (final row in rows) row.id,
+      ]);
+      if (!mounted) return;
+      _snack('تمت إزالة ${rows.length} من ${team.name}');
+      _selection.end();
+      _load(reset: true, forceFull: true);
+    } catch (error) {
+      if (mounted) _snack('تعذّرت الإزالة: $error');
+    }
+  }
+
+  Future<void> _setActive(bool active) async {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    final ok = await _confirm(
+      title: active
+          ? 'تنشيط ${rows.length} طالب؟'
+          : 'تعطيل ${rows.length} طالب؟',
+      body: active ? 'سيعودون إلى القوائم النشطة.' : 'سيبقون في السجلات.',
+      confirmLabel: active ? 'تنشيط' : 'تعطيل',
+      danger: !active,
+    );
+    if (ok != true || !mounted) return;
+    final repo = AdminRepositoryScope.of(context);
+    final failures = <int>[];
+    await _runBounded(rows.map((row) => row.id), (id) async {
+      try {
+        if (active) {
+          await repo.activateStudent(id);
+        } else {
+          await repo.deleteStudent(id);
+        }
+      } catch (_) {
+        failures.add(id);
+      }
+    });
+    if (!mounted) return;
+    if (failures.isEmpty) {
+      _snack('تم ${active ? 'تنشيط' : 'تعطيل'} ${rows.length}');
+    } else {
+      _snack('تعذّر تحديث ${failures.length} من ${rows.length}');
+    }
+    _selection.end();
+    _load(reset: true, forceFull: true);
+  }
+
+  Future<bool?> _confirm({
+    required String title,
+    required String body,
+    required String confirmLabel,
+    bool danger = false,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            key: const Key('student-confirm-action'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: danger
+                ? TextButton.styleFrom(foregroundColor: tokens.dangerText)
+                : null,
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _runBounded(
+    Iterable<int> ids,
+    Future<void> Function(int id) action,
+  ) async {
+    final queue = ids.toList(growable: false);
+    var index = 0;
+    Future<void> worker() async {
+      while (true) {
+        final i = index++;
+        if (i >= queue.length) return;
+        await action(queue[i]);
+      }
+    }
+
+    final workers = <Future<void>>[];
+    for (var i = 0; i < 4 && i < queue.length; i++) {
+      workers.add(worker());
+    }
+    await Future.wait(workers);
+  }
+
+  void _snack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _showStudentBarcode(BuildContext context, AdminStudentRow student) {
@@ -433,7 +1292,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'سيُنشأ الباركود وحساب الطالب تلقائيًا بسابقة المسجد فقط.',
+                  'يُنشأ الباركود والحساب تلقائيًا.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -500,129 +1359,20 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       _reload();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذّر فتح نموذج الطالب: $error')),
-        );
+      _snack('تعذّر فتح نموذج الطالب: $error');
     } finally {
       if (mounted) setState(() => _addingStudent = false);
     }
   }
 }
 
-class _StudentRowTile extends StatelessWidget {
-  const _StudentRowTile({required this.student});
-
-  final AdminStudentRow student;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        onTap: () => context.push('/admin/students/${student.id}'),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: tokens.brandTint,
-              child: Text(
-                student.name.characters.first,
-                style: TextStyle(
-                  color: tokens.brandText,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    student.name,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    [
-                      if (student.teamNames.isNotEmpty) student.teamNames,
-                      if (student.yearOfBirth != null)
-                        'ميلاد ${student.yearOfBirth}',
-                    ].join(' · '),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 110),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    student.barcode,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textDirection: TextDirection.ltr,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.info),
-                  ),
-                  if (!student.active)
-                    Text(
-                      'معطّل',
-                      style: TextStyle(color: tokens.dangerText, fontSize: 12),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              tooltip: 'عرض الباركود',
-              icon: const Icon(Icons.qr_code_2, size: 20),
-              color: tokens.brandText,
-              onPressed: () => _showBarcode(context),
-            ),
-            Icon(Icons.chevron_left, color: tokens.borderStructural),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showBarcode(BuildContext context) {
-    showAppSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'باركود ${student.name}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 12),
-            QrCodeCard(code: student.barcode, size: 180),
-            const SizedBox(height: 8),
-            Text(
-              student.barcode,
-              textDirection: TextDirection.ltr,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).extension<AppTokens>()!.textMuted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+Future<void> _sendStudentWhatsApp(
+  BuildContext context,
+  AdminStudentRow student,
+) {
+  // Plain per-number list, exactly like the student profile page: no recipient
+  // count, session settings or queue on a single-student action.
+  return showStudentPhonesSheet(context, AdminRepositoryScope.of(context), [
+    student,
+  ]);
 }

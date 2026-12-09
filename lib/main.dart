@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'core/deep_links/deep_link_service.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
 import 'core/storage/cache_store.dart';
@@ -46,19 +47,33 @@ Future<void> main() async {
     cache: cache,
   );
 
-  // Warm the read-only cache so a later offline launch has data.
-  Future<void> warmCache(UserProfile profile) async {
-    await Future.wait([
-      if (profile.isAdmin || profile.isSupervisor) adminRepository.warmCache(),
-      if (profile.studentId != null) studentRepository.warmCache(),
-    ]);
-  }
+  // Screens write their own read cache on every successful GET. A bulk warmer
+  // at login would fire 6–7 extra requests at the exact moment the first
+  // screen loads, on the same slow link. The hook stays for a future targeted
+  // prefetch, but it is intentionally a no-op today.
+  Future<void> warmCache(UserProfile profile) async {}
 
   // Bumped on every auth-state change so go_router re-runs its redirects.
   final sessionTick = ValueNotifier<int>(0);
 
   // Router (guards read the AuthCubit via context).
   final router = createAppRouter(refreshListenable: sessionTick);
+
+  // Shared group links: read the cold-start link, then keep listening while
+  // the app is running.
+  final deepLinks = DeepLinkService();
+  await deepLinks.init();
+
+  // Opens a group link at most once per distinct location.
+  String? openedLink;
+  void openGroupLink(Uri? uri) {
+    final location = DeepLinkService.locationFor(uri);
+    if (location == null || location == openedLink) return;
+    openedLink = location;
+    router.go(location);
+  }
+
+  void onDeepLink() => openGroupLink(deepLinks.link.value);
 
   runApp(
     RaqimApp(
@@ -72,4 +87,11 @@ Future<void> main() async {
       ),
     ),
   );
+
+  // The Router widget must be mounted before a link can be opened; this also
+  // covers a cold-start link that arrived during init().
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    openGroupLink(deepLinks.link.value);
+    deepLinks.link.addListener(onDeepLink);
+  });
 }

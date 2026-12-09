@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/sheet_search_field.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
@@ -64,6 +65,7 @@ class TeamManagerSheet extends StatefulWidget {
 
 class _TeamManagerSheetState extends State<TeamManagerSheet> {
   final _search = TextEditingController();
+  final _memberSearch = TextEditingController();
   List<AdminStudentRow> _members = const [];
   List<TeacherCandidate> _teacherCandidates = const [];
   Set<int> _selected = {};
@@ -91,6 +93,7 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
   void dispose() {
     _debounce?.cancel();
     _search.dispose();
+    _memberSearch.dispose();
     super.dispose();
   }
 
@@ -155,6 +158,15 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
   List<AdminStudentRow> get _candidates {
     final memberIds = _members.map((m) => m.id).toSet();
     return _searchResults.where((s) => !memberIds.contains(s.id)).toList();
+  }
+
+  List<AdminStudentRow> get _visibleMembers {
+    final q = _memberSearch.text.trim().toLowerCase();
+    if (q.isEmpty) return _members;
+    return [
+      for (final m in _members)
+        if (m.name.toLowerCase().contains(q)) m,
+    ];
   }
 
   Future<void> _removeSelected() async {
@@ -340,18 +352,22 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
             ),
           ),
           const SizedBox(height: 8),
-          if (_adding)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(
-                controller: _search,
-                onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
-                  hintText: 'بحث: اسم / معرّف / باركود / حلقة',
-                  prefixIcon: Icon(Icons.search),
-                ),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: _adding
+                ? SheetSearchField(
+                    key: const ValueKey('team-add-search'),
+                    controller: _search,
+                    hint: 'بحث: اسم / معرّف / باركود / حلقة',
+                    onChanged: _onSearchChanged,
+                  )
+                : SheetSearchField(
+                    key: const ValueKey('team-member-search'),
+                    controller: _memberSearch,
+                    hint: 'ابحث باسم الطالب',
+                    onChanged: (_) => setState(() {}),
+                  ),
+          ),
           Expanded(
             child: _adding
                 ? _searchLoading && _candidates.isEmpty
@@ -406,11 +422,13 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                             );
                           },
                         )
+                : _visibleMembers.isEmpty
+                ? const Center(child: Text('لا نتائج'))
                 : ListView.builder(
                     controller: controller,
-                    itemCount: _members.length,
+                    itemCount: _visibleMembers.length,
                     itemBuilder: (context, i) {
-                      final s = _members[i];
+                      final s = _visibleMembers[i];
                       return CheckboxListTile(
                         dense: true,
                         value: _selected.contains(s.id),

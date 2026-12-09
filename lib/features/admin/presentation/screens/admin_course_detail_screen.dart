@@ -7,6 +7,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
 import '../../../../core/widgets/search_picker_field.dart';
@@ -15,18 +16,30 @@ import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../student/domain/models/student_models.dart';
 import '../../data/admin_repository.dart';
+import '../../domain/admin_capabilities.dart';
 import '../../domain/admin_models.dart';
 import '../../../../shared/permissions.dart';
 import '../admin_shell.dart';
 import '../widgets/certificate_editor_sheet.dart';
 import '../widgets/course_editor_sheet.dart';
 import '../widgets/course_metrics_panel.dart';
+import '../widgets/selection_action_bar.dart';
 import '../widgets/session_index_slider.dart';
 import '../widgets/session_setup_sheet.dart';
+import '../widgets/sort_sheet.dart';
+import '../widgets/student_selection.dart';
+import '../widgets/student_tile.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'package:raqim/features/whatsapp/data/whatsapp_course_message_builder.dart';
+import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
+import 'package:raqim/features/whatsapp/domain/message_template.dart';
+import 'package:raqim/features/whatsapp/domain/whatsapp_message_options.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/custom_message_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_send_sheet.dart';
+import 'package:raqim/features/barcodes/domain/barcode_student.dart';
+import 'package:raqim/features/barcodes/presentation/barcode_export_sheet.dart';
 
-/// E2 — Admin course page: overview card + 4 sections (sessions · exams ·
-/// top students · certificates).
 class AdminCourseDetailScreen extends StatefulWidget {
   const AdminCourseDetailScreen({super.key, required this.courseId});
 
@@ -40,26 +53,30 @@ class AdminCourseDetailScreen extends StatefulWidget {
 class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   static const double _railReservedWidth = 36;
 
-  /// Bumped after any write (session / exam / certificate / course) so every
-  /// [AsyncSection] on the page reloads on its own.
   int _revision = 0;
 
-  /// Identity-only course row (name + dates) used to paint the AppBar and the
-  /// tabs before the heavier section requests finish.
   late Future<AdminCourseSummary?> _briefFuture;
 
-  /// True while the editor waits for a summary that is not cached yet.
   bool _openingEditor = false;
 
   bool _selecting = false;
   final Set<int> _selectedSessions = {};
 
-  /// Controller for the sessions list so the quick-jump rail can correct the
-  /// scroll position when a target row is not built yet.
+  bool _loadingMessages = false;
+
+  bool _exportingBarcodes = false;
+
+  final StudentSelectionController _studentSelection =
+      StudentSelectionController();
+
+  final TextEditingController _studentSearch = TextEditingController();
+
+  _CourseStudentFilter _studentFilter = _CourseStudentFilter.all;
+
+  _CourseStudentSort _studentSort = _CourseStudentSort.rank;
+
   final ScrollController _sessionsScroll = ScrollController();
 
-  /// One key per session row: the rail jumps to the row via
-  /// `Scrollable.ensureVisible`.
   final Map<int, GlobalKey> _sessionKeys = {};
 
   String get _briefKey => 'admin-course-brief-${widget.courseId}';
@@ -75,12 +92,11 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   @override
   void dispose() {
     _sessionsScroll.dispose();
+    _studentSearch.dispose();
+    _studentSelection.dispose();
     super.dispose();
   }
 
-  /// Loads only the course name/brief. Failures (or a missing course row) fall
-  /// back to the session cache, then to the generic «الدورة» title, so the
-  /// page never waits on this request.
   Future<AdminCourseSummary?> _loadBrief() async {
     final cached = ScreenCache.instance.read<AdminCourseSummary>(_briefKey);
     try {
@@ -92,9 +108,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           return c;
         }
       }
-    } catch (_) {
-      // Keep the cached / generic title.
-    }
+    } catch (_) {}
     return cached;
   }
 
@@ -103,7 +117,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     () => GlobalKey(debugLabel: 'session-$sessionId'),
   );
 
-  /// Reloads every section without dropping the page shell.
   void _bumpRevision() {
     if (!mounted) return;
     setState(() => _revision++);
@@ -114,84 +127,138 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     final repo = AdminRepositoryScope.of(context);
     final canEdit = canEditModule(context, 'courses');
     final canDelete = canDeleteModule(context, 'courses');
+    final canMessages = hasAnyAbility(context, const ['messagesExport']);
     return DefaultTabController(
       length: 4,
-      child: Scaffold(
-        appBar: AppBar(
-          title: FutureBuilder<AdminCourseSummary?>(
-            future: _briefFuture,
-            initialData: ScreenCache.instance.read<AdminCourseSummary>(
-              _briefKey,
-            ),
-            builder: (context, snapshot) =>
-                Text(snapshot.data?.name ?? 'الدورة'),
-          ),
-          actions: [
-            if (canEdit)
-              if (_openingEditor)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 18),
-                  child: Center(
-                    child: SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              else
-                IconButton(
-                  tooltip: 'تعديل الدورة',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: _editCourse,
+      child: ListenableBuilder(
+        listenable: _studentSelection,
+        builder: (context, _) => PopScope(
+          // Back cancels student selection instead of leaving the course.
+          canPop: !_studentSelection.active,
+          onPopInvokedWithResult: (didPop, result) {
+            if (!didPop && _studentSelection.active) {
+              _studentSelection.end();
+            }
+          },
+          child: Scaffold(
+            appBar: AppBar(
+              title: FutureBuilder<AdminCourseSummary?>(
+                future: _briefFuture,
+                initialData: ScreenCache.instance.read<AdminCourseSummary>(
+                  _briefKey,
                 ),
-          ],
-          bottom: const TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              Tab(text: 'الجلسات'),
-              Tab(text: 'الامتحانات'),
-              Tab(text: 'الطلاب الأوائل'),
-              Tab(text: 'الشهادات'),
-            ],
-          ),
-        ),
-        body: Column(
-          children: [
-            AsyncSection<AdminCourseSummary>(
-              cacheKey: _overviewKey,
-              revision: _revision,
-              load: () async {
-                final summary = await repo.courseSummary(widget.courseId);
-                if (summary == null) throw StateError('course');
-                return summary;
-              },
-              skeleton: _overviewSkeleton(context),
-              builder: (context, summary) => _overviewCard(context, summary),
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _sessionsSection(
-                    context,
-                    repo,
-                    canEdit: canEdit,
-                    canDelete: canDelete,
-                  ),
-                  _examsSection(context, repo),
-                  _leaderboardSection(context, repo),
-                  _certificatesSection(context, repo),
+                builder: (context, snapshot) =>
+                    Text(snapshot.data?.name ?? 'الدورة'),
+              ),
+              actions: [
+                if (hasAnyAbility(context, const ['barcodeExport']))
+                  _exportingBarcodes
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 18),
+                          child: Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      : IconButton(
+                          tooltip: 'طباعة الباركودات',
+                          icon: const Icon(Icons.qr_code_2),
+                          onPressed: _exportBarcodes,
+                        ),
+                // Rare bulk action: a compact AppBar icon, never a FAB over the
+                // list, and hidden while the user is selecting students.
+                if (canMessages && !_studentSelection.active)
+                  _loadingMessages
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 18),
+                          child: Center(
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          ),
+                        )
+                      : IconButton(
+                          key: const Key('course-messages-action'),
+                          tooltip: 'رسائل الدورة',
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          onPressed: _sendCourseMessages,
+                        ),
+                if (canEdit)
+                  if (_openingEditor)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 18),
+                      child: Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    )
+                  else
+                    IconButton(
+                      tooltip: 'تعديل الدورة',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: _editCourse,
+                    ),
+              ],
+              bottom: const TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(text: 'الجلسات'),
+                  Tab(text: 'الامتحانات'),
+                  Tab(text: 'الطلاب'),
+                  Tab(text: 'الشهادات'),
                 ],
               ),
             ),
-          ],
+            body: Column(
+              children: [
+                AsyncSection<AdminCourseSummary>(
+                  cacheKey: _overviewKey,
+                  cacheTtl: const Duration(seconds: 15),
+                  revision: _revision,
+                  load: () async {
+                    final summary = await repo.courseSummary(
+                      widget.courseId,
+                      withSeries: true,
+                    );
+                    if (summary == null) throw StateError('course');
+                    return summary;
+                  },
+                  skeleton: _overviewSkeleton(context),
+                  builder: (context, summary) =>
+                      _overviewCard(context, summary),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _sessionsSection(
+                        context,
+                        repo,
+                        canEdit: canEdit,
+                        canDelete: canDelete,
+                      ),
+                      _examsSection(context, repo),
+                      _studentsSection(context, repo),
+                      _certificatesSection(context, repo),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  /// Opens the course editor (identity + dates + criteria) or deletes it.
   Future<void> _editCourse() async {
     if (_openingEditor) return;
     var summary = ScreenCache.instance.read<AdminCourseSummary>(_overviewKey);
@@ -200,7 +267,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       try {
         summary = await AdminRepositoryScope.of(
           context,
-        ).courseSummary(widget.courseId);
+        ).courseSummary(widget.courseId, withSeries: false);
       } catch (_) {
         summary = null;
       }
@@ -217,19 +284,93 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     final result = await showCourseEditorSheet(context, course: course);
     if (!mounted || result == null) return;
     if (result == CourseEditorResult.deleted) {
-      // Back to the courses landing page (it reloads on return).
       context.pop();
       return;
     }
-    // The name may have changed: refresh the title and every section.
     setState(() {
       _briefFuture = _loadBrief();
       _revision++;
     });
   }
 
-  /// Course card: status + compact date range on top, then the shared
-  /// metrics panel (donut left, attendance trend right, icon counters below).
+  Future<void> _sendCourseMessages() async {
+    if (_loadingMessages) return;
+    setState(() => _loadingMessages = true);
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    void notify(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+    try {
+      final summary =
+          ScreenCache.instance.read<AdminCourseSummary>(_overviewKey) ??
+          await repo.courseSummary(widget.courseId, withSeries: false);
+      if (summary == null) throw StateError('course');
+      final settings = await WhatsAppStore.instance.loadSettings();
+      final groups = await WhatsAppCourseMessageBuilder(repo).build(
+        courseId: widget.courseId,
+        courseName: summary.name,
+        dateLabel: formatDate(DateTime.now()),
+        studentIds: const [],
+        linksByStudent: null,
+        includeLinks: settings.linksEnabled,
+        allPhones: settings.allPhonesDefault,
+      );
+      if (!mounted) return;
+      setState(() => _loadingMessages = false);
+      if (groups.isEmpty) {
+        notify('لا أرقام متاحة للطلاب');
+        return;
+      }
+      await showWhatsAppSendSheet(
+        context,
+        recipients: const [],
+        groups: groups,
+        scope: WhatsAppMessageScope.course,
+        title: 'رسائل الدورة',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadingMessages = false);
+      notify('تعذر تحميل رسائل الدورة');
+    }
+  }
+
+  Future<void> _exportBarcodes() async {
+    if (_exportingBarcodes) return;
+    setState(() => _exportingBarcodes = true);
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final board = await repo.leaderboard(widget.courseId);
+      final codes = await repo.barcodesFor([
+        for (final entry in board.entries) entry.student.id,
+      ]);
+      final title =
+          ScreenCache.instance.read<AdminCourseSummary>(_overviewKey)?.name ??
+          'الدورة';
+      final students = [
+        for (final entry in board.entries)
+          BarcodeStudent(
+            id: entry.student.id,
+            name: entry.student.name,
+            code: codes[entry.student.id] ?? '',
+          ),
+      ];
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      await showBarcodeExportSheet(context, title: title, students: students);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _exportingBarcodes = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('تعذّر تحميل طلاب الدورة')),
+        );
+    }
+  }
+
   Widget _overviewCard(BuildContext context, AdminCourseSummary c) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
@@ -280,8 +421,8 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
               series: c.series,
               studentsCount: c.studentsCount,
               sessionsCount: c.sessionsCount,
-              lastPresent: c.lastSessionPresent,
-              lastTotal: c.lastSessionTotal,
+              lastPresent: c.lastSessionTotal > 0 ? c.lastSessionPresent : null,
+              lastTotal: c.lastSessionTotal > 0 ? c.lastSessionTotal : null,
             ),
           ],
         ),
@@ -289,7 +430,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  /// Shape-matched placeholder for the overview card (status row + chart).
   Widget _overviewSkeleton(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -328,10 +468,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  // ── Shared tab skeleton ─────────────────────────────────────────────────
-
-  /// Placeholder shaped like a tab body: action button, section header and a
-  /// few rows — close enough that nothing jumps when the data lands.
   Widget _tabSkeleton({
     int rows = 3,
     bool showAction = true,
@@ -359,8 +495,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  // ── Sessions tab ────────────────────────────────────────────────────────
-
   Widget _sessionsSection(
     BuildContext context,
     AdminRepository repo, {
@@ -369,6 +503,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   }) {
     return AsyncSection<List<AdminSessionRow>>(
       cacheKey: 'admin-course-sessions-${widget.courseId}',
+      cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 60),
       load: () => repo.courseSessions(widget.courseId),
@@ -389,7 +524,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     required bool canDelete,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    // Newest first — the rail labels follow the same display order.
     final sessions = loaded.reversed.toList(growable: false);
     return Stack(
       children: [
@@ -456,7 +590,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  /// Scrolls the sessions list to the row picked on the quick-jump rail.
   void _jumpToSession(int index, List<AdminSessionRow> sessions) {
     if (index < 0 || index >= sessions.length) return;
     final key = _sessionKey(sessions[index].id);
@@ -470,8 +603,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       );
       return;
     }
-    // The row is off-screen (lazy list): jump to a proportional offset first,
-    // then let ensureVisible settle the exact position once it is built.
+    // Lazy list: jump proportionally, then settle with ensureVisible.
     if (!_sessionsScroll.hasClients) return;
     final position = _sessionsScroll.position;
     final last = sessions.length - 1;
@@ -538,7 +670,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
             ),
             const SizedBox(width: 8),
           ],
-          // Session number pill — the word «جلسة» is never repeated.
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
@@ -605,8 +736,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     _bumpRevision();
   }
 
-  /// Creates today's session **after** the setup sheet is confirmed — closing
-  /// the sheet cancels the creation entirely.
   Future<void> _createTodaySession(List<AdminSessionRow> sessions) async {
     final repo = AdminRepositoryScope.of(context);
     final last = sessions.isEmpty ? null : sessions.last;
@@ -646,10 +775,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف الجلسات'),
-        content: Text(
-          'سيتم حذف ${ids.length} جلسة مع كل سجلاتها (حضور، حفظ، متون، '
-          'معاملات). يمكن التراجع بعد الحذف.',
-        ),
+        content: Text('حذف ${ids.length} جلسة وكل سجلاتها؟'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -689,11 +815,10 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       );
   }
 
-  // ── Exams tab (details open a full page) ───────────────────────────────
-
   Widget _examsSection(BuildContext context, AdminRepository repo) {
     return AsyncSection<List<AdminContentItem>>(
       cacheKey: 'admin-course-exams-${widget.courseId}',
+      cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 80),
       load: () => repo.courseExams(widget.courseId),
@@ -732,8 +857,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  /// Exam type drives the tile icon; the type word already lives in the
-  /// subtitle so it is never repeated as a separate label.
   (IconData, Color) _examIcon(AppTokens tokens, AdminContentItem e) {
     final haystack = '${e.name} ${e.subtitle ?? ''}';
     if (haystack.contains('نهائي')) {
@@ -827,7 +950,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 16),
-                // Subject: pick from the mosque subjects (BR-802).
                 SearchPickerField<String>(
                   label: 'اختر المادة',
                   items: subjects.map((s) => s.name).toList(),
@@ -921,11 +1043,10 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     _bumpRevision();
   }
 
-  // ── Certificates tab ────────────────────────────────────────────────────
-
   Widget _certificatesSection(BuildContext context, AdminRepository repo) {
     return AsyncSection<List<AdminCertificateRow>>(
       cacheKey: 'admin-course-certificates-${widget.courseId}',
+      cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 120),
       load: () => repo.courseCertificates(widget.courseId),
@@ -1113,15 +1234,13 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  /// Certificate points come from the overview summary; it is usually already
-  /// in the section cache, otherwise a quiet fetch fills it in.
   Future<int> _certificatePoints() async {
     final cached = ScreenCache.instance.read<AdminCourseSummary>(_overviewKey);
     if (cached != null) return cached.certificatePoints;
     try {
       final summary = await AdminRepositoryScope.of(
         context,
-      ).courseSummary(widget.courseId);
+      ).courseSummary(widget.courseId, withSeries: false);
       return summary?.certificatePoints ?? 10;
     } catch (_) {
       return 10;
@@ -1151,117 +1270,505 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     if (saved == true && mounted) _bumpRevision();
   }
 
-  // ── Leaderboard tab ─────────────────────────────────────────────────────
-
-  Widget _leaderboardSection(BuildContext context, AdminRepository repo) {
+  Widget _studentsSection(BuildContext context, AdminRepository repo) {
     return AsyncSection<LeaderboardResult>(
       cacheKey: 'admin-course-leaderboard-${widget.courseId}',
+      cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 100),
       load: () => repo.leaderboard(widget.courseId),
       skeleton: _tabSkeleton(rows: 4, showAction: false),
-      builder: (context, result) => _leaderboardTab(context, result.entries),
+      builder: (context, result) => _studentsTab(context, result.entries),
     );
   }
 
-  Widget _leaderboardTab(
+  Future<void> _pickStudentSort() async {
+    final selected = await showSortSheet<_CourseStudentSort>(
+      context,
+      title: 'ترتيب الطلاب',
+      selected: _studentSort,
+      options: const [
+        (
+          value: _CourseStudentSort.rank,
+          label: 'النقاط',
+          icon: Icons.leaderboard_outlined,
+        ),
+        (
+          value: _CourseStudentSort.name,
+          label: 'الاسم',
+          icon: Icons.sort_by_alpha,
+        ),
+      ],
+    );
+    if (selected != null && mounted) {
+      setState(() => _studentSort = selected);
+    }
+  }
+
+  bool _matchesStudentFilter(StudentLeaderboardEntry entry, String query) {
+    if (query.isNotEmpty && !entry.student.name.toLowerCase().contains(query)) {
+      return false;
+    }
+    return switch (_studentFilter) {
+      _CourseStudentFilter.all => true,
+      _CourseStudentFilter.withPoints => entry.points > 0,
+      _CourseStudentFilter.withoutPoints => entry.points <= 0,
+    };
+  }
+
+  int _compareStudents(StudentLeaderboardEntry a, StudentLeaderboardEntry b) {
+    switch (_studentSort) {
+      case _CourseStudentSort.rank:
+        return a.rank.compareTo(b.rank);
+      case _CourseStudentSort.name:
+        return a.student.name.compareTo(b.student.name);
+    }
+  }
+
+  List<StudentLeaderboardEntry> _visibleStudents(
+    List<StudentLeaderboardEntry> entries,
+  ) {
+    final query = _studentSearch.text.trim().toLowerCase();
+    final filtered = <StudentLeaderboardEntry>[
+      for (final entry in entries)
+        if (_matchesStudentFilter(entry, query)) entry,
+    ]..sort(_compareStudents);
+    return filtered;
+  }
+
+  /// Explicit «تحديد» entry point: opens selection mode with nothing picked,
+  /// so a tap on a row is an intentional choice.
+  void _startCourseSelection(AdminStudentRow first) {
+    _studentSelection.begin(first.id, first);
+    _studentSelection.clear();
+  }
+
+  Widget _courseSelectionHeader(
+    AppTokens tokens,
+    List<AdminStudentRow> visible,
+  ) {
+    final allSelected =
+        visible.isNotEmpty &&
+        visible.every((row) => _studentSelection.contains(row.id));
+    return Container(
+      color: tokens.brandTint,
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 8, 0),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('course-selection-close'),
+            tooltip: 'إنهاء التحديد',
+            icon: const Icon(Icons.close, size: 20),
+            color: tokens.brandText,
+            onPressed: _studentSelection.end,
+          ),
+          Expanded(
+            child: Text(
+              '${_studentSelection.count} محدد',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: tokens.brandText,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const Key('course-selection-all'),
+            onPressed: visible.isEmpty
+                ? null
+                : () {
+                    if (allSelected) {
+                      _studentSelection.deselectVisible(
+                        visible.map((row) => row.id),
+                      );
+                    } else {
+                      _studentSelection.selectAllVisible(visible);
+                    }
+                  },
+            child: Text(
+              allSelected ? 'إلغاء التحديد' : 'تحديد الكل',
+              style: TextStyle(color: tokens.brandText),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _studentFilterChip(
+    AppTokens tokens,
+    _CourseStudentFilter value,
+    String label,
+  ) {
+    final active = _studentFilter == value;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(end: 6),
+      child: AppChip(
+        label: label,
+        color: active ? tokens.brandText : tokens.textMuted,
+        onTap: value == _CourseStudentFilter.all
+            ? () => setState(() => _studentFilter = _CourseStudentFilter.all)
+            : () => setState(
+                () => _studentFilter = active
+                    ? _CourseStudentFilter.all
+                    : value,
+              ),
+      ),
+    );
+  }
+
+  Widget _rankBadge(AppTokens tokens, int rank) {
+    final top = rank >= 1 && rank <= 3;
+    final color = switch (rank) {
+      1 => tokens.reward,
+      2 => const Color(0xFF9AA5B1),
+      3 => const Color(0xFFB08968),
+      _ => tokens.textMuted,
+    };
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: top ? color.withValues(alpha: 0.16) : tokens.brandTint,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        '$rank',
+        textDirection: TextDirection.ltr,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w900,
+          color: top ? color : tokens.textMuted,
+        ),
+      ),
+    );
+  }
+
+  String _studentMeta(AdminStudentRow row, StudentLeaderboardEntry entry) {
+    final parts = <String>[
+      '${entry.points} نقطة',
+      if (entry.student.yearOfBirth != null)
+        'ميلاد ${entry.student.yearOfBirth}',
+    ];
+    final advanced = _advancedMeta(row);
+    if (advanced != null) parts.add(advanced);
+    return parts.join(' • ');
+  }
+
+  /// Advanced course stats stay hidden until the backend exposes them through
+  /// `AdminCapabilities.courseStudentStats`; a null counter is never a zero.
+  String? _advancedMeta(AdminStudentRow row) {
+    if (!AdminCapabilities.current.courseStudentStats) return null;
+    final counters = row.counters;
+    if (counters == null) return null;
+    final parts = <String>[
+      if (counters.attendedSessions != null)
+        'حضر ${counters.attendedSessions}',
+      if (counters.memorizedPages != null)
+        '${counters.memorizedPages} صفحة',
+      if (counters.testedJuz != null) '${counters.testedJuz} جزء',
+    ];
+    return parts.isEmpty ? null : parts.join(' • ');
+  }
+
+  Future<void> _showBarcodesFor(
+    List<({int id, String name})> students,
+  ) async {
+    if (students.isEmpty || !mounted) return;
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final codes = await repo.barcodesFor([
+        for (final student in students) student.id,
+      ]);
+      if (!mounted) return;
+      final title =
+          ScreenCache.instance.read<AdminCourseSummary>(_overviewKey)?.name ??
+          'الدورة';
+      await showBarcodeExportSheet(
+        context,
+        title: title,
+        students: [
+          for (final student in students)
+            BarcodeStudent(
+              id: student.id,
+              name: student.name,
+              code: codes[student.id] ?? '',
+            ),
+        ],
+      );
+    } catch (_) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('تعذّر تحميل بيانات الطلاب')),
+        );
+    }
+  }
+
+  Future<void> _showSelectedPhones(List<AdminStudentRow> students) async {
+    if (students.isEmpty || !mounted) return;
+    await showStudentPhonesSheet(
+      context,
+      AdminRepositoryScope.of(context),
+      students,
+    );
+  }
+
+  Future<void> _messageStudents(
+    List<AdminStudentRow> students, {
+    required String courseName,
+    required Map<int, int> pointsById,
+  }) async {
+    if (students.isEmpty || !mounted) return;
+    await showCustomMessageSheet(
+      context,
+      repository: AdminRepositoryScope.of(context),
+      students: students,
+      scopeLabel: 'الطلاب',
+      dataFor: (row) => MessageTemplateData.fromStudent(
+        row,
+        course: courseName,
+        points: pointsById[row.id],
+      ),
+    );
+  }
+
+  Widget _studentsTab(
     BuildContext context,
     List<StudentLeaderboardEntry> entries,
   ) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    if (entries.isEmpty) {
-      return const Center(child: Text('لا طلاب بعد'));
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: entries.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'ترتيب طلاب الدورة حسب المحصلة — اضغط أي طالب لفتح ملفه',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final canMessages = hasAnyAbility(context, const ['messagesExport']);
+    final courseName =
+        ScreenCache.instance.read<AdminCourseSummary>(_overviewKey)?.name ??
+        'الدورة';
+    final pointsById = {
+      for (final entry in entries) entry.student.id: entry.points,
+    };
+    return ListenableBuilder(
+      listenable: _studentSelection,
+      builder: (context, _) {
+        final visible = _visibleStudents(entries);
+        final rows = [
+          for (final entry in visible)
+            AdminStudentRow(
+              id: entry.student.id,
+              name: entry.student.name,
+              teamNames: '',
+              yearOfBirth: entry.student.yearOfBirth,
             ),
-          );
-        }
-        final e = entries[i - 1];
-        return _LeaderboardRow(entry: e);
+        ];
+        final selecting = _studentSelection.active;
+        return Column(
+          children: [
+            SizedBox(
+              height: 60,
+              child: selecting
+                  ? _courseSelectionHeader(tokens, rows)
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'الطلاب (${visible.length})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          if (visible.isNotEmpty)
+                            TextButton(
+                              key: const Key('course-selection-start'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 40),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                ),
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: () =>
+                                  _startCourseSelection(rows.first),
+                              child: const Text('تحديد'),
+                            ),
+                          if (canMessages)
+                            IconButton(
+                              key: const Key('course-message-all'),
+                              tooltip: 'مراسلة الكل',
+                              icon: const Icon(Icons.campaign_outlined),
+                              onPressed: visible.isEmpty
+                                  ? null
+                                  : () => _messageStudents(
+                                      rows,
+                                      courseName: courseName,
+                                      pointsById: pointsById,
+                                    ),
+                            ),
+                          IconButton(
+                            tooltip: 'ترتيب',
+                            icon: Icon(
+                              Icons.sort,
+                              color: _studentSort == _CourseStudentSort.rank
+                                  ? null
+                                  : tokens.brandText,
+                            ),
+                            onPressed: _pickStudentSort,
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              child: TextField(
+                controller: _studentSearch,
+                textInputAction: TextInputAction.search,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  hintText: 'ابحث باسم الطالب',
+                  prefixIcon: Icon(Icons.search, size: 20),
+                ),
+              ),
+            ),
+            SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  _studentFilterChip(
+                    tokens,
+                    _CourseStudentFilter.all,
+                    'الكل',
+                  ),
+                  _studentFilterChip(
+                    tokens,
+                    _CourseStudentFilter.withPoints,
+                    'له نقاط',
+                  ),
+                  _studentFilterChip(
+                    tokens,
+                    _CourseStudentFilter.withoutPoints,
+                    'بلا نقاط',
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: visible.isEmpty
+                        ? Center(
+                            child: Text(
+                              entries.isEmpty
+                                  ? 'لا طلاب في هذه الدورة'
+                                  : 'لا نتائج',
+                            ),
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+                            itemCount: visible.length,
+                            itemBuilder: (context, index) {
+                              final entry = visible[index];
+                              final row = rows[index];
+                              return AdminStudentTile(
+                                key: ValueKey('course-student-${row.id}'),
+                                student: row,
+                                leading: _rankBadge(tokens, entry.rank),
+                                meta: _studentMeta(row, entry),
+                                selecting: selecting,
+                                selected: _studentSelection.contains(row.id),
+                                onTap: () {
+                                  if (_studentSelection.active) {
+                                    _studentSelection.toggle(row.id, row);
+                                  } else {
+                                    context.push('/admin/students/${row.id}');
+                                  }
+                                },
+                                onLongPress: () =>
+                                    _studentSelection.begin(row.id, row),
+                                onBarcode: canBarcode
+                                    ? () => _showBarcodesFor([
+                                        (
+                                          id: entry.student.id,
+                                          name: entry.student.name,
+                                        ),
+                                      ])
+                                    : null,
+                                onWhatsApp: canMessages
+                                    ? () => _messageStudents(
+                                        [row],
+                                        courseName: courseName,
+                                        pointsById: pointsById,
+                                      )
+                                    : null,
+                              );
+                            },
+                          ),
+                  ),
+                  if (selecting)
+                    PositionedDirectional(
+                      start: 0,
+                      end: 0,
+                      bottom: 0,
+                      child: SelectionActionBar(
+                        barcode: canBarcode
+                            ? SelectionAction(
+                                label: 'باركود',
+                                icon: Icons.qr_code_2,
+                                onPressed: () => _showBarcodesFor([
+                                  for (final row
+                                      in _studentSelection.selectedRows)
+                                    (id: row.id, name: row.name),
+                                ]),
+                              )
+                            : null,
+                        message: canMessages
+                            ? SelectionAction(
+                                label: 'رسالة',
+                                icon: Icons.chat_bubble_outline,
+                                onPressed: () => _showSelectedPhones(
+                                  _studentSelection.selectedRows,
+                                ),
+                              )
+                            : null,
+                        more: [
+                          if (canMessages)
+                            SelectionAction(
+                              label: 'رسالة مخصصة',
+                              subtitle: 'اكتب نصًا وأرسله للمحددين',
+                              icon: Icons.edit_note,
+                              onPressed: () => _messageStudents(
+                                _studentSelection.selectedRows,
+                                courseName: courseName,
+                                pointsById: pointsById,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        );
       },
     );
   }
 }
 
-class _LeaderboardRow extends StatelessWidget {
-  const _LeaderboardRow({required this.entry});
+enum _CourseStudentFilter { all, withPoints, withoutPoints }
 
-  final StudentLeaderboardEntry entry;
-
-  (IconData icon, Color color, bool top) _medal(AppTokens tokens) {
-    switch (entry.rank) {
-      case 1:
-        return (Icons.emoji_events, tokens.reward, true);
-      case 2:
-        return (Icons.emoji_events, Color(0xFF9AA5B1), true);
-      case 3:
-        return (Icons.emoji_events, Color(0xFFB08968), true);
-      default:
-        return (Icons.person_outline, tokens.textMuted, false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final (icon, color, top) = _medal(tokens);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        color: top ? tokens.reward.withValues(alpha: 0.10) : null,
-        borderColor: top ? tokens.reward.withValues(alpha: 0.4) : null,
-        onTap: () => context.push('/admin/students/${entry.student.id}'),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 26,
-              child: Text(
-                '${entry.rank}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontWeight: FontWeight.w900,
-                  color: top ? tokens.rewardText : tokens.textMuted,
-                ),
-              ),
-            ),
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: top
-                  ? tokens.reward.withValues(alpha: 0.2)
-                  : tokens.brandTint,
-              child: Icon(icon, size: 16, color: color),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(entry.student.name)),
-            Text(
-              '${entry.points}',
-              style: TextStyle(
-                fontWeight: FontWeight.w900,
-                color: tokens.rewardText,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              'نقطة',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
+/// Leaderboard sorts available from the payload: points (= rank) and name.
+/// Pages/sessions sorts stay hidden until the leaderboard exposes non-null
+/// counters under `AdminCapabilities.current.courseStudentStats`.
+enum _CourseStudentSort { rank, name }

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// App configuration loaded from `--dart-define` flags.
 ///
 /// Usage:
@@ -24,10 +26,10 @@ class AppConfig {
   static const Duration networkTimeout = Duration(seconds: 20);
 
   /// Master switch for app/API logging. Override with
-  /// `--dart-define=LOGGING_ENABLED=false` (e.g. for release builds).
+  /// `--dart-define=LOGGING_ENABLED=true` when debugging a release build.
   static const bool loggingEnabled = bool.fromEnvironment(
     'LOGGING_ENABLED',
-    defaultValue: true,
+    defaultValue: !kReleaseMode,
   );
 
   /// Minimum level to emit: `verbose` | `debug` | `info` | `warning` | `error`.

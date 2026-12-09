@@ -28,6 +28,7 @@ class AdminSystemScreen extends StatelessWidget {
         profile == null || hasAnyAbility(context, const ['auditView']);
     final canRequests =
         profile == null || hasAnyAbility(context, const ['dataChangeApproval']);
+    final canTeachers = canViewModule(context, 'teams');
     final isAdmin = profile == null || profile.isAdmin;
 
     final tools = [
@@ -43,10 +44,14 @@ class AdminSystemScreen extends StatelessWidget {
           label: 'التصدير',
           path: '/admin/tools',
         ),
-      if (canExport)
-        (icon: Icons.qr_code_2, label: 'باركود PDF', path: '/admin/tools'),
     ];
     final management = [
+      if (canTeachers)
+        (
+          icon: Icons.school_outlined,
+          label: 'المدرسون',
+          path: '/admin/teachers',
+        ),
       if (canUsers)
         (
           icon: Icons.manage_accounts_outlined,

@@ -10,6 +10,7 @@ import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
+import '../../../../shared/permissions.dart';
 import '../admin_shell.dart';
 import '../widgets/course_metrics_panel.dart';
 import '../widgets/team_manager_sheet.dart';
@@ -54,15 +55,18 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = canEditModule(context, 'teams');
     return Scaffold(
       appBar: AppBar(
         title: const Text('الحلقات والمعلمون'),
         actions: [
-          IconButton(
-            tooltip: _addingTeam ? 'جارٍ تجهيز النموذج…' : 'إضافة حلقة',
-            icon: const Icon(Icons.add_home_outlined),
-            onPressed: _addingTeam ? null : _addTeam,
-          ),
+          if (canEdit)
+            IconButton(
+              key: const Key('legacy-add-team'),
+              tooltip: _addingTeam ? 'جارٍ تجهيز النموذج…' : 'إضافة حلقة',
+              icon: const Icon(Icons.add_home_outlined),
+              onPressed: _addingTeam ? null : _addTeam,
+            ),
         ],
       ),
       body: ResponsivePage(
@@ -70,16 +74,39 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (!canEdit) ...[
+              Row(
+                key: const Key('legacy-teams-readonly'),
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 16,
+                    color: Theme.of(context).extension<AppTokens>()!.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'وضع العرض فقط — لا صلاحية لتعديل الحلقات.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(
+                          context,
+                        ).extension<AppTokens>()!.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             const SectionHeader(icon: Icons.hub_outlined, title: 'الحلقات'),
             const SizedBox(height: 8),
             AsyncSection<List<AdminTeamRow>>(
               cacheKey: 'admin-teams',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               skeleton: const SectionSkeleton(height: 44, lines: 1),
-              errorBuilder: (context, retry) => SectionError(
-                onRetry: retry,
-                message: 'تعذر تحميل الحلقات',
-              ),
+              errorBuilder: (context, retry) =>
+                  SectionError(onRetry: retry, message: 'تعذر تحميل الحلقات'),
               load: () => AdminRepositoryScope.of(context).teams(),
               builder: (context, teams) => ResponsiveGrid(
                 minItemWidth: 340,
@@ -92,13 +119,12 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
             const SizedBox(height: 8),
             AsyncSection<List<AdminTeacherRow>>(
               cacheKey: 'admin-teams-teachers',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 60),
               skeleton: const SectionSkeleton(height: 44, lines: 1),
-              errorBuilder: (context, retry) => SectionError(
-                onRetry: retry,
-                message: 'تعذر تحميل المعلمين',
-              ),
+              errorBuilder: (context, retry) =>
+                  SectionError(onRetry: retry, message: 'تعذر تحميل المعلمين'),
               load: () => AdminRepositoryScope.of(context).teachers(),
               builder: (context, teachers) => teachers.isEmpty
                   ? Text(
@@ -117,15 +143,19 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
             SectionHeader(
               icon: Icons.category_outlined,
               title: 'أنواع الحلقات',
-              trailing: TextButton.icon(
-                onPressed: _addType,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('إضافة'),
-              ),
+              trailing: canEdit
+                  ? TextButton.icon(
+                      key: const Key('legacy-add-type'),
+                      onPressed: _addType,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('إضافة'),
+                    )
+                  : null,
             ),
             const SizedBox(height: 8),
             AsyncSection<List<AdminContentItem>>(
               cacheKey: 'admin-teams-types',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 120),
               skeleton: const SectionSkeleton(height: 40, lines: 1),
@@ -137,7 +167,10 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
               builder: (context, types) => Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [for (final ty in types) _typeChip(context, ty)],
+                children: [
+                  for (final ty in types)
+                    _typeChip(context, ty, canEdit: canEdit),
+                ],
               ),
             ),
           ],
@@ -146,44 +179,63 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
     );
   }
 
-  /// Deletable team-type chip (BR-601: types are mosque-managed).
-  Widget _typeChip(BuildContext context, AdminContentItem ty) {
+  /// Team-type chip. Deletion is a teams write and is never offered for a
+  /// system type; non-editors get a plain read-only chip.
+  Widget _typeChip(
+    BuildContext context,
+    AdminContentItem ty, {
+    required bool canEdit,
+  }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final deletable = canEdit && !ty.teamTypeIsSystem;
+    final chip = Container(
+      alignment: Alignment.center,
+      constraints: const BoxConstraints(minHeight: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        border: Border.all(color: tokens.infoLight),
+        color: tokens.infoTint,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            ty.name,
+            style: TextStyle(color: tokens.info, fontWeight: FontWeight.w700),
+          ),
+          if (deletable) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.close, size: 14, color: tokens.info),
+          ] else if (ty.teamTypeIsSystem) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.lock_outline, size: 13, color: tokens.info),
+          ],
+        ],
+      ),
+    );
+    if (!deletable) {
+      return Tooltip(
+        message: ty.teamTypeIsSystem ? 'نوع أساسي — لا يُحذف' : 'عرض فقط',
+        child: chip,
+      );
+    }
     return Tooltip(
       message: 'حذف نوع الحلقة',
       triggerMode: TooltipTriggerMode.longPress,
       child: InkWell(
+        key: Key('legacy-type-delete-${ty.id}'),
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
         onTap: () => _deleteType(ty),
-        child: Container(
-          alignment: Alignment.center,
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-            border: Border.all(color: tokens.infoLight),
-            color: tokens.infoTint,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                ty.name,
-                style: TextStyle(
-                  color: tokens.info,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(Icons.close, size: 14, color: tokens.info),
-            ],
-          ),
-        ),
+        child: chip,
       ),
     );
   }
 
   Future<void> _deleteType(AdminContentItem ty) async {
+    // The legacy route can be opened directly, so re-check the write guard.
+    if (!canEditModule(context, 'teams')) return;
+    if (ty.teamTypeIsSystem) return;
     final repo = AdminRepositoryScope.of(context);
     // The teams list loads in its own section; re-read it to know whether the
     // type is still in use before deleting.
@@ -328,6 +380,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
   }
 
   Future<void> _addTeam() async {
+    if (!canEditModule(context, 'teams')) return;
     if (_addingTeam) return;
     setState(() => _addingTeam = true);
     final repo = AdminRepositoryScope.of(context);
@@ -520,6 +573,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
   }
 
   Future<void> _addType() async {
+    if (!canEditModule(context, 'teams')) return;
     final repo = AdminRepositoryScope.of(context);
     final name = TextEditingController();
     var submitting = false;

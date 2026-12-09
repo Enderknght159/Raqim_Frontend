@@ -57,6 +57,9 @@ class AdminLocalRepository implements AdminRepository {
   Future<AdminHomeData?> homeCached() async => null;
 
   @override
+  Future<AdminHomeData?> home() async => null;
+
+  @override
   Future<List<AdminCourseSummary>> courses() async {
     final courseRows = await _database.select(_database.courses).get();
     final result = <AdminCourseSummary>[];
@@ -164,7 +167,11 @@ class AdminLocalRepository implements AdminRepository {
   Future<List<AdminCourseSummary>?> coursesCached() async => null;
 
   @override
-  Future<AdminCourseSummary?> courseSummary(int courseId) async {
+  Future<AdminCourseSummary?> courseSummary(
+    int courseId, {
+    bool withSeries = true,
+    AdminCourseSummary? base,
+  }) async {
     final all = await courses();
     return all.where((c) => c.id == courseId).firstOrNull;
   }
@@ -315,10 +322,14 @@ class AdminLocalRepository implements AdminRepository {
   Future<PagedResult<AdminStudentRow>> studentsPage({
     String? query,
     int? teamId,
+    bool? active,
     int page = 1,
     int pageSize = 30,
   }) async {
-    final all = await students(query: query, teamId: teamId);
+    var all = await students(query: query, teamId: teamId);
+    if (active != null) {
+      all = all.where((row) => row.active == active).toList();
+    }
     final start = (page - 1) * pageSize;
     final end = start + pageSize > all.length ? all.length : start + pageSize;
     final items = start >= all.length
@@ -336,6 +347,7 @@ class AdminLocalRepository implements AdminRepository {
   Future<PagedResult<AdminStudentRow>?> studentsPageCached({
     String? query,
     int? teamId,
+    bool? active,
     int page = 1,
     int pageSize = 30,
   }) async {
@@ -349,13 +361,15 @@ class AdminLocalRepository implements AdminRepository {
     final teamNames = await _teamNamesByStudent();
 
     var mapped = rows.map((s) {
+      final names = teamNames[s.id] ?? const <String>[];
       return AdminStudentRow(
         id: s.id,
         name: s.name,
-        teamNames: (teamNames[s.id] ?? const <String>[]).join(' · '),
+        teamNames: names.join(' · '),
         barcode: s.barcode,
         yearOfBirth: s.yearOfBirth,
         active: s.active,
+        teamList: names,
       );
     }).toList();
 
@@ -373,6 +387,55 @@ class AdminLocalRepository implements AdminRepository {
     }
     mapped.sort((a, b) => a.name.compareTo(b.name));
     return mapped;
+  }
+
+  @override
+  Future<Map<int, String>> barcodesFor(List<int> ids) async {
+    if (ids.isEmpty) return const {};
+    final rows = await (_database.select(
+      _database.students,
+    )..where((t) => t.id.isIn(ids))).get();
+    return {for (final row in rows) row.id: row.barcode};
+  }
+
+  @override
+  Future<List<AdminStudentRow>> studentsByIds(List<int> ids) async {
+    final unique = <int>{
+      for (final id in ids)
+        if (id > 0) id,
+    };
+    if (unique.isEmpty) return const [];
+    final rows = await students();
+    return [
+      for (final row in rows)
+        if (unique.contains(row.id)) row,
+    ];
+  }
+
+  @override
+  Future<List<AdminPhoneRow>> phonesForStudents(List<int> ids) async {
+    final unique = <int>{
+      for (final id in ids)
+        if (id > 0) id,
+    };
+    if (unique.isEmpty) return const [];
+    final rows =
+        await (_database.select(
+            _database.phones,
+          )..where((t) => t.studentId.isIn(unique))).get()
+          ..sort((a, b) => a.id.compareTo(b.id));
+    final primaryParentSeen = <int>{};
+    return [
+      for (final row in rows)
+        AdminPhoneRow(
+          studentId: row.studentId,
+          number: row.phone,
+          type: row.type,
+          // `isPrimary` = the first parent phone of that student.
+          isPrimary:
+              row.type == 'parent' && primaryParentSeen.add(row.studentId),
+        ),
+    ];
   }
 
   Future<Map<int, List<String>>> _teamNamesByStudent() async {
@@ -1142,6 +1205,17 @@ class AdminLocalRepository implements AdminRepository {
         : await (_database.select(
             _database.students,
           )..where((t) => t.id.isIn(rosterIds))).get();
+    final domainSession = Session(
+      id: session.id,
+      courseId: session.courseId,
+      date: session.date,
+      earlyPoints: session.earlyPoints,
+      midPoints: session.midPoints,
+      latePoints: session.latePoints,
+      earlyUntil: session.earlyUntil,
+      lateFrom: session.lateFrom,
+      orderInCourse: session.orderInCourse,
+    );
     return [
       for (final s in students)
         AdminSessionMember(
@@ -1149,11 +1223,67 @@ class AdminLocalRepository implements AdminRepository {
           name: s.name,
           barcode: s.barcode,
           arrivalTime: arrivalById[s.id],
+          category: arrivalById[s.id] == null
+              ? AttendanceCategory.absent
+              : domainSession.categoryFor(arrivalById[s.id]!),
         ),
     ]..sort((a, b) {
       if (a.present != b.present) return a.present ? -1 : 1;
       return a.name.compareTo(b.name);
     });
+  }
+
+  /// Composes the same payload shape as the API bundle from the local reads.
+  @override
+  Future<SessionBundle> sessionBundle(
+    int sessionId, {
+    String include = 'course',
+  }) async {
+    final session = await sessionRow(sessionId);
+    final roster = await sessionMembers(sessionId);
+    final attendance = await sessionAttendance(sessionId);
+    final records = await sessionRecords(sessionId);
+    final present = roster.where((member) => member.present).length;
+    final counts = SessionRecordCounts(
+      memorization: records.where((r) => r.kind == 'memorization').length,
+      matn: records.where((r) => r.kind == 'matn').length,
+      transactions: records.where((r) => r.kind == 'transaction').length,
+      memorizations: records.where((r) => r.kind == 'memorization').length,
+      recitations: records.where((r) => r.kind == 'recitation').length,
+      tajweed: records.where((r) => r.kind == 'tajweed').length,
+      tests: records.where((r) => r.kind == 'test').length,
+    );
+    final summary = SessionSummary(
+      sessionId: sessionId,
+      present: present,
+      absent: roster.length - present,
+      total: roster.length,
+      rosterSize: roster.length,
+      absenteeIds: [
+        for (final member in roster)
+          if (!member.present) member.studentId,
+      ],
+      early: roster
+          .where((member) => member.category == AttendanceCategory.early)
+          .length,
+      onTime: roster
+          .where((member) => member.category == AttendanceCategory.onTime)
+          .length,
+      late: roster
+          .where((member) => member.category == AttendanceCategory.late)
+          .length,
+      attendancePercent: roster.isEmpty
+          ? null
+          : (present / roster.length) * 100,
+      records: counts,
+    );
+    return SessionBundle(
+      session: session,
+      summary: summary,
+      roster: roster,
+      attendance: attendance,
+      records: records,
+    );
   }
 
   /// Scans a barcode into a session.
@@ -1354,6 +1484,27 @@ class AdminLocalRepository implements AdminRepository {
     });
     return studentIds.length;
   }
+
+  // ── Messages ────────────────────────────────────────────────────────────
+
+  /// The local fallback has no message generator; ready-to-send rows come from
+  /// the backend (`GET /messages/...`), so the local mode returns none.
+  @override
+  Future<List<AdminMessageRow>> sessionMessages(int sessionId) async =>
+      const [];
+
+  @override
+  Future<List<AdminMessageRow>> courseMessages(
+    int courseId, {
+    int minRecords = 0,
+  }) async => const [];
+
+  /// The local demo has no aggregate preview endpoint, so builders fall back
+  /// to reading the local database student by student.
+  @override
+  Future<Map<String, dynamic>?> messagePreview(
+    Map<String, dynamic> payload,
+  ) async => null;
 
   /// Deletes sessions together with every record attached to them and keeps
   /// an opaque snapshot so the UI can offer a full undo (E2/E3).
@@ -1744,6 +1895,21 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
+  Future<void> deleteStudent(int studentId) async {
+    // Mirrors `DELETE /students/{id}`: deactivate, keep the records.
+    await (_database.update(_database.students)
+          ..where((t) => t.id.equals(studentId)))
+        .write(const db.StudentsCompanion(active: Value(false)));
+  }
+
+  @override
+  Future<void> activateStudent(int studentId) async {
+    await (_database.update(_database.students)
+          ..where((t) => t.id.equals(studentId)))
+        .write(const db.StudentsCompanion(active: Value(true)));
+  }
+
+  @override
   Future<void> addPhone(int studentId, String phone, String type) async {
     final rows = await _database.select(_database.phones).get();
     await _database
@@ -1817,7 +1983,7 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<void> addTeam({
+  Future<int> addTeam({
     required String name,
     int? teamTypeId,
     String typeName = '',
@@ -1834,16 +2000,51 @@ class AdminLocalRepository implements AdminRepository {
               .firstOrNull ??
           '';
     }
+    final id = await _nextId(existing.length, base: 100);
     await _database
         .into(_database.teams)
         .insert(
           db.TeamsCompanion.insert(
-            id: Value(await _nextId(existing.length, base: 100)),
+            id: Value(id),
             name: name,
             typeName: resolvedTypeName,
             teacherName: Value(teacherName),
           ),
         );
+    return id;
+  }
+
+  @override
+  Future<void> updateTeam(int teamId, {String? name, int? teamTypeId}) async {
+    String? resolvedTypeName;
+    if (teamTypeId != null) {
+      final types = await (_database.select(
+        _database.teamTypes,
+      )..where((t) => t.id.equals(teamTypeId))).get();
+      resolvedTypeName = types.isEmpty ? null : types.first.name;
+    }
+    await (_database.update(
+      _database.teams,
+    )..where((t) => t.id.equals(teamId))).write(
+      db.TeamsCompanion(
+        name: name == null || name.trim().isEmpty
+            ? const Value.absent()
+            : Value(name.trim()),
+        typeName: resolvedTypeName == null
+            ? const Value.absent()
+            : Value(resolvedTypeName),
+      ),
+    );
+  }
+
+  @override
+  Future<void> deleteTeam(int teamId) async {
+    await (_database.delete(
+      _database.studentTeams,
+    )..where((t) => t.teamId.equals(teamId))).go();
+    await (_database.delete(
+      _database.teams,
+    )..where((t) => t.id.equals(teamId))).go();
   }
 
   @override

@@ -48,6 +48,11 @@ class AppLogger {
 
   final String _tag;
 
+  /// Whether a [debug] line would actually be emitted. Callers use this to
+  /// avoid building expensive payloads (body redaction, JSON encoding) when
+  /// logging is off.
+  bool get isDebugEnabled => enabled && minLevel.rank <= AppLogLevel.debug.rank;
+
   void verbose(String message, {Object? error}) =>
       _log(AppLogLevel.verbose, message, error);
   void debug(String message, {Object? error}) =>

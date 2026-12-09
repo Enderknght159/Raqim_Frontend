@@ -44,6 +44,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
       appBar: AppBar(title: const Text('التدقيق')),
       body: AsyncSection<List<_Write>>(
         cacheKey: 'admin-audit',
+        cacheTtl: const Duration(seconds: 15),
         load: () => AdminRepositoryScope.of(context).recentWrites(),
         skeleton: const _AuditSkeleton(),
         errorBuilder: (context, retry) => Padding(

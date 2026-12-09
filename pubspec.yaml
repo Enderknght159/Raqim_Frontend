@@ -64,9 +64,21 @@ dependencies:
   # SVG rendering (brand logo)
   flutter_svg: ^2.0.10+1
 
+  # PDF export (barcode/QR sheets) + print/share
+  pdf: 3.12.0
+  printing: ^5.14.3
+  # Pinned: pdf 3.12 caps archive at <4.1, while image 4.11 needs a newer API.
+  image: 4.10.0
+  qr: ^3.0.2
+
   # Cupertino icons
   cupertino_icons: ^1.0.8
   qr_flutter: ^4.1.0
+
+  # WhatsApp links + deep links + local flags
+  url_launcher: ^6.3.3
+  shared_preferences: ^2.5.6
+  app_links: ^7.0.0
 
 dev_dependencies:
   flutter_test:

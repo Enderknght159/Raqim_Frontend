@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:raqim/core/storage/screen_cache.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/metric_charts.dart';
 import 'package:raqim/core/widgets/search_picker_field.dart';
@@ -63,6 +64,9 @@ Widget _wrap(_Repos repos, Widget child) {
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  // Screens cache sections for 15s; a shared cache must not paint another
+  // test's data (or a landing layout) into this suite.
+  setUp(ScreenCache.instance.clear);
   testWidgets('Admin courses (E1) renders stats + course', (tester) async {
     final repos = await _repos();
     await tester.pumpWidget(_wrap(repos, const AdminCoursesScreen()));
@@ -75,9 +79,72 @@ void main() {
     final repos = await _repos();
     await tester.pumpWidget(_wrap(repos, const AdminContentScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('الأشخاص'), findsOneWidget);
-    expect(find.text('المحتوى'), findsWidgets);
-    expect(find.text('الطلاب'), findsWidgets);
+
+    // People are a primary destination now: the content tab keeps a single
+    // pane with no tab bar and no «الأشخاص» label of its own.
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.text('الأشخاص'), findsNothing);
+    expect(find.text('الطلاب'), findsNothing);
+    // Two content segments (المتون / المواد) replace the old library/tools
+    // rows; distributables no longer live in this tab.
+    expect(find.text('المتون والمواد'), findsNothing);
+    expect(find.text('مكتبة المحتوى'), findsNothing);
+    expect(find.text('أدوات المحتوى'), findsNothing);
+    expect(find.text('الموزّعات'), findsNothing);
+    expect(find.text('المتون'), findsWidgets);
+    expect(find.text('المواد'), findsOneWidget);
+
+    // «الأشخاص» is a primary destination in the admin bottom navigation.
+    await tester.pumpWidget(
+      AdminRepositoryScope(
+        repository: repos.admin,
+        child: StudentRepositoryScope(
+          repository: repos.student,
+          child: MaterialApp.router(
+            theme: AppTheme.light(),
+            routerConfig: GoRouter(
+              initialLocation: '/admin/content',
+              routes: [
+                ShellRoute(
+                  builder: (context, state, child) => AdminShell(child: child),
+                  routes: [
+                    GoRoute(
+                      path: '/admin/courses',
+                      builder: (context, state) =>
+                          const Scaffold(body: Text('courses destination')),
+                    ),
+                    GoRoute(
+                      path: '/admin/students',
+                      builder: (context, state) =>
+                          const Scaffold(body: Text('students destination')),
+                    ),
+                    GoRoute(
+                      path: '/admin/content',
+                      builder: (context, state) => const AdminContentScreen(),
+                    ),
+                    GoRoute(
+                      path: '/admin/system',
+                      builder: (context, state) =>
+                          const Scaffold(body: Text('system destination')),
+                    ),
+                    GoRoute(
+                      path: '/admin/account',
+                      builder: (context, state) =>
+                          const Scaffold(body: Text('account destination')),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The label exists exactly once: on the navigation destination.
+    expect(find.text('الطلاب'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
   });
 
   testWidgets('Admin students list search finds a student by name', (
@@ -124,7 +191,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('الجلسات'), findsWidgets);
-    expect(find.text('الطلاب الأوائل'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'الطلاب'), findsOneWidget);
+    expect(find.text('الطلاب الأوائل'), findsNothing);
   });
 
   testWidgets('Admin session (E3) renders attendance + scan button', (
@@ -693,19 +761,17 @@ void mainFlow() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('E7: tapping a team chip opens the team members manager', (
-    tester,
-  ) async {
+  testWidgets('E7: tapping a team chip opens the team page', (tester) async {
     final repos = await _flowRepos();
     await tester.pumpWidget(_flowWrap(repos, '/admin/students/1'));
     await tester.pumpAndSettle();
 
-    // Student 1 is in the first seeded team; the chip itself opens the
-    // same manager used by E8 (الطلاب · إضافة طلاب).
+    // Student 1 is in the first seeded team; the chip opens the same team
+    // page used by E8.
     await tester.tap(find.text('حلقة القرآن - أ').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('إدارة الطلاب'), findsOneWidget);
+    expect(find.byType(AdminTeamScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -990,7 +1056,7 @@ void mainFlow() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('E7: teams card opens the team manager', (tester) async {
+  testWidgets('E7: teams card opens the team page', (tester) async {
     final repos = await _flowRepos();
     await tester.pumpWidget(_flowWrap(repos, '/admin/students/1'));
     await tester.pumpAndSettle();
@@ -998,7 +1064,7 @@ void mainFlow() {
     expect(find.text('الحلقات'), findsOneWidget);
     await tester.tap(find.text('حلقة القرآن - أ').first);
     await tester.pumpAndSettle();
-    expect(find.text('إدارة الطلاب'), findsOneWidget);
+    expect(find.byType(AdminTeamScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

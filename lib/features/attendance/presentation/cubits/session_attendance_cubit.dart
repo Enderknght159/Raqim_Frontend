@@ -35,6 +35,10 @@ class SessionAttendanceState {
     this.pending = const {},
     this.scanning = false,
     this.query = '',
+    this.externalResults = const [],
+    this.externalLoading = false,
+    this.externalError,
+    this.externalQuery = '',
     this.filter,
     this.error,
     this.lastScan,
@@ -51,6 +55,16 @@ class SessionAttendanceState {
   final Set<int> pending;
   final bool scanning;
   final String query;
+
+  /// Mosque-wide matches for [query] (from `AdminRepository.studentsPage`),
+  /// used to surface students who never attended this course — the session
+  /// roster cannot contain them.
+  final List<AdminStudentRow> externalResults;
+  final bool externalLoading;
+  final Object? externalError;
+
+  /// The query [externalResults] belong to; stale pages are never shown.
+  final String externalQuery;
   final String? filter;
   final Object? error;
   final String? lastScan;
@@ -77,6 +91,9 @@ class SessionAttendanceState {
   AttendanceCategory? categoryOf(int studentId) {
     for (final row in attendance) {
       if (row.studentId == studentId) return row.category;
+    }
+    for (final member in members) {
+      if (member.studentId == studentId) return member.category;
     }
     return null;
   }
@@ -109,6 +126,24 @@ class SessionAttendanceState {
     ];
   }
 
+  /// Mosque students matching [query] who are not part of the course roster
+  /// and not registered in this session yet — rendered in «طلاب آخرون».
+  ///
+  /// Returns nothing for an empty/settled-elsewhere query so a stale response
+  /// can never leak into a different search.
+  List<AdminStudentRow> get externalOthers {
+    final q = query.trim();
+    if (q.isEmpty || externalQuery != q) return const [];
+    final rosterIds = {for (final member in roster) member.studentId};
+    return [
+      for (final student in externalResults)
+        if (!rosterIds.contains(student.id) &&
+            !registered.containsKey(student.id) &&
+            studentMatchesQuery(student, q))
+          student,
+    ];
+  }
+
   SessionAttendanceState copyWith({
     bool? loading,
     AdminSessionRow? session,
@@ -118,6 +153,11 @@ class SessionAttendanceState {
     Set<int>? pending,
     bool? scanning,
     String? query,
+    List<AdminStudentRow>? externalResults,
+    bool? externalLoading,
+    Object? externalError,
+    bool clearExternalError = false,
+    String? externalQuery,
     String? filter,
     bool clearFilter = false,
     Object? error,
@@ -136,6 +176,12 @@ class SessionAttendanceState {
       pending: pending ?? this.pending,
       scanning: scanning ?? this.scanning,
       query: query ?? this.query,
+      externalResults: externalResults ?? this.externalResults,
+      externalLoading: externalLoading ?? this.externalLoading,
+      externalError: clearExternalError
+          ? null
+          : (externalError ?? this.externalError),
+      externalQuery: externalQuery ?? this.externalQuery,
       filter: clearFilter ? null : (filter ?? this.filter),
       error: clearError ? null : (error ?? this.error),
       lastScan: lastScan ?? this.lastScan,
@@ -155,14 +201,25 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
   final AdminRepository _repository;
   final int sessionId;
   int _eventId = 0;
+  int _externalSearchId = 0;
 
   Future<void> load() async {
+    // Any in-flight mosque search belongs to the previous load.
+    _externalSearchId++;
     emit(state.copyWith(loading: true, clearError: true));
     try {
-      final session = await _repository.sessionRow(sessionId);
-      final members = await _repository.sessionMembers(sessionId);
-      final attendance = await _repository.sessionAttendance(sessionId);
+      // One bundle request carries the session row, roster, attendance and
+      // records. The repository falls back to the legacy reads (403/404/405/
+      // 422) so record-only supervisors keep working unchanged.
+      final bundle = await _repository.sessionBundle(sessionId);
+      final session = bundle.session;
+      final members = bundle.roster;
+      final attendance = bundle.attendance;
       final registered = <int, DateTime>{
+        // The bundle roster carries arrival times even when the attendance
+        // list is omitted by a role-limited payload.
+        for (final member in members)
+          if (member.arrivalTime != null) member.studentId: member.arrivalTime!,
         for (final row in attendance)
           if (row.arrivalTime != null) row.studentId: row.arrivalTime!,
       };
@@ -181,6 +238,57 @@ class SessionAttendanceCubit extends Cubit<SessionAttendanceState> {
   }
 
   void setQuery(String value) => emit(state.copyWith(query: value));
+
+  /// Looks up [value] across every student of the mosque so the admin can
+  /// register someone who never attended this course (the roster is built
+  /// from attendance only).
+  ///
+  /// The roster list is filtered locally and stays untouched while this runs;
+  /// answers from an older query are dropped via a request generation counter.
+  Future<void> searchExternal(String value) async {
+    final requestId = ++_externalSearchId;
+    final q = value.trim();
+    if (q.isEmpty) {
+      emit(
+        state.copyWith(
+          externalResults: const [],
+          externalLoading: false,
+          externalQuery: '',
+          clearExternalError: true,
+        ),
+      );
+      return;
+    }
+    emit(
+      state.copyWith(
+        externalResults: const [],
+        externalLoading: true,
+        externalQuery: q,
+        clearExternalError: true,
+      ),
+    );
+    try {
+      final page = await _repository.studentsPage(query: q, pageSize: 50);
+      if (isClosed || requestId != _externalSearchId) return;
+      emit(
+        state.copyWith(
+          externalResults: page.items,
+          externalLoading: false,
+          externalQuery: q,
+        ),
+      );
+    } catch (error) {
+      if (isClosed || requestId != _externalSearchId) return;
+      emit(
+        state.copyWith(
+          externalResults: const [],
+          externalLoading: false,
+          externalError: error,
+          externalQuery: q,
+        ),
+      );
+    }
+  }
 
   void setFilter(String? value) => emit(
     value == null

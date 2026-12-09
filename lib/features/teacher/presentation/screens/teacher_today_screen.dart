@@ -73,8 +73,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
   AdminRepository get _repo => AdminRepositoryScope.of(context);
 
-  String _attendanceKey(int sessionId) =>
-      'teacher-today-attendance-$sessionId';
+  String _attendanceKey(int sessionId) => 'teacher-today-attendance-$sessionId';
 
   String _recordsKey(int sessionId) => 'teacher-today-records-$sessionId';
 
@@ -492,6 +491,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
   ) {
     return AsyncSection<List<AdminSessionRecord>>(
       cacheKey: _recordsKey(selection.session.id),
+      cacheTtl: Duration.zero,
       revision: _recordsRevision,
       skeleton: _summarySkeleton,
       load: () => _loadRecords(selection.session.id),
@@ -572,11 +572,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
   /// Roster shell states (loading / error / no teams) stay page-level; once the
   /// roster is known the rows become the attendance section.
-  Widget _rosterBody(
-    BuildContext context,
-    AppTokens tokens,
-    int sessionId,
-  ) {
+  Widget _rosterBody(BuildContext context, AppTokens tokens, int sessionId) {
     if (_roster.isEmpty && _loadingRoster) {
       return const Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -599,6 +595,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     }
     return AsyncSection<List<AdminAttendanceRow>>(
       cacheKey: _attendanceKey(sessionId),
+      cacheTtl: Duration.zero,
       revision: _attendanceRevision,
       skeleton: const Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

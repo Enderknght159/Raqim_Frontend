@@ -28,7 +28,10 @@ Set<int> _testedJuz(List<Certificate> certs) {
   return tested;
 }
 
-typedef _QuranMapData = ({List<Memorization> memorizations, Set<int> testedJuz});
+typedef _QuranMapData = ({
+  List<Memorization> memorizations,
+  Set<int> testedJuz,
+});
 
 /// B2 — القرآن: stats + map of the whole mushaf (juz-paged) + certificates +
 /// tasmi' log.
@@ -89,6 +92,7 @@ class _QuranScreenState extends State<QuranScreen> {
           children: [
             AsyncSection<QuranStats>(
               cacheKey: 'student-quran-stats',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               load: repo.quranStats,
               skeleton: const _StatsSkeleton(),
@@ -99,6 +103,7 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 8),
             AsyncSection<_QuranMapData>(
               cacheKey: 'student-quran-map',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 60),
               load: _loadMap,
@@ -125,6 +130,7 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 10),
             AsyncSection<List<Certificate>>(
               cacheKey: 'student-quran-certificates',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 100),
               load: () => _certificates!(_revision),
@@ -137,6 +143,7 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 10),
             AsyncSection<List<Memorization>>(
               cacheKey: 'student-quran-tasmi',
+              cacheTtl: const Duration(seconds: 15),
               revision: _revision,
               delay: const Duration(milliseconds: 140),
               load: () => _memorizations!(_revision),

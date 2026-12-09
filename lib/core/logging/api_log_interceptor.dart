@@ -33,6 +33,10 @@ class ApiLogInterceptor extends Interceptor {
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     options.extra[_startTimeKey] = DateTime.now();
+    if (!_logger.isDebugEnabled) {
+      handler.next(options);
+      return;
+    }
     final headerPart = _headersLine(options.headers);
     _logger.debug('→ ${options.method} ${options.uri}$headerPart');
     if (_logBodies && options.data != null) {
@@ -43,6 +47,10 @@ class ApiLogInterceptor extends Interceptor {
 
   @override
   void onResponse(Response response, ResponseInterceptorHandler handler) {
+    if (!_logger.isDebugEnabled) {
+      handler.next(response);
+      return;
+    }
     final ms = _elapsed(response.requestOptions);
     final uri = response.requestOptions.uri;
     final status = response.statusCode;
@@ -63,7 +71,7 @@ class ApiLogInterceptor extends Interceptor {
       '${err.type.name}',
       error: err.message,
     );
-    if (_logBodies && err.response?.data != null) {
+    if (_logBodies && _logger.isDebugEnabled && err.response?.data != null) {
       _logger.debug('  body: ${_redactBody(err.response!.data)}');
     }
     handler.next(err);

@@ -68,6 +68,7 @@ class _AchievementScreenState extends State<AchievementScreen> {
             children: [
               AsyncSection<_ExamRows>(
                 cacheKey: 'student-achievement-summary',
+                cacheTtl: const Duration(seconds: 15),
                 revision: _revision,
                 load: () => _exams!(_revision),
                 skeleton: const _SummarySkeleton(),
@@ -78,14 +79,13 @@ class _AchievementScreenState extends State<AchievementScreen> {
               const SizedBox(height: 8),
               AsyncSection<_MatnData>(
                 cacheKey: 'student-achievement-matns',
+                cacheTtl: const Duration(seconds: 15),
                 revision: _revision,
                 delay: const Duration(milliseconds: 60),
                 load: () => _matns!(_revision),
                 skeleton: const SectionSkeleton(height: 72, lines: 2),
-                builder: (context, data) => _MatnCard(
-                  matns: data.matns,
-                  latest: data.latest,
-                ),
+                builder: (context, data) =>
+                    _MatnCard(matns: data.matns, latest: data.latest),
               ),
               const SizedBox(height: 16),
               const SectionHeader(
@@ -95,6 +95,7 @@ class _AchievementScreenState extends State<AchievementScreen> {
               const SizedBox(height: 8),
               AsyncSection<_ExamRows>(
                 cacheKey: 'student-achievement-exams',
+                cacheTtl: const Duration(seconds: 15),
                 revision: _revision,
                 delay: const Duration(milliseconds: 100),
                 load: () => _exams!(_revision),
@@ -288,7 +289,8 @@ class _ExamsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final row in rows.take(3)) _ExamRowTile(row: row, tokens: tokens),
+          for (final row in rows.take(3))
+            _ExamRowTile(row: row, tokens: tokens),
           if (rows.length > 3)
             TextButton(
               onPressed: () => _showAllExams(context, rows),
@@ -369,7 +371,9 @@ void _showSubject(BuildContext context, String name, _ExamRows rows) {
                 row.submission == null ? '—' : '${row.submission!.mark}',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  color: row.submission == null ? tokens.textMuted : tokens.info,
+                  color: row.submission == null
+                      ? tokens.textMuted
+                      : tokens.info,
                 ),
               ),
             ),
