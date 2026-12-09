@@ -21,9 +21,15 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <!-- NOTE: no MAIN/LAUNCHER here. The launcher entry points are the
-                 activity-aliases below, so the icon and label can follow the
-                 signed-in mosque. MainActivity remains the real target. -->
+            <!-- Hidden Flutter-tool launch entry: MAIN/LAUNCHER plus a data
+                 requirement, so the launcher's implicit query ignores it while
+                 `flutter run` selects it by component. MainActivity is never
+                 toggled; the visible entries are the aliases below. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <data android:scheme="raqim-launch"/>
+            </intent-filter>
             <!-- Verified App Link for shared group summaries. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
