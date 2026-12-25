@@ -9,6 +9,7 @@ import '../../../../core/storage/screen_cache.dart';
 import '../../data/auth_repository.dart';
 import '../../domain/models/stored_account.dart';
 import '../../domain/models/user_profile.dart';
+import '../../domain/models/username_lookup.dart';
 import 'auth_state.dart';
 
 class AuthCubit extends Cubit<AuthState> {
@@ -82,6 +83,10 @@ class AuthCubit extends Cubit<AuthState> {
     }
     _notify();
   }
+
+  /// Public username lookup for the welcome/login screens (no state change,
+  /// no token stored).
+  Future<UsernameLookup> lookup(String username) => _repository.lookup(username);
 
   Future<void> login(String username, String password) async {
     ScreenCache.instance.clear();

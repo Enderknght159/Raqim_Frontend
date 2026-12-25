@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/storage/screen_cache.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -14,7 +15,7 @@ import '../admin_shell.dart';
 import 'admin_empty_hint.dart';
 
 /// The content asset families edited from «المحتوى».
-enum ContentAssetKind { matn, subject }
+enum ContentAssetKind { matn, subject, levels }
 
 /// Parses the `type` query parameter of `/admin/assets`.
 ///
@@ -23,6 +24,7 @@ enum ContentAssetKind { matn, subject }
 ContentAssetKind? contentAssetKindFromType(String? value) => switch (value) {
   'matn' => ContentAssetKind.matn,
   'subject' => ContentAssetKind.subject,
+  'levels' => ContentAssetKind.levels,
   _ => null,
 };
 
@@ -31,53 +33,74 @@ extension ContentAssetKindX on ContentAssetKind {
   String get typeParam => switch (this) {
     ContentAssetKind.matn => 'matn',
     ContentAssetKind.subject => 'subject',
+    ContentAssetKind.levels => 'levels',
   };
 
   String get label => switch (this) {
     ContentAssetKind.matn => 'المتون',
     ContentAssetKind.subject => 'المواد',
+    ContentAssetKind.levels => 'المستويات',
   };
 
   String get module => switch (this) {
     ContentAssetKind.matn => 'matn',
     ContentAssetKind.subject => 'exams',
+    ContentAssetKind.levels => 'exams',
   };
 
   IconData get icon => switch (this) {
     ContentAssetKind.matn => Icons.menu_book_outlined,
     ContentAssetKind.subject => Icons.book_outlined,
+    ContentAssetKind.levels => Icons.layers_outlined,
   };
 
   String get addTitle => switch (this) {
     ContentAssetKind.matn => 'متن جديد',
     ContentAssetKind.subject => 'مادة جديدة',
+    ContentAssetKind.levels => 'مستوى جديد',
   };
 
   String get editTitle => switch (this) {
     ContentAssetKind.matn => 'تعديل المتن',
     ContentAssetKind.subject => 'تعديل مادة',
+    ContentAssetKind.levels => 'تعديل المستوى',
   };
 
   String get deleteNoun => switch (this) {
     ContentAssetKind.matn => 'المتن',
     ContentAssetKind.subject => 'المادة',
+    ContentAssetKind.levels => 'المستوى',
   };
 
   String get emptyText => switch (this) {
     ContentAssetKind.matn => 'لا متون بعد',
     ContentAssetKind.subject => 'لا مواد بعد',
+    ContentAssetKind.levels => 'لا مستويات بعد',
   };
 
   String get errorText => switch (this) {
     ContentAssetKind.matn => 'تعذر تحميل المتون',
     ContentAssetKind.subject => 'تعذر تحميل المواد',
+    ContentAssetKind.levels => 'تعذر تحميل المستويات',
   };
 
   Future<List<AdminContentItem>> load(AdminRepository repo) => switch (this) {
     ContentAssetKind.matn => repo.matns(),
     ContentAssetKind.subject => repo.subjects(),
+    ContentAssetKind.levels => throw UnsupportedError(
+      'levels are loaded through AdminRepository.levels',
+    ),
   };
 }
+
+/// Subjects together with the levels payload used for grouping.
+typedef _SubjectBundle = ({
+  List<AdminContentItem> subjects,
+  List<AdminLevel> levels,
+});
+
+const int _filterAll = -1;
+const int _filterUngrouped = -2;
 
 /// One content family rendered as a header + grid, shared by the «المحتوى»
 /// segments and the standalone `/admin/assets` screen.
@@ -107,12 +130,29 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
   /// Bumped after every write so the list refetches.
   int _revision = 0;
 
+  /// Subject level filter: [_filterAll], [_filterUngrouped] or a level id.
+  int _filter = _filterAll;
+
+  @override
+  void didUpdateWidget(covariant ContentAssetsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.kind != widget.kind) _filter = _filterAll;
+  }
+
   void _reload() {
     if (!mounted) return;
     setState(() => _revision++);
   }
 
   Future<void> _refresh() async => _reload();
+
+  void _invalidateOtherCaches() {
+    final cache = ScreenCache.instance;
+    cache.remove('admin-assets-matn');
+    cache.remove('admin-assets-subject');
+    cache.remove('admin-assets-levels');
+    cache.remove('admin-exam-subjects');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -142,23 +182,294 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
             ),
           ),
           const SizedBox(height: 8),
-          AsyncSection<List<AdminContentItem>>(
-            key: ValueKey(kind),
-            cacheKey: 'admin-assets-${kind.typeParam}',
-            cacheTtl: const Duration(seconds: 15),
-            revision: widget.revision + _revision,
-            skeleton: const SectionSkeleton(height: 44, lines: 1),
-            errorBuilder: (context, retry) =>
-                SectionError(onRetry: retry, message: kind.errorText),
-            load: () => kind.load(repo),
-            builder: (context, items) => items.isEmpty
-                ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
-                : _itemsGrid(
-                    items,
-                    onEdit: canEdit ? _edit : null,
-                    onDelete: canDelete ? _delete : null,
+          switch (kind) {
+            ContentAssetKind.matn => _matnsBody(
+              repo,
+              canEdit: canEdit,
+              canDelete: canDelete,
+            ),
+            ContentAssetKind.subject => _subjectsBody(
+              repo,
+              canEdit: canEdit,
+              canDelete: canDelete,
+            ),
+            ContentAssetKind.levels => _levelsBody(
+              repo,
+              canEdit: canEdit,
+              canDelete: canDelete,
+            ),
+          },
+        ],
+      ),
+    );
+  }
+
+  Widget _matnsBody(
+    AdminRepository repo, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final kind = ContentAssetKind.matn;
+    return AsyncSection<List<AdminContentItem>>(
+      key: const ValueKey(ContentAssetKind.matn),
+      cacheKey: 'admin-assets-${kind.typeParam}',
+      cacheTtl: const Duration(seconds: 15),
+      revision: widget.revision + _revision,
+      skeleton: const SectionSkeleton(height: 44, lines: 1),
+      errorBuilder: (context, retry) =>
+          SectionError(onRetry: retry, message: kind.errorText),
+      load: () => kind.load(repo),
+      builder: (context, items) => items.isEmpty
+          ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
+          : _itemsGrid(
+              items,
+              onEdit: canEdit ? _edit : null,
+              onDelete: canDelete ? _delete : null,
+            ),
+    );
+  }
+
+  Widget _subjectsBody(
+    AdminRepository repo, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final kind = ContentAssetKind.subject;
+    return AsyncSection<_SubjectBundle>(
+      key: const ValueKey(ContentAssetKind.subject),
+      cacheKey: 'admin-assets-${kind.typeParam}',
+      cacheTtl: const Duration(seconds: 15),
+      revision: widget.revision + _revision,
+      skeleton: const SectionSkeleton(height: 44, lines: 1),
+      errorBuilder: (context, retry) =>
+          SectionError(onRetry: retry, message: kind.errorText),
+      load: () async {
+        final subjects = await repo.subjects();
+        final levels = await repo.levels();
+        return (subjects: subjects, levels: levels);
+      },
+      builder: (context, data) {
+        final levels = _sortLevels(data.levels);
+        // No levels yet: keep the original flat list untouched.
+        if (levels.isEmpty) {
+          return data.subjects.isEmpty
+              ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
+              : _itemsGrid(
+                  data.subjects,
+                  onEdit: canEdit ? _edit : null,
+                  onDelete: canDelete ? _delete : null,
+                );
+        }
+        return _groupedSubjects(
+          data.subjects,
+          levels,
+          canEdit: canEdit,
+          canDelete: canDelete,
+        );
+      },
+    );
+  }
+
+  Widget _levelsBody(
+    AdminRepository repo, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final kind = ContentAssetKind.levels;
+    return AsyncSection<List<AdminLevel>>(
+      key: const ValueKey(ContentAssetKind.levels),
+      cacheKey: 'admin-assets-levels',
+      cacheTtl: const Duration(seconds: 15),
+      revision: widget.revision + _revision,
+      skeleton: const SectionSkeleton(height: 44, lines: 1),
+      errorBuilder: (context, retry) =>
+          SectionError(onRetry: retry, message: kind.errorText),
+      load: () => repo.levels(),
+      builder: (context, levels) {
+        if (levels.isEmpty) {
+          return AdminEmptyHint(icon: kind.icon, message: kind.emptyText);
+        }
+        final sorted = _sortLevels(levels);
+        return ResponsiveGrid(
+          minItemWidth: 280,
+          maxColumns: 3,
+          children: [
+            for (final level in sorted)
+              _levelCard(level, canEdit: canEdit, canDelete: canDelete),
+          ],
+        );
+      },
+    );
+  }
+
+  List<AdminLevel> _sortLevels(List<AdminLevel> levels) {
+    final sorted = [...levels];
+    sorted.sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
+    return sorted;
+  }
+
+  Widget _levelCard(
+    AdminLevel level, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return AppCard(
+      key: ValueKey('level-card-${level.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      onTap: canEdit ? () => _editLevel(level) : null,
+      child: Row(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    level.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'المواد: ${level.subjectsCount}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  ),
+                  if ((level.note ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      level.note!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
+          const SizedBox(width: 6),
+          IconButton(
+            tooltip: 'حذف',
+            icon: const Icon(Icons.delete_outline, size: 20),
+            color: tokens.dangerText,
+            onPressed: canDelete ? () => _deleteLevel(level) : null,
+          ),
+          Icon(Icons.chevron_left, color: tokens.borderStructural),
+        ],
+      ),
+    );
+  }
+
+  Widget _groupedSubjects(
+    List<AdminContentItem> subjects,
+    List<AdminLevel> levels, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final levelIds = {for (final l in levels) l.id};
+    final groups = <({int key, String title, List<AdminContentItem> items})>[
+      for (final level in levels)
+        (
+          key: level.id,
+          title: level.name,
+          items: [
+            for (final s in subjects)
+              if (s.levelId == level.id) s,
+          ],
+        ),
+      (
+        key: _filterUngrouped,
+        title: 'بدون مستوى',
+        items: [
+          for (final s in subjects)
+            if (s.levelId == null || !levelIds.contains(s.levelId)) s,
+        ],
+      ),
+    ];
+    final filter =
+        _filter == _filterAll ||
+            _filter == _filterUngrouped ||
+            levelIds.contains(_filter)
+        ? _filter
+        : _filterAll;
+    final visible = filter == _filterAll
+        ? groups
+        : [
+            for (final g in groups)
+              if (g.key == filter) g,
+          ];
+    final onEdit = canEdit ? _edit : null;
+    final onDelete = canDelete ? _delete : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _filterChips(levels, filter),
+        const SizedBox(height: 12),
+        for (final group in visible) ...[
+          Text(
+            '${group.title} · ${group.items.length}',
+            key: ValueKey('level-group-${group.key}'),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          if (group.items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                'لا مواد في هذه المجموعة',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _itemsGrid(
+                group.items,
+                onEdit: onEdit,
+                onDelete: onDelete,
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Widget _filterChips(List<AdminLevel> levels, int filter) {
+    Widget chip(int key, String label) {
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(end: 6),
+        child: ChoiceChip(
+          key: ValueKey('level-filter-$key'),
+          label: Text(label),
+          selected: filter == key,
+          onSelected: (_) => setState(() => _filter = key),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          chip(_filterAll, 'الكل'),
+          for (final level in levels) chip(level.id, level.name),
+          chip(_filterUngrouped, 'بدون مستوى'),
         ],
       ),
     );
@@ -201,6 +512,16 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
                                 ?.copyWith(color: tokens.textMuted),
                           ),
                         ],
+                        if ((it.levelName ?? '').isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            'المستوى: ${it.levelName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: tokens.textMuted),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -221,20 +542,28 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
   }
 
   Future<void> _add() async {
-    if (widget.kind == ContentAssetKind.matn) {
-      await _matnSheet();
-    } else {
-      await _simpleSheet();
+    switch (widget.kind) {
+      case ContentAssetKind.matn:
+        await _matnSheet();
+      case ContentAssetKind.subject:
+        await _simpleSheet();
+      case ContentAssetKind.levels:
+        await _levelSheet();
     }
+    _invalidateOtherCaches();
     _reload();
   }
 
   Future<void> _edit(AdminContentItem item) async {
-    if (widget.kind == ContentAssetKind.matn) {
-      await _matnSheet(item: item);
-    } else {
-      await _simpleSheet(item: item);
+    switch (widget.kind) {
+      case ContentAssetKind.matn:
+        await _matnSheet(item: item);
+      case ContentAssetKind.subject:
+        await _simpleSheet(item: item);
+      case ContentAssetKind.levels:
+        await _levelSheet();
     }
+    _invalidateOtherCaches();
     _reload();
   }
 
@@ -264,8 +593,155 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
         await repo.deleteMatn(item.id);
       case ContentAssetKind.subject:
         await repo.deleteSubject(item.id);
+      case ContentAssetKind.levels:
+        await repo.deleteLevel(item.id);
     }
+    _invalidateOtherCaches();
     _reload();
+  }
+
+  Future<void> _deleteLevel(AdminLevel level) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('حذف المستوى «${level.name}»'),
+        content: const Text(
+          'ستصبح مواد هذا المستوى بدون مستوى. لا يمكن التراجع عن الحذف. متابعة؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final repo = AdminRepositoryScope.of(context);
+    await repo.deleteLevel(level.id);
+    _invalidateOtherCaches();
+    _reload();
+  }
+
+  Future<void> _editLevel(AdminLevel level) async {
+    await _levelSheet(level: level);
+    _invalidateOtherCaches();
+    _reload();
+  }
+
+  Future<void> _levelSheet({AdminLevel? level}) async {
+    final repo = AdminRepositoryScope.of(context);
+    final name = TextEditingController(text: level?.name ?? '');
+    final order = TextEditingController(
+      text: level == null ? '' : '${level.order}',
+    );
+    final note = TextEditingController(text: level?.note ?? '');
+    var error = '';
+    await showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 0,
+            bottom: 28 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                level == null ? 'مستوى جديد' : 'تعديل المستوى',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'الاسم'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: order,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'الترتيب (اختياري)',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: note,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظة (اختياري)',
+                ),
+              ),
+              if (error.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  error,
+                  style: TextStyle(
+                    color: Theme.of(
+                      context,
+                    ).extension<AppTokens>()!.dangerText,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              AppButton(
+                label: level == null ? 'إضافة' : 'حفظ',
+                onPressed: () async {
+                  final trimmedName = name.text.trim();
+                  if (trimmedName.isEmpty) {
+                    setSheetState(() => error = 'اسم المستوى مطلوب');
+                    return;
+                  }
+                  final orderText = order.text.trim();
+                  int? orderValue;
+                  if (orderText.isNotEmpty) {
+                    orderValue = int.tryParse(orderText);
+                    if (orderValue == null || orderValue < 0) {
+                      setSheetState(
+                        () => error =
+                            'الترتيب يجب أن يكون رقمًا صحيحًا 0 أو أكثر',
+                      );
+                      return;
+                    }
+                  }
+                  final noteText = note.text.trim();
+                  final noteValue = noteText.isEmpty ? null : noteText;
+                  try {
+                    if (level == null) {
+                      await repo.addLevel(
+                        trimmedName,
+                        order: orderValue,
+                        note: noteValue,
+                      );
+                    } else {
+                      await repo.updateLevel(
+                        level.id,
+                        trimmedName,
+                        order: orderValue,
+                        note: noteValue,
+                      );
+                    }
+                  } catch (_) {
+                    setSheetState(() => error = 'تعذر حفظ المستوى');
+                    return;
+                  }
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _matnSheet({AdminContentItem? item}) async {
@@ -361,56 +837,121 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
     final kind = widget.kind;
     final name = TextEditingController(text: item?.name ?? '');
     final note = TextEditingController(text: item?.subtitle ?? '');
+    var levels = const <AdminLevel>[];
+    try {
+      levels = _sortLevels(await repo.levels());
+    } catch (_) {
+      levels = const [];
+    }
+    if (!mounted) return;
+    var selectedLevel =
+        item?.levelId != null && levels.any((l) => l.id == item!.levelId)
+        ? item!.levelId!
+        : 0;
+    var error = '';
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 0,
-          bottom: 28 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              item == null ? kind.addTitle : kind.editTitle,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'الاسم'),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: note,
-              decoration: const InputDecoration(labelText: 'الكتاب'),
-            ),
-            const SizedBox(height: 16),
-            AppButton(
-              label: item == null ? 'إضافة' : 'حفظ',
-              onPressed: () async {
-                if (name.text.trim().isEmpty) return;
-                final noteValue = note.text.trim().isEmpty
-                    ? null
-                    : note.text.trim();
-                if (item == null) {
-                  await repo.addSubject(name.text.trim(), noteValue);
-                } else {
-                  await repo.updateSubject(
-                    item.id,
-                    name.text.trim(),
-                    noteValue,
-                  );
-                }
-                if (context.mounted) Navigator.of(context).pop();
-              },
-            ),
-          ],
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 0,
+            bottom: 28 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                item == null ? kind.addTitle : kind.editTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: name,
+                decoration: const InputDecoration(labelText: 'الاسم'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: note,
+                decoration: const InputDecoration(labelText: 'الكتاب'),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                key: const Key('subject-level-field'),
+                initialValue: selectedLevel,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'المستوى (اختياري)',
+                ),
+                items: [
+                  const DropdownMenuItem<int>(
+                    value: 0,
+                    child: Text('بدون مستوى'),
+                  ),
+                  for (final level in levels)
+                    DropdownMenuItem<int>(
+                      value: level.id,
+                      child: Text(
+                        level.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (value) =>
+                    setSheetState(() => selectedLevel = value ?? 0),
+              ),
+              if (error.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  error,
+                  style: TextStyle(
+                    color: Theme.of(
+                      context,
+                    ).extension<AppTokens>()!.dangerText,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              AppButton(
+                label: item == null ? 'إضافة' : 'حفظ',
+                onPressed: () async {
+                  if (name.text.trim().isEmpty) {
+                    setSheetState(() => error = 'اسم المادة مطلوب');
+                    return;
+                  }
+                  final noteValue = note.text.trim().isEmpty
+                      ? null
+                      : note.text.trim();
+                  final levelId = selectedLevel == 0 ? null : selectedLevel;
+                  try {
+                    if (item == null) {
+                      await repo.addSubject(
+                        name.text.trim(),
+                        noteValue,
+                        levelId: levelId,
+                      );
+                    } else {
+                      await repo.updateSubject(
+                        item.id,
+                        name.text.trim(),
+                        noteValue,
+                        levelId: levelId,
+                      );
+                    }
+                  } catch (_) {
+                    setSheetState(() => error = 'تعذر حفظ المادة');
+                    return;
+                  }
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

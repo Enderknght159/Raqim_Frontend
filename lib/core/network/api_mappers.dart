@@ -299,6 +299,12 @@ StudentNotification mapNotification(Map<String, dynamic> json) =>
       kind: parseNotificationKind(json['kind']),
       title: asString(json['title']),
       body: asString(json['body']),
+      transactionType: json['transactionType'] == null
+          ? null
+          : TransactionType.fromValue(asString(json['transactionType'])),
+      pointsValue: json['pointsValue'] == null
+          ? null
+          : asInt(json['pointsValue']),
     );
 
 StudentCourseBundle mapBundle(

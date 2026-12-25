@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/number_stepper.dart';
-import '../../../../core/widgets/section_header.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
+import 'course_criteria_fields.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 enum CourseEditorResult { saved, deleted }
@@ -178,43 +177,18 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
               ],
             ),
             const SizedBox(height: 16),
-            const SectionHeader(
-              icon: Icons.stars_outlined,
-              title: 'معايير النقاط',
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'نقاط الحفظ حسب تقييم التسميع (BR-304) ونقاط الشهادة لكل جزء.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-            ),
-            const SizedBox(height: 8),
-            _stepperRow(
-              context,
-              label: 'تقييم جيد',
-              value: _goodPoints,
-              onChanged: (v) => setState(() => _goodPoints = v),
-            ),
-            _stepperRow(
-              context,
-              label: 'تقييم جيد جدًا',
-              value: _veryGoodPoints,
-              onChanged: (v) => setState(() => _veryGoodPoints = v),
-            ),
-            _stepperRow(
-              context,
-              label: 'تقييم ممتاز',
-              value: _excellentPoints,
-              onChanged: (v) => setState(() => _excellentPoints = v),
-            ),
-            _stepperRow(
-              context,
-              label: 'نقاط الشهادة',
-              value: _certificatePoints,
-              min: 0,
-              max: 50,
-              onChanged: (v) => setState(() => _certificatePoints = v),
+            CourseCriteriaFields(
+              goodPoints: _goodPoints,
+              veryGoodPoints: _veryGoodPoints,
+              excellentPoints: _excellentPoints,
+              certificatePoints: _certificatePoints,
+              onGoodPointsChanged: (v) => setState(() => _goodPoints = v),
+              onVeryGoodPointsChanged: (v) =>
+                  setState(() => _veryGoodPoints = v),
+              onExcellentPointsChanged: (v) =>
+                  setState(() => _excellentPoints = v),
+              onCertificatePointsChanged: (v) =>
+                  setState(() => _certificatePoints = v),
             ),
             if (_error.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -279,39 +253,6 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _stepperRow(
-    BuildContext context, {
-    required String label,
-    required int value,
-    required ValueChanged<int> onChanged,
-    int min = 0,
-    int max = 10,
-  }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-          NumberStepper(
-            value: value,
-            min: min,
-            max: max,
-            color: tokens.brandText,
-            onChanged: onChanged,
-          ),
-        ],
       ),
     );
   }

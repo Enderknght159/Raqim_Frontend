@@ -186,26 +186,60 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
 
   IconData _icon(String model) => switch (model) {
     'Attendance' => Icons.schedule,
-    'Memorization' => Icons.menu_book,
+    'Memorization' || 'QuranMemorization' => Icons.menu_book,
     'Transaction' => Icons.payments_outlined,
+    'Recitation' || 'RecitationTest' => Icons.record_voice_over_outlined,
+    'MatnRecitation' || 'Matn' => Icons.auto_stories_outlined,
+    'TajweedRating' => Icons.grade_outlined,
+    'Exam' || 'ExamSubmission' => Icons.quiz_outlined,
+    'Certificate' || 'QuranCertificate' => Icons.workspace_premium_outlined,
+    'Student' || 'Guardian' => Icons.person_outline,
+    'Team' || 'TeamMember' => Icons.groups_outlined,
+    'Course' || 'CourseStudent' => Icons.school_outlined,
+    'Session' => Icons.event_outlined,
+    'Subject' => Icons.library_books_outlined,
+    'Level' => Icons.stairs_outlined,
+    'PhoneNumber' => Icons.phone_outlined,
+    'Import' || 'Export' => Icons.sync_alt,
     _ => Icons.edit_note,
   };
 
-  /// Arabic label for the write action; the raw value is only a fallback.
-  String _actionLabel(String action) => switch (action) {
-    'create' => 'إنشاء',
-    'update' => 'تعديل',
-    'delete' => 'حذف',
-    _ => action,
-  };
+  String _actionLabel(String action) => adminAuditActionLabel(action);
 
-  String _modelLabel(String model) => switch (model) {
-    'Attendance' => 'الحضور',
-    'Memorization' => 'الحفظ',
-    'Transaction' => 'المعاملات',
-    _ => model,
-  };
+  String _modelLabel(String model) => adminAuditModelLabel(model);
 }
+
+/// Arabic label for an audit write action; unknown actions read as «تغيير».
+String adminAuditActionLabel(String action) => switch (action) {
+  'create' => 'إنشاء',
+  'update' => 'تعديل',
+  'delete' => 'حذف',
+  'restore' => 'استرجاع',
+  _ => 'تغيير',
+};
+
+/// Arabic label for an audited model; unknown models fall back to «سجل»
+/// so a raw backend class name is never shown.
+String adminAuditModelLabel(String model) => switch (model) {
+  'Attendance' => 'الحضور',
+  'Memorization' || 'QuranMemorization' => 'الحفظ',
+  'Transaction' => 'المعاملات',
+  'Recitation' => 'التلاوة',
+  'MatnRecitation' || 'Matn' => 'التسميع',
+  'TajweedRating' => 'التجويد',
+  'RecitationTest' => 'اختبار التلاوة',
+  'Exam' || 'ExamSubmission' => 'الامتحانات',
+  'Certificate' || 'QuranCertificate' => 'الشهادات',
+  'Student' => 'الطلاب',
+  'Guardian' => 'أولياء الأمور',
+  'Team' || 'TeamMember' => 'الحلقات',
+  'Course' || 'CourseStudent' => 'الدورات',
+  'Session' => 'الجلسات',
+  'Subject' => 'المواد',
+  'Level' => 'المستويات',
+  'PhoneNumber' => 'أرقام الهواتف',
+  _ => 'سجل',
+};
 
 /// Rough shape of the search bar, the filter chips and the first rows.
 class _AuditSkeleton extends StatelessWidget {

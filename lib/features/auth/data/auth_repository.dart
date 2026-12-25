@@ -8,6 +8,7 @@ import '../../../../core/storage/secure_storage.dart';
 import '../domain/auth_session.dart';
 import '../domain/models/stored_account.dart';
 import '../domain/models/user_profile.dart';
+import '../domain/models/username_lookup.dart';
 import 'auth_remote_data_source.dart';
 
 /// Auth repository — the single dependency for the auth feature.
@@ -31,6 +32,11 @@ class AuthRepository {
     final token = await storage.readAccessToken();
     return token != null && token.isNotEmpty;
   }
+
+  /// Resolves the account + mosque card before login.
+  ///
+  /// Intentionally writes no token, session or cache entry.
+  Future<UsernameLookup> lookup(String username) => remote.lookup(username);
 
   Future<UserProfile> login(String username, String password) async {
     final result = await remote.login(username, password);

@@ -6,6 +6,8 @@ import '../../../../core/storage/cache_store.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/network/api_exception.dart';
 import '../domain/models/user_profile.dart';
+import '../domain/models/username_lookup.dart';
+import '../domain/auth_failures.dart';
 
 /// Remote auth data source — talks directly to the API.
 class AuthRemoteDataSource {
@@ -75,6 +77,62 @@ class AuthRemoteDataSource {
           ? e.error as ApiException
           : const ApiException.unauthorized();
     }
+  }
+
+  /// Public pre-login check (`POST /auth/lookup`).
+  ///
+  /// Resolves the account and its mosque card without issuing or storing any
+  /// token.
+  Future<UsernameLookup> lookup(String username) async {
+    try {
+      final response = await _dio.post<dynamic>(
+        ApiEndpoints.authLookup,
+        data: {'username': username},
+        options: Options(extra: {'skipAuth': true}),
+      );
+      final data = response.data;
+      if (data is! Map) {
+        throw const ApiException(
+          code: 'BAD_LOOKUP',
+          messageAr: 'استجابة غير متوقعة من الخادم',
+          messageEn: 'Unexpected server response',
+        );
+      }
+      final root = Map<String, dynamic>.from(data);
+      final nested = root['data'];
+      final payload = nested is Map
+          ? Map<String, dynamic>.from(nested)
+          : root;
+      return UsernameLookup.fromJson(payload);
+    } on DioException catch (e) {
+      throw _lookupError(e);
+    }
+  }
+
+  ApiException _lookupError(DioException e) {
+    final status = e.response?.statusCode;
+    if (status == 429) {
+      return const ApiException(
+        code: 'THROTTLED',
+        messageAr: throttledMessageAr,
+        messageEn: 'Too many attempts',
+        statusCode: 429,
+      );
+    }
+    final mapped = e.error;
+    if (mapped is ApiException) return mapped;
+    final data = e.response?.data;
+    if (data is Map) {
+      final message = data['message'];
+      return ApiException(
+        code: data['code'] is String ? data['code'] as String : null,
+        messageAr: message is Map ? message['ar'] as String? : null,
+        messageEn: message is Map ? message['en'] as String? : null,
+        field: data['field'] as String?,
+        statusCode: status,
+      );
+    }
+    return const ApiException.network();
   }
 
   Future<UserProfile> me() async {

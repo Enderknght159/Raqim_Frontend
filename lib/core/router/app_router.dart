@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/auth/domain/models/username_lookup.dart';
 import '../../features/auth/presentation/cubits/auth_cubit.dart';
 import '../../features/auth/presentation/cubits/auth_state.dart';
 
@@ -14,7 +17,6 @@ import '../../features/admin/presentation/screens/admin_content_screen.dart';
 import '../../features/admin/presentation/screens/admin_course_detail_screen.dart';
 import '../../features/admin/presentation/screens/admin_courses_screen.dart';
 import '../../features/admin/presentation/screens/admin_exam_screen.dart';
-import '../../features/admin/presentation/screens/admin_import_screen.dart';
 import '../../features/admin/presentation/screens/admin_notifications_screen.dart';
 import '../../features/admin/presentation/screens/admin_session_screen.dart';
 import '../../features/admin/presentation/screens/admin_settings_screen.dart';
@@ -33,8 +35,12 @@ import '../../features/admin/presentation/screens/admin_user_teaching_screen.dar
 import '../../features/admin/presentation/screens/admin_users_screen.dart';
 import '../../features/admin/presentation/screens/student_barcode_scan_screen.dart';
 import '../../features/attendance/presentation/screens/session_attendance_screen.dart';
+import '../../features/auth/presentation/screens/application_status_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/mosque_register_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
+import '../../features/excel/domain/excel_access.dart';
+import '../../features/excel/presentation/excel_center_screen.dart';
 import '../../features/links/presentation/deep_link_screen.dart';
 import '../../features/student/presentation/screens/achievement_screen.dart';
 import '../../features/student/presentation/screens/course_detail_screen.dart';
@@ -71,7 +77,7 @@ class AppRouter {
 
   late final GoRouter router = GoRouter(
     initialLocation: '/',
-    redirect: authRedirect,
+    redirect: _appRedirect,
     refreshListenable: _refreshListenable,
     routes: [
       GoRoute(
@@ -87,8 +93,33 @@ class AppRouter {
       GoRoute(
         path: '/login',
         name: 'login',
-        builder: (context, state) =>
-            LoginScreen(username: state.uri.queryParameters['username'] ?? ''),
+        builder: (context, state) {
+          final extra = state.extra;
+          return LoginScreen(
+            username: state.uri.queryParameters['username'] ?? '',
+            initialLookup: extra is UsernameLookup ? extra : null,
+          );
+        },
+      ),
+      // ── Public mosque onboarding (F2): reachable without a session ──
+      GoRoute(
+        path: '/register-mosque',
+        name: 'registerMosque',
+        builder: (context, state) => const MosqueRegisterScreen(),
+      ),
+      GoRoute(
+        path: '/application-status',
+        name: 'applicationStatus',
+        builder: (context, state) {
+          final extra = state.extra;
+          if (extra is ApplicationStatusQuery) {
+            return ApplicationStatusScreen(
+              initialApplicationId: extra.applicationId,
+              initialEmail: extra.email,
+            );
+          }
+          return const ApplicationStatusScreen();
+        },
       ),
       GoRoute(
         path: '/not-allowed',
@@ -265,10 +296,19 @@ class AppRouter {
               ),
             ),
           ),
+          // Legacy demo import route → the Excel center replaces it.
           GoRoute(
             path: '/admin/import',
             name: 'adminImport',
-            builder: (context, state) => const AdminImportScreen(),
+            redirect: (context, state) => '/admin/excel',
+            builder: (context, state) => const ExcelCenterScreen(),
+          ),
+          // Excel import/export center (admin or `excelImportExport` ability).
+          GoRoute(
+            path: '/admin/excel',
+            name: 'adminExcel',
+            redirect: adminExcelRedirect,
+            builder: (context, state) => const ExcelCenterScreen(),
           ),
           GoRoute(
             path: '/admin/audit',
@@ -406,6 +446,33 @@ class AppRouter {
 /// Central go_router configuration with auth + section guards.
 GoRouter createAppRouter({Listenable? refreshListenable}) =>
     AppRouter(refreshListenable: refreshListenable).router;
+
+/// Public mosque-onboarding paths reachable before signing in. They are
+/// whitelisted ahead of [authRedirect] so unauthenticated visitors are not
+/// bounced back to `/welcome`.
+const Set<String> _publicOnboardingPaths = {
+  '/register-mosque',
+  '/application-status',
+};
+
+FutureOr<String?> _appRedirect(BuildContext context, GoRouterState state) {
+  if (_publicOnboardingPaths.contains(state.uri.path)) return null;
+  return authRedirect(context, state);
+}
+
+/// Excel center guard: admins or accounts granted `excelImportExport`.
+/// Standalone tests without an AuthCubit stay permissive.
+String? adminExcelRedirect(BuildContext context, GoRouterState state) {
+  try {
+    final auth = context.read<AuthCubit>().state;
+    if (auth is AuthAuthenticated && !profileCanAccessExcel(auth.profile)) {
+      return '/not-allowed';
+    }
+  } catch (_) {
+    // Router can be used in isolation (tests) without an AuthCubit.
+  }
+  return null;
+}
 
 /// Teachers list guard: mirrors the People segment's `teams` visibility.
 /// Standalone tests without an AuthCubit stay permissive.

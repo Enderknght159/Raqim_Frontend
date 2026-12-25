@@ -463,7 +463,7 @@ class _UnitChecklistState extends State<_UnitChecklist> {
           ),
           const SizedBox(height: 4),
           Text(
-            'هذه الصفحة تضم أكثر من سورة (BR-502). اختر الوحدات المطلوبة.',
+            'هذه الصفحة تضم أكثر من سورة. اختر الوحدات المطلوبة.',
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),

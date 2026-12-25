@@ -19,6 +19,7 @@ class AdminStudentTile extends StatelessWidget {
     super.key,
     required this.student,
     this.meta,
+    this.metaWidget,
     this.leading,
     this.trailing,
     this.selected,
@@ -34,6 +35,10 @@ class AdminStudentTile extends StatelessWidget {
 
   /// Overrides the default barcode + birth-year line (course/session rows).
   final String? meta;
+
+  /// Rich replacement for [meta]: lets a caller draw a compact icon + value
+  /// line (e.g. only the active filter's metric) instead of a text sentence.
+  final Widget? metaWidget;
 
   /// Optional start slot (rank medal, attendance dot…), placed before the
   /// avatar.
@@ -115,7 +120,7 @@ class AdminStudentTile extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 2),
-                  _MetaLine(student: student, meta: meta),
+                  metaWidget ?? _MetaLine(student: student, meta: meta),
                 ],
               ),
             ),

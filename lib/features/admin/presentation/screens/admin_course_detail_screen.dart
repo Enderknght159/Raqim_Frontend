@@ -1686,6 +1686,60 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     return parts.join(' • ');
   }
 
+  /// While a filter is active, the row shows only the metric(s) that filter is
+  /// about, as icon + number, so the filtered value is never pushed out of the
+  /// line by the other counters. Returns null when no metric filter is active
+  /// (the default text meta is used instead).
+  Widget? _filteredStudentMeta(AdminCourseStudentRow row, bool withStats) {
+    final filters = _courseStudentFilters;
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final style = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(fontSize: 12, color: tokens.textMuted);
+    final parts = <Widget>[];
+
+    void add(IconData icon, String value, String label) {
+      parts.add(
+        Semantics(
+          label: '$label $value',
+          container: true,
+          excludeSemantics: true,
+          child: Tooltip(
+            message: label,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13, color: tokens.textMuted),
+                const SizedBox(width: 3),
+                Text(value, style: style, textDirection: TextDirection.ltr),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (filters.minPoints != null || filters.hasPoints != null) {
+      add(Icons.star_rounded, '${row.points}', 'النقاط');
+    }
+    if (withStats && filters.minAttendance != null) {
+      final percent = row.attendancePercent;
+      if (percent != null) {
+        add(Icons.percent_rounded, _percentLabel(percent), 'الحضور');
+      }
+    }
+    if (withStats && filters.minPages != null) {
+      final pages = row.memorizedPages;
+      if (pages != null) add(Icons.menu_book_outlined, '$pages', 'الصفحات');
+    }
+    if (withStats && filters.minJuz != null) {
+      final juz = row.testedJuz;
+      if (juz != null) add(Icons.auto_stories_outlined, '$juz', 'الأجزاء');
+    }
+    if (parts.isEmpty) return null;
+    return Wrap(spacing: 10, runSpacing: 2, children: parts);
+  }
+
   String _percentLabel(double value) {
     final rounded = value.roundToDouble();
     final text = (value - rounded).abs() < 0.05
@@ -1895,18 +1949,28 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                             itemBuilder: (context, index) {
                               final stat = visible[index];
                               final row = stat.student;
+                              final filteredMeta = _filteredStudentMeta(
+                                stat,
+                                data.hasStats,
+                              );
                               return AdminStudentTile(
                                 key: ValueKey('course-student-${row.id}'),
                                 student: row,
                                 leading: _rankBadge(tokens, stat.rank, row.id),
-                                meta: _studentMeta(stat, data.hasStats),
+                                meta: filteredMeta == null
+                                    ? _studentMeta(stat, data.hasStats)
+                                    : null,
+                                metaWidget: filteredMeta,
                                 selecting: selecting,
                                 selected: _studentSelection.contains(row.id),
                                 onTap: () {
                                   if (_studentSelection.active) {
                                     _studentSelection.toggle(row.id, row);
                                   } else {
-                                    context.push('/admin/students/${row.id}');
+                                    context.push(
+                                      '/admin/students/${row.id}/courses/'
+                                      '${widget.courseId}',
+                                    );
                                   }
                                 },
                                 onLongPress: () =>

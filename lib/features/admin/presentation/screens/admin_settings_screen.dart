@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/network/api_client.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -9,12 +10,21 @@ import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
+import '../../../excel/data/excel_api_repository.dart';
+import '../../../excel/data/excel_file_io.dart';
+import '../../../excel/data/excel_repository.dart';
+import '../../../excel/domain/excel_labels.dart';
+import '../../../excel/domain/excel_models.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 
 /// E17 — Settings: mosque identity · policy · full export · deletion.
 class AdminSettingsScreen extends StatefulWidget {
-  const AdminSettingsScreen({super.key});
+  const AdminSettingsScreen({super.key, this.excelRepository, this.excelSaver});
+
+  /// Optional injection for tests; defaults to the shared API client.
+  final ExcelRepository? excelRepository;
+  final ExcelFileSaver? excelSaver;
 
   @override
   State<AdminSettingsScreen> createState() => _AdminSettingsScreenState();
@@ -30,6 +40,11 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   final _city = TextEditingController();
   bool _saving = false;
   bool _exporting = false;
+  ExcelRepository? _defaultExcelRepository;
+
+  ExcelRepository get _excelRepository =>
+      widget.excelRepository ??
+      (_defaultExcelRepository ??= ExcelApiRepository(ApiClient.instance.dio));
 
   @override
   void dispose() {
@@ -312,15 +327,30 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   Future<void> _export(BuildContext context) async {
     setState(() => _exporting = true);
     try {
-      final id = await AdminRepositoryScope.of(context).requestFullExport();
+      final repo = _excelRepository;
+      var job = await repo.createExport(scope: ExportJob.scopeFull);
       if (!mounted) return;
-      _notice(
-        this.context,
-        id == null ? 'بدأ التصدير الكامل' : 'بدأ التصدير الكامل (#$id)',
-      );
+      if (job.isPending) {
+        job = await waitForExportJob(repo, job, isCancelled: () => !mounted);
+        if (!mounted) return;
+      }
+      if (job.isFailed) {
+        _notice(this.context, 'تعذّر إنشاء التصدير الكامل. حاول مرة أخرى.');
+        return;
+      }
+      if (!job.canDownload) {
+        _notice(this.context, 'ملف التصدير غير جاهز للتنزيل. حاول مرة أخرى.');
+        return;
+      }
+      final name = job.fileName ?? 'raqim-full-export.xlsx';
+      final bytes = await repo.downloadExport(job.id, job.downloadToken!);
+      final saver = widget.excelSaver ?? const PlatformExcelFileSaver();
+      await saver.save(fileName: name, bytes: bytes);
+      if (!mounted) return;
+      _notice(this.context, 'تم تنزيل التصدير الكامل: $name');
     } catch (error) {
       if (!mounted) return;
-      _notice(this.context, 'تعذّر بدء التصدير: $error');
+      _notice(this.context, 'تعذّر بدء التصدير: ${excelErrorMessage(error)}');
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

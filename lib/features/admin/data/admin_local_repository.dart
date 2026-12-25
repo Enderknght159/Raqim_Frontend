@@ -27,6 +27,18 @@ class AdminLocalRepository implements AdminRepository {
   int _nextAccountId = 900000;
   int _nextTeacherId = 9000;
 
+  /// Demo-only levels overlay: the drift schema has no levels table yet, so
+  /// levels and the subject→level link live in memory for the session.
+  final List<AdminLevel> _levels = [];
+  final Map<int, int?> _subjectLevel = {};
+  int _nextLevelId = 1;
+
+  /// Demo-only record edits for fields the drift schema does not store
+  /// (memorization note / reciter, recitation rows, matn teacher), keyed by
+  /// `'<kind>:<id>'`.
+  final Map<String, ({String? note, int? reciterId, int? teacherId})>
+  _recordOverrides = {};
+
   // ── Aggregates ──────────────────────────────────────────────────────────
 
   @override
@@ -94,16 +106,25 @@ class AdminLocalRepository implements AdminRepository {
                 )
                 .length;
 
-      final series = <double>[];
+      // Same rule as the API: only held sessions (date not after today) that
+      // actually have attendance rows are points, as a percentage. Future
+      // sessions and sessions without data are gaps, never 0; a held session
+      // with rows and nobody marked present is a real 0.
+      final today = DateTime.now();
+      final series = <double?>[];
+      var expected = 0;
+      var attended = 0;
       for (final s in sessions) {
-        final present = attendance
-            .where((a) => a.sessionId == s.id && a.arrivalTime != null)
-            .length;
-        series.add(present.toDouble());
+        if (s.date.isAfter(today)) continue;
+        final sessionAtt = attendance
+            .where((a) => a.sessionId == s.id)
+            .toList();
+        if (sessionAtt.isEmpty) continue;
+        final present = sessionAtt.where((a) => a.arrivalTime != null).length;
+        series.add(present / sessionAtt.length * 100);
+        attended += present;
+        expected += sessionAtt.length;
       }
-
-      final expected = sessions.length * studentIds.length;
-      final attended = attendance.where((a) => a.arrivalTime != null).length;
 
       result.add(
         AdminCourseSummary(
@@ -404,10 +425,10 @@ class AdminLocalRepository implements AdminRepository {
         for (final row in rows)
           if ((query.isEmpty || row.name.toLowerCase().contains(query)) &&
               (teamFilter.isEmpty ||
-                  (teamsByStudent[row.id] ?? const <int>{})
-                      .any(teamFilter.contains)) &&
-              (filters.minPoints == null ||
-                  row.points >= filters.minPoints!) &&
+                  (teamsByStudent[row.id] ?? const <int>{}).any(
+                    teamFilter.contains,
+                  )) &&
+              (filters.minPoints == null || row.points >= filters.minPoints!) &&
               (filters.minAttendance == null ||
                   (row.attendancePercent ?? 0) >= filters.minAttendance!) &&
               (filters.minPages == null ||
@@ -648,15 +669,13 @@ class AdminLocalRepository implements AdminRepository {
             _database.phones,
           )..where((t) => t.studentId.isIn(unique))).get()
           ..sort((a, b) => a.id.compareTo(b.id));
-    final students =
-        await (_database.select(
-          _database.students,
-        )..where((t) => t.id.isIn(unique))).get();
+    final students = await (_database.select(
+      _database.students,
+    )..where((t) => t.id.isIn(unique))).get();
     final studentById = {for (final s in students) s.id: s};
-    final links =
-        await (_database.select(
-          _database.studentTeams,
-        )..where((t) => t.studentId.isIn(unique))).get();
+    final links = await (_database.select(
+      _database.studentTeams,
+    )..where((t) => t.studentId.isIn(unique))).get();
     final teamIds = links.map((l) => l.teamId).toSet().toList();
     final teams = teamIds.isEmpty
         ? const <db.Team>[]
@@ -1180,8 +1199,9 @@ class AdminLocalRepository implements AdminRepository {
           name: r.name,
           subtitle: r.note,
           teamTypeKind: 'custom',
-          teamTypeTeamsCount:
-              teams.where((team) => team.typeName == r.name).length,
+          teamTypeTeamsCount: teams
+              .where((team) => team.typeName == r.name)
+              .length,
         ),
     ];
   }
@@ -1189,10 +1209,80 @@ class AdminLocalRepository implements AdminRepository {
   @override
   Future<List<AdminContentItem>> subjects() async {
     final rows = await _database.select(_database.subjects).get();
+    final levelNames = {for (final l in _levels) l.id: l.name};
     return [
       for (final r in rows)
-        AdminContentItem(id: r.id, name: r.name, subtitle: r.book),
+        () {
+          final linked = _subjectLevel[r.id];
+          final name = linked == null ? null : levelNames[linked];
+          return AdminContentItem(
+            id: r.id,
+            name: r.name,
+            subtitle: r.book,
+            levelId: name == null ? null : linked,
+            levelName: name,
+          );
+        }(),
     ];
+  }
+
+  // ── Levels (module `exams`) ─────────────────────────────────────────────
+
+  @override
+  Future<List<AdminLevel>> levels() async {
+    final items = [
+      for (final l in _levels)
+        AdminLevel(
+          id: l.id,
+          name: l.name,
+          order: l.order,
+          note: l.note,
+          subjectsCount: _subjectLevel.values.where((v) => v == l.id).length,
+        ),
+    ];
+    items.sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
+    return items;
+  }
+
+  @override
+  Future<void> addLevel(String name, {int? order, String? note}) async {
+    final id = _nextLevelId++;
+    for (final l in _levels) {
+      if (l.id >= id) _nextLevelId = l.id + 1;
+    }
+    _levels.add(
+      AdminLevel(id: id, name: name, order: order ?? 0, note: note),
+    );
+  }
+
+  @override
+  Future<void> updateLevel(
+    int id,
+    String name, {
+    int? order,
+    String? note,
+  }) async {
+    final index = _levels.indexWhere((l) => l.id == id);
+    if (index == -1) return;
+    final old = _levels[index];
+    _levels[index] = AdminLevel(
+      id: id,
+      name: name,
+      order: order ?? old.order,
+      note: note,
+      subjectsCount: old.subjectsCount,
+    );
+  }
+
+  @override
+  Future<void> deleteLevel(int id) async {
+    _levels.removeWhere((l) => l.id == id);
+    for (final key in _subjectLevel.keys.toList()) {
+      if (_subjectLevel[key] == id) _subjectLevel[key] = null;
+    }
   }
 
   @override
@@ -1702,6 +1792,7 @@ class AdminLocalRepository implements AdminRepository {
       _database.memorizations,
     )..where((t) => t.sessionId.equals(sessionId))).get();
     for (final m in mems) {
+      final override = _recordOverrides['memorization:${m.id}'];
       rows.add(
         AdminSessionRecord(
           id: m.id,
@@ -1711,6 +1802,13 @@ class AdminLocalRepository implements AdminRepository {
           title: 'حفظ صفحة ${m.page} — ${quranSurahOf(m.page, m.partIndex)}',
           subtitle: 'تقييم ${m.rating} · المسمِّع: ${m.reciterName}',
           when: m.date,
+          editable: AdminRecordEditable(
+            rating: m.rating,
+            reciterId: override?.reciterId,
+            note: override?.note,
+            page: m.page,
+            date: m.date,
+          ),
         ),
       );
     }
@@ -1721,6 +1819,7 @@ class AdminLocalRepository implements AdminRepository {
     final matns = await _database.select(_database.matns).get();
     final matnById = {for (final m in matns) m.id: m.name};
     for (final r in matnRecs) {
+      final override = _recordOverrides['matn:${r.id}'];
       rows.add(
         AdminSessionRecord(
           id: r.id,
@@ -1730,6 +1829,11 @@ class AdminLocalRepository implements AdminRepository {
           title: '${matnById[r.matnId] ?? 'متن'} — البيت الأخير ${r.lastVerse}',
           subtitle: 'المعلم: ${r.teacherName}',
           when: session.date,
+          editable: AdminRecordEditable(
+            lastVerse: r.lastVerse,
+            teacherId: override?.teacherId,
+            matnId: r.matnId,
+          ),
         ),
       );
     }
@@ -1750,6 +1854,14 @@ class AdminLocalRepository implements AdminRepository {
               ? 'بدون وصف'
               : t.description!,
           when: t.date,
+          transactionType: type,
+          pointsValue: t.pointsValue,
+          editable: AdminRecordEditable(
+            transactionType: type,
+            pointsValue: t.pointsValue,
+            description: t.description,
+            date: t.date,
+          ),
         ),
       );
     }
@@ -1982,6 +2094,155 @@ class AdminLocalRepository implements AdminRepository {
         );
   }
 
+  // ── Session record edit / delete ────────────────────────────────────────
+
+  static String _overrideKey(String kind, int id) => '$kind:$id';
+
+  void _mergeOverride(
+    String kind,
+    int id, {
+    String? note,
+    int? reciterId,
+    int? teacherId,
+  }) {
+    final key = _overrideKey(kind, id);
+    final prev = _recordOverrides[key];
+    _recordOverrides[key] = (
+      note: note ?? prev?.note,
+      reciterId: reciterId ?? prev?.reciterId,
+      teacherId: teacherId ?? prev?.teacherId,
+    );
+  }
+
+  @override
+  Future<void> updateMemorization(
+    int id, {
+    int? rating,
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) async {
+    final existing =
+        await (_database.select(
+          _database.memorizations,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (existing != null &&
+        (rating != null || reciterId != null || date != null)) {
+      await (_database.update(_database.memorizations)
+            ..where((t) => t.id.equals(id)))
+          .write(
+            db.MemorizationsCompanion(
+              rating: rating == null ? const Value.absent() : Value(rating),
+              date: date == null ? const Value.absent() : Value(date),
+              reciterName: reciterId == null
+                  ? const Value.absent()
+                  : Value('معلم #$reciterId'),
+            ),
+          );
+    }
+    _mergeOverride(
+      'memorization',
+      id,
+      note: note,
+      reciterId: reciterId,
+    );
+  }
+
+  @override
+  Future<void> deleteMemorization(int id) async {
+    await (_database.delete(
+      _database.memorizations,
+    )..where((t) => t.id.equals(id))).go();
+    _recordOverrides.remove(_overrideKey('memorization', id));
+  }
+
+  @override
+  Future<void> updateRecitation(
+    int id, {
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) async {
+    _mergeOverride('recitation', id, note: note, reciterId: reciterId);
+  }
+
+  @override
+  Future<void> deleteRecitation(int id) async {
+    _recordOverrides.remove(_overrideKey('recitation', id));
+  }
+
+  @override
+  Future<void> updateMatnRecitation(
+    int id, {
+    int? lastVerse,
+    int? teacherId,
+  }) async {
+    final existing =
+        await (_database.select(
+          _database.matnRecitations,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (existing != null && (lastVerse != null || teacherId != null)) {
+      await (_database.update(_database.matnRecitations)
+            ..where((t) => t.id.equals(id)))
+          .write(
+            db.MatnRecitationsCompanion(
+              lastVerse: lastVerse == null
+                  ? const Value.absent()
+                  : Value(lastVerse),
+              teacherName: teacherId == null
+                  ? const Value.absent()
+                  : Value('معلم #$teacherId'),
+            ),
+          );
+    }
+    _mergeOverride('matn', id, teacherId: teacherId);
+  }
+
+  @override
+  Future<void> deleteMatnRecitation(int id) async {
+    await (_database.delete(
+      _database.matnRecitations,
+    )..where((t) => t.id.equals(id))).go();
+    _recordOverrides.remove(_overrideKey('matn', id));
+  }
+
+  @override
+  Future<void> updateTransaction(
+    int id, {
+    String? type,
+    int? pointsValue,
+    String? description,
+    DateTime? date,
+  }) async {
+    final existing =
+        await (_database.select(
+          _database.transactions,
+        )..where((t) => t.id.equals(id))).getSingleOrNull();
+    if (existing == null) return;
+    await (_database.update(_database.transactions)
+          ..where((t) => t.id.equals(id)))
+        .write(
+          db.TransactionsCompanion(
+            type: type == null ? const Value.absent() : Value(type),
+            pointsValue: pointsValue == null
+                ? const Value.absent()
+                : Value(pointsValue),
+            description: description == null
+                ? const Value.absent()
+                : Value(description),
+            date: date == null ? const Value.absent() : Value(date),
+          ),
+        );
+  }
+
+  @override
+  Future<void> deleteTransaction(int id) async {
+    await (_database.delete(
+      _database.transactions,
+    )..where((t) => t.id.equals(id))).go();
+    _recordOverrides.remove(_overrideKey('transaction', id));
+  }
+
   @override
   Future<int> addSession(int courseId, DateTime date) async {
     final existing = await (_database.select(
@@ -2037,7 +2298,15 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<int> addCourse(String name, DateTime start, DateTime end) async {
+  Future<int> addCourse(
+    String name,
+    DateTime start,
+    DateTime end, {
+    int goodPoints = 5,
+    int veryGoodPoints = 10,
+    int excellentPoints = 15,
+    int certificatePoints = 100,
+  }) async {
     final existing = await _database.select(_database.courses).get();
     final id = await _nextId(existing.length, base: 1);
     await _database
@@ -2048,6 +2317,10 @@ class AdminLocalRepository implements AdminRepository {
             name: name,
             startDate: start,
             endDate: end,
+            goodPoints: Value(goodPoints),
+            veryGoodPoints: Value(veryGoodPoints),
+            excellentPoints: Value(excellentPoints),
+            certificatePoints: Value(certificatePoints),
           ),
         );
     return id;
@@ -2245,8 +2518,7 @@ class AdminLocalRepository implements AdminRepository {
       updated: found.length,
       skipped: [
         for (final id in ids)
-          if (!found.contains(id))
-            AdminBulkSkip(id: id, reason: 'forbidden'),
+          if (!found.contains(id)) AdminBulkSkip(id: id, reason: 'forbidden'),
       ],
     );
   }
@@ -2293,17 +2565,15 @@ class AdminLocalRepository implements AdminRepository {
         await _linkStudentToTeam(id, teamId);
       }
     } else {
-      await (_database.delete(_database.studentTeams)..where(
-            (t) => t.teamId.equals(teamId) & t.studentId.isIn(found),
-          ))
-          .go();
+      await (_database.delete(
+        _database.studentTeams,
+      )..where((t) => t.teamId.equals(teamId) & t.studentId.isIn(found))).go();
     }
     return AdminBulkStudentResult(
       updated: found.length,
       skipped: [
         for (final id in ids)
-          if (!found.contains(id))
-            AdminBulkSkip(id: id, reason: 'forbidden'),
+          if (!found.contains(id)) AdminBulkSkip(id: id, reason: 'forbidden'),
       ],
     );
   }
@@ -2374,9 +2644,7 @@ class AdminLocalRepository implements AdminRepository {
     final links = await (_database.select(
       _database.studentTeams,
     )..where((t) => t.teamId.equals(teamId))).get();
-    return {
-      for (final link in links) link.studentId,
-    }.toList();
+    return {for (final link in links) link.studentId}.toList();
   }
 
   @override
@@ -2578,17 +2846,19 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<void> addSubject(String name, String? book) async {
+  Future<void> addSubject(String name, String? book, {int? levelId}) async {
     final existing = await _database.select(_database.subjects).get();
+    final id = await _nextId(existing.length, base: 1);
     await _database
         .into(_database.subjects)
         .insert(
           db.SubjectsCompanion.insert(
-            id: Value(await _nextId(existing.length, base: 1)),
+            id: Value(id),
             name: name,
             book: Value(book),
           ),
         );
+    if (levelId != null) _subjectLevel[id] = levelId;
   }
 
   @override
@@ -2631,9 +2901,19 @@ class AdminLocalRepository implements AdminRepository {
   }
 
   @override
-  Future<void> updateSubject(int id, String name, String? book) async {
+  Future<void> updateSubject(
+    int id,
+    String name,
+    String? book, {
+    int? levelId,
+  }) async {
     await (_database.update(_database.subjects)..where((t) => t.id.equals(id)))
         .write(db.SubjectsCompanion(name: Value(name), book: Value(book)));
+    if (levelId == null) {
+      _subjectLevel[id] = null;
+    } else {
+      _subjectLevel[id] = levelId;
+    }
   }
 
   @override
@@ -2641,6 +2921,7 @@ class AdminLocalRepository implements AdminRepository {
     await (_database.delete(
       _database.subjects,
     )..where((t) => t.id.equals(id))).go();
+    _subjectLevel.remove(id);
   }
 
   @override

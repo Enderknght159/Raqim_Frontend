@@ -8,6 +8,9 @@ import '../../../../core/widgets/date_grouped_list.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/responsive_page.dart';
+import '../../../student/domain/models/student_models.dart';
+import '../../../student/domain/transaction_type_style.dart';
+import '../../../student/presentation/widgets/transaction_type_badge.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 
@@ -111,8 +114,11 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
 
   Widget _row(BuildContext context, AdminNotification n) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final (icon, color) = _style(n.kind, tokens);
-    final kind = adminNotificationKindLabel(n.kind);
+    final tx = n.transactionType;
+    final (icon, color) = tx != null
+        ? _txStyle(tx, tokens)
+        : _style(n.kind, tokens);
+    final kind = _kindLabel(n);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: AppCard(
@@ -143,6 +149,22 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                       context,
                     ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
                   ),
+                  if (tx != null) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        TransactionTypeBadge(type: tx, compact: true),
+                        if (n.pointsValue != null) ...[
+                          const SizedBox(width: 8),
+                          PointsValue(
+                            type: tx,
+                            value: n.pointsValue!,
+                            fontSize: 12,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -173,9 +195,18 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     _ => (Icons.edit_note, tokens.info),
   };
 
+  (IconData, Color) _txStyle(TransactionType type, AppTokens tokens) {
+    final style = TransactionTypeStyle.of(type, tokens);
+    return (style.icon, style.color);
+  }
+
+  /// Prefers the Arabic record-type label sent by the backend.
+  String _kindLabel(AdminNotification n) =>
+      n.recordTypeLabelAr ?? adminNotificationKindLabel(n.kind);
+
   /// Reverts the underlying record (not the notification text).
   Future<void> _revert(AdminNotification n) async {
-    final kind = adminNotificationKindLabel(n.kind);
+    final kind = _kindLabel(n);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(

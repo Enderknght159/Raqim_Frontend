@@ -19,6 +19,9 @@ class MessageTemplateData {
     this.course = '',
     this.points = '',
     this.pages = '',
+    this.username = '',
+    this.password = '',
+    this.appLink = '',
   });
 
   factory MessageTemplateData.fromStudent(
@@ -53,6 +56,9 @@ class MessageTemplateData {
   final String course;
   final String points;
   final String pages;
+  final String username;
+  final String password;
+  final String appLink;
 
   String valueFor(String token) => switch (token) {
     'name' => name,
@@ -63,11 +69,33 @@ class MessageTemplateData {
     'course' => course,
     'points' => points,
     'pages' => pages,
+    'username' => username,
+    'password' => password,
+    'appLink' => appLink,
     _ => '',
   };
 }
 
 abstract final class MessageTemplate {
+  static const String credentialsTitle = 'بيانات الدخول';
+
+  /// Per-child block rendered once for every child of a guardian group.
+  static const String credentialsChildBlock =
+      'الطالب: {{name}}\n'
+      'اسم المستخدم: {{username}}\n'
+      'كلمة المرور: {{password}}';
+
+  /// Default «بيانات الدخول» message; `{children}` is replaced with one
+  /// [credentialsChildBlock] per child, and `{{appLink}}` goes through [render].
+  static String credentialsTemplate({String mosqueName = ''}) {
+    final name = mosqueName.trim();
+    return 'أهلًا ولي الأمر،\n'
+        'بيانات دخول أبنائكم${name.isEmpty ? '' : ' في تطبيق «$name»'}:\n\n'
+        '{children}\n\n'
+        'رابط تحميل التطبيق: {{appLink}}\n'
+        'نرجو عدم مشاركة البيانات مع الآخرين.';
+  }
+
   static const tokens = <MessageTemplateToken>[
     MessageTemplateToken('name', 'الاسم'),
     MessageTemplateToken('firstTeam', 'الحلقة'),
@@ -77,6 +105,9 @@ abstract final class MessageTemplate {
     MessageTemplateToken('course', 'الدورة'),
     MessageTemplateToken('points', 'النقاط'),
     MessageTemplateToken('pages', 'الصفحات'),
+    MessageTemplateToken('username', 'اسم المستخدم'),
+    MessageTemplateToken('password', 'كلمة المرور'),
+    MessageTemplateToken('appLink', 'رابط التطبيق'),
   ];
 
   static final RegExp _token = RegExp(r'\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}');

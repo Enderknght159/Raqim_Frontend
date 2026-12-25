@@ -165,7 +165,7 @@ class _SessionSetupSheetState extends State<_SessionSetupSheet> {
             Text(widget.title, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
-              'العتبات تختلف من جلسة لأخرى تبعًا لمواقيت الأذان (BR-402)',
+              'العتبات تختلف من جلسة لأخرى تبعًا لمواقيت الأذان',
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),

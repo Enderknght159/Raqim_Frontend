@@ -117,7 +117,7 @@ void main() {
     expect(find.byType(AdminSystemScreen), findsOneWidget);
     expect(find.text('باركود PDF'), findsNothing);
     expect(find.text('واتساب'), findsNothing);
-    expect(find.text('التصدير'), findsOneWidget);
+    expect(find.text('الاستيراد والتصدير'), findsOneWidget);
     expect(find.text('المدرسون'), findsOneWidget);
 
     await tester.tap(find.text('المدرسون'));

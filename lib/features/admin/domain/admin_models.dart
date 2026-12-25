@@ -60,7 +60,12 @@ class AdminCourseSummary {
   final int lastSessionPresent;
   final int lastSessionTotal;
   final int attendancePercent;
-  final List<double> series;
+
+  /// Attendance per held session (0..100), oldest → newest.
+  ///
+  /// `null` means "no data" (not held yet, or no roster to divide by). It is
+  /// never collapsed to 0 so charts and cards show a gap instead of a dive.
+  final List<double?> series;
 
   /// Course criteria (BR-304): memorization rating points + certificate points.
   final int goodPoints;
@@ -196,9 +201,7 @@ class AdminCourseStudentRow {
   String get name => student.name;
 
   bool get hasStats =>
-      attendancePercent != null ||
-      memorizedPages != null ||
-      testedJuz != null;
+      attendancePercent != null || memorizedPages != null || testedJuz != null;
 }
 
 /// One per-id skip of a bulk student action.
@@ -231,9 +234,8 @@ class AdminBulkStudentResult {
     return AdminBulkStudentResult(
       updated: _adminInt(json['updated']),
       skipped: [
-        for (final item in (json['skipped'] is List
-            ? json['skipped'] as List
-            : const []))
+        for (final item
+            in (json['skipped'] is List ? json['skipped'] as List : const []))
           if (item is Map)
             AdminBulkSkip.fromJson(Map<String, dynamic>.from(item)),
       ],
@@ -246,10 +248,14 @@ class AdminBulkStudentResult {
   bool get hasSkipped => skipped.isNotEmpty;
   bool get isComplete => skipped.isEmpty;
 
-  List<AdminBulkSkip> get forbidden =>
-      [for (final skip in skipped) if (skip.forbidden) skip];
-  List<AdminBulkSkip> get typeConflicts =>
-      [for (final skip in skipped) if (skip.typeConflict) skip];
+  List<AdminBulkSkip> get forbidden => [
+    for (final skip in skipped)
+      if (skip.forbidden) skip,
+  ];
+  List<AdminBulkSkip> get typeConflicts => [
+    for (final skip in skipped)
+      if (skip.typeConflict) skip,
+  ];
 }
 
 /// One phone number row of the batch `GET /phones?studentIds=` endpoint.
@@ -282,7 +288,8 @@ class AdminPhoneRow {
           ? null
           : _adminInt(json['yearOfBirth']),
       teams: [
-        for (final item in (json['teams'] is List ? json['teams'] as List : const []))
+        for (final item
+            in (json['teams'] is List ? json['teams'] as List : const []))
           if (item is Map)
             AdminTeamRef(
               id: _adminInt(item['id']),
@@ -432,11 +439,17 @@ class AdminContentItem {
     this.teamTypeIsSystem = false,
     this.teamTypeTeamsCount = 0,
     this.teamTypePermissions = const TeamTypePermissions.none(),
+    this.levelId,
+    this.levelName,
   });
 
   final int id;
   final String name;
   final String? subtitle;
+
+  /// Filled only when this item is a subject attached to a level.
+  final int? levelId;
+  final String? levelName;
 
   /// Filled only when this item is a team type.
   final String? teamTypeKind;
@@ -445,6 +458,23 @@ class AdminContentItem {
   /// Server `teamsCount` on `/team-types` (0 when the old server omits it).
   final int teamTypeTeamsCount;
   final TeamTypePermissions teamTypePermissions;
+}
+
+/// A level grouping subjects (`GET /levels`, module `exams`).
+class AdminLevel {
+  const AdminLevel({
+    required this.id,
+    required this.name,
+    this.order = 0,
+    this.note,
+    this.subjectsCount = 0,
+  });
+
+  final int id;
+  final String name;
+  final int order;
+  final String? note;
+  final int subjectsCount;
 }
 
 /// Full exam row for the detail/edit sheet (E2 exams tab, BR-802).
@@ -487,10 +517,80 @@ class AdminSubmissionRow {
   final DateTime? date;
 }
 
+/// Editable values of one session record (`editable` on the record payload).
+///
+/// Every field is optional: the server sends only the keys relevant to the
+/// record kind, and old servers omit `editable` entirely.
+class AdminRecordEditable {
+  const AdminRecordEditable({
+    this.rating,
+    this.reciterId,
+    this.note,
+    this.page,
+    this.date,
+    this.lastVerse,
+    this.teacherId,
+    this.matnId,
+    this.description,
+    this.transactionType,
+    this.pointsValue,
+    this.juz,
+    this.mark,
+  });
+
+  factory AdminRecordEditable.fromJson(Map<String, dynamic>? json) {
+    final map = json ?? const <String, dynamic>{};
+    int? asIntOrNull(Object? value) => value is num
+        ? value.toInt()
+        : int.tryParse(value?.toString().trim() ?? '');
+    String? asStringOrNull(Object? value) => value?.toString();
+    final rawDate = asStringOrNull(map['date']);
+    const knownTypes = {
+      'reward',
+      'penalty',
+      'purchase',
+      'collection',
+      'incomeExpense',
+    };
+    final rawType = asStringOrNull(map['transactionType']);
+    return AdminRecordEditable(
+      rating: asIntOrNull(map['rating']),
+      reciterId: asIntOrNull(map['reciterId']),
+      note: asStringOrNull(map['note']),
+      page: asIntOrNull(map['page']),
+      date: DateTime.tryParse(rawDate ?? ''),
+      lastVerse: asIntOrNull(map['lastVerse']),
+      teacherId: asIntOrNull(map['teacherId']),
+      matnId: asIntOrNull(map['matnId']),
+      description: asStringOrNull(map['description']),
+      transactionType: knownTypes.contains(rawType)
+          ? TransactionType.fromValue(rawType)
+          : null,
+      pointsValue: asIntOrNull(map['pointsValue']),
+      juz: asIntOrNull(map['juz']),
+      mark: asIntOrNull(map['mark']),
+    );
+  }
+
+  final int? rating;
+  final int? reciterId;
+  final String? note;
+  final int? page;
+  final DateTime? date;
+  final int? lastVerse;
+  final int? teacherId;
+  final int? matnId;
+  final String? description;
+  final TransactionType? transactionType;
+  final int? pointsValue;
+  final int? juz;
+  final int? mark;
+}
+
 /// A record attached to one session, grouped by kind (E3 «سجلات الجلسة»).
 class AdminSessionRecord {
   const AdminSessionRecord({
-    required this.id,
+    this.id,
     required this.kind,
     required this.studentId,
     required this.studentName,
@@ -498,11 +598,16 @@ class AdminSessionRecord {
     required this.subtitle,
     required this.when,
     this.pages,
+    this.transactionType,
+    this.pointsValue,
+    this.editable,
   });
 
   /// memorization | matn | transaction | recitation | tajweed | test
   final String kind;
-  final int id;
+
+  /// Record row id used by the update/delete endpoints; null for legacy rows.
+  final int? id;
   final int studentId;
   final String studentName;
   final String title;
@@ -512,6 +617,14 @@ class AdminSessionRecord {
   /// Present only when the row exposes page units (capability
   /// `sessionRosterPages`); null means «N سجلات», never 0 pages.
   final int? pages;
+
+  /// Structured transaction fields sent at the top level of record items.
+  final TransactionType? transactionType;
+  final int? pointsValue;
+
+  /// Current editable values sent per kind under `editable`; null on old
+  /// servers.
+  final AdminRecordEditable? editable;
 }
 
 class AdminChangeRequest {
@@ -765,8 +878,7 @@ class AdminSessionMember {
 
   bool get present => arrivalTime != null;
 
-  bool get hasStats =>
-      pages != null || recitations != null || tests != null;
+  bool get hasStats => pages != null || recitations != null || tests != null;
 }
 
 /// One ready-to-send message row (`GET /messages/session|course/{id}`).
@@ -801,6 +913,9 @@ class AdminNotification {
     required this.firstName,
     required this.extraCount,
     this.recordId,
+    this.recordTypeLabelAr,
+    this.transactionType,
+    this.pointsValue,
   });
 
   final String id;
@@ -813,6 +928,14 @@ class AdminNotification {
   /// Id of the first (most recent) underlying record — used to revert it.
   final int? recordId;
 
+  /// Arabic record-type label from the backend; preferred over the generic
+  /// kind label when present.
+  final String? recordTypeLabelAr;
+
+  /// Structured transaction data when the notification is a transaction.
+  final TransactionType? transactionType;
+  final int? pointsValue;
+
   AdminNotification copyWith({String? firstName, int? extraCount}) =>
       AdminNotification(
         id: id,
@@ -822,15 +945,26 @@ class AdminNotification {
         firstName: firstName ?? this.firstName,
         extraCount: extraCount ?? this.extraCount,
         recordId: recordId,
+        recordTypeLabelAr: recordTypeLabelAr,
+        transactionType: transactionType,
+        pointsValue: pointsValue,
       );
 }
 
 /// Kind label + icon for an aggregated admin notification.
 String adminNotificationKindLabel(String model) => switch (model) {
   'Attendance' => 'تسجيل حضور',
-  'Memorization' => 'تسجيل حفظ',
+  'Memorization' || 'QuranMemorization' => 'تسجيل حفظ',
   'Transaction' => 'معاملة نقاط',
-  _ => model,
+  'Recitation' => 'تسجيل تلاوة',
+  'MatnRecitation' || 'Matn' => 'تسجيل متن',
+  'TajweedRating' => 'تقييم تجويد',
+  'RecitationTest' => 'اختبار تلاوة',
+  'ExamSubmission' || 'Exam' => 'تقديم امتحان',
+  'Certificate' || 'QuranCertificate' => 'شهادة',
+  'Level' => 'مستوى',
+  'Subject' => 'مادة',
+  _ => 'سجل',
 };
 
 /// One Quran certificate row (admin lists + student profile).

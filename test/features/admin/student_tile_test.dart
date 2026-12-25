@@ -341,6 +341,55 @@ void main() {
       expect(find.byKey(AdminStudentTile.barcodeKey(1)), findsOneWidget);
     });
 
+    testWidgets('metaWidget replaces the default meta line at 360px', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        _app(
+          Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              width: 360,
+              child: AdminStudentTile(
+                student: _row(name: 'عبد الرحمن عبد الله محمد الأحمدي الطويل'),
+                meta: 'meta-not-used',
+                metaWidget: Wrap(
+                  spacing: 10,
+                  runSpacing: 2,
+                  children: const [
+                    _MetaSample(icon: Icons.star_rounded, value: '30'),
+                    _MetaSample(icon: Icons.percent_rounded, value: '90%'),
+                    _MetaSample(icon: Icons.menu_book_outlined, value: '12'),
+                    _MetaSample(icon: Icons.auto_stories_outlined, value: '2'),
+                  ],
+                ),
+                leading: const SizedBox(width: 24, child: Text('1')),
+                onBarcode: () {},
+                onWhatsApp: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('meta-not-used'), findsNothing);
+      for (final (icon, value) in const [
+        (Icons.star_rounded, '30'),
+        (Icons.percent_rounded, '90%'),
+        (Icons.menu_book_outlined, '12'),
+        (Icons.auto_stories_outlined, '2'),
+      ]) {
+        expect(find.byIcon(icon), findsOneWidget);
+        expect(find.text(value), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('never fakes counters when the payload omits them', (
       tester,
     ) async {
@@ -616,4 +665,19 @@ void main() {
       },
     );
   });
+}
+
+class _MetaSample extends StatelessWidget {
+  const _MetaSample({required this.icon, required this.value});
+
+  final IconData icon;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Icon(icon, size: 13), const SizedBox(width: 3), Text(value)],
+    );
+  }
 }

@@ -324,7 +324,7 @@ void main() {
       expect(card.lastSessionPresent, 32);
       expect(card.lastSessionTotal, 40);
       expect(card.attendancePercent, 86); // 85.5 rounded
-      expect(card.series, [28, 30, 32]);
+      expect(card.series, [28.0, 30.0, 32.0]);
       expect(home.last?.id, 7);
 
       expect(
@@ -373,7 +373,8 @@ void main() {
       final summary = await repository.courseSummary(1, withSeries: true);
 
       expect(summary, isNotNull);
-      expect(summary!.series, [5, 6]);
+      // Series carries attendance percentages, not raw present counts.
+      expect(summary!.series, [71.43, 85.71]);
       expect(summary.lastSessionPresent, 6);
       expect(adapter.paths.where((path) => path.endsWith('/summary')), isEmpty);
     });

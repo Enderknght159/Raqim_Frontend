@@ -44,17 +44,36 @@ class _AdminStudentCourseScreenState extends State<AdminStudentCourseScreen> {
     context,
   ).studentCourseBundle(widget.courseId, widget.studentId);
 
+  /// Course achievements is the landing page; the student's full file is one
+  /// tap away in the AppBar instead of being the first screen.
+  AppBar _appBar(String title) {
+    return AppBar(
+      title: Text(title),
+      actions: [
+        TextButton.icon(
+          key: const Key('student-course-profile'),
+          onPressed: () => context.push('/admin/students/${widget.studentId}'),
+          icon: const Icon(Icons.person_outline, size: 18),
+          label: const Text('ملف الطالب'),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AsyncView<StudentCourseBundle>(
       future: _future,
       cacheKey: 'admin-student-course-${widget.studentId}-${widget.courseId}',
-      frame: (context, child) => Scaffold(
-        appBar: AppBar(title: const Text('إنجاز الطالب')),
-        body: child,
-      ),
+      frame: (context, child) =>
+          Scaffold(appBar: _appBar('إنجاز الطالب'), body: child),
       builder: (context, bundle) => Scaffold(
-        appBar: AppBar(title: Text(bundle.course.name)),
+        appBar: _appBar(bundle.course.name),
         body: ResponsivePage(
           maxWidth: 1100,
           child: ListView(

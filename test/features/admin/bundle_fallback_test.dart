@@ -109,7 +109,11 @@ void main() {
 
         expect(summary, isNotNull);
         expect(summary!.sessionsCount, 2);
-        expect(summary.series, [5, 6]);
+        // Legacy /summary only has present/total, so the series derives the
+        // percentage (5/7, 6/7) instead of plotting raw counts.
+        expect(summary.series, hasLength(2));
+        expect(summary.series[0], closeTo(5 / 7 * 100, 0.001));
+        expect(summary.series[1], closeTo(6 / 7 * 100, 0.001));
         expect(summary.lastSessionPresent, 6);
         expect(summary.studentsCount, 7);
         expect(

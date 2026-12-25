@@ -659,6 +659,87 @@ class _ExamEditorCardState extends State<_ExamEditorCard> {
     super.dispose();
   }
 
+  String _subjectLabel(String name) {
+    for (final s in widget.subjects) {
+      if (s.name == name) {
+        final level = (s.levelName ?? '').trim();
+        return level.isEmpty ? name : '$level · $name';
+      }
+    }
+    return name;
+  }
+
+  bool get _hasLeveledSubjects =>
+      widget.subjects.any((s) => (s.levelName ?? '').trim().isNotEmpty);
+
+  Widget _subjectPicker(BuildContext context) {
+    if (!_hasLeveledSubjects) {
+      return SearchPickerField<String>(
+        label: 'اختر المادة',
+        items: {
+          ...widget.subjects.map((s) => s.name),
+          widget.detail.subjectName,
+        }.toList(),
+        titleBuilder: (name) => name,
+        subtitleBuilder: null,
+        value: _subject.isEmpty ? null : _subject,
+        onChanged: (name) => setState(() => _subject = name),
+      );
+    }
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final selected = _subject.isEmpty ? null : _subject;
+    return InkWell(
+      key: const Key('exam-subject-picker'),
+      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      onTap: _openSubjectPicker,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: tokens.surfaceSubtle,
+          borderRadius: BorderRadius.circular(tokens.radiusSmall),
+          border: Border.all(color: tokens.borderStructural),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.manage_search, size: 20, color: tokens.brandText),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                selected == null ? 'اختر المادة' : _subjectLabel(selected),
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: selected == null
+                      ? tokens.textMuted
+                      : tokens.textPrimary,
+                  fontWeight: selected == null
+                      ? FontWeight.w400
+                      : FontWeight.w700,
+                ),
+              ),
+            ),
+            Icon(Icons.arrow_drop_down, color: tokens.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openSubjectPicker() async {
+    final items = [...widget.subjects];
+    if (!items.any((s) => s.name == widget.detail.subjectName)) {
+      items.add(AdminContentItem(id: 0, name: widget.detail.subjectName));
+    }
+    final picked = await showAppSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) =>
+          _GroupedSubjectPickerSheet(subjects: items, current: _subject.isEmpty ? null : _subject),
+    );
+    if (picked != null && mounted) setState(() => _subject = picked);
+  }
+
   Future<void> _save() async {
     final subject = _subject.trim();
     final maxMark = int.tryParse(_maxMark.text.trim());
@@ -728,17 +809,7 @@ class _ExamEditorCardState extends State<_ExamEditorCard> {
           ),
           const SizedBox(height: 10),
           // Subject: picked from the mosque subjects (never free text).
-          SearchPickerField<String>(
-            label: 'اختر المادة',
-            items: {
-              ...widget.subjects.map((s) => s.name),
-              widget.detail.subjectName,
-            }.toList(),
-            titleBuilder: (name) => name,
-            subtitleBuilder: null,
-            value: _subject.isEmpty ? null : _subject,
-            onChanged: (name) => setState(() => _subject = name),
-          ),
+          _subjectPicker(context),
           const SizedBox(height: 10),
           Text(
             'النوع',
@@ -810,6 +881,127 @@ class _ExamEditorCardState extends State<_ExamEditorCard> {
             variant: AppButtonVariant.dangerOutline,
             icon: Icons.delete_outline,
             onPressed: _delete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Subject picker that groups subjects under their level titles and labels
+/// each subject «المستوى · المادة» when it belongs to a level.
+class _GroupedSubjectPickerSheet extends StatefulWidget {
+  const _GroupedSubjectPickerSheet({
+    required this.subjects,
+    required this.current,
+  });
+
+  final List<AdminContentItem> subjects;
+  final String? current;
+
+  @override
+  State<_GroupedSubjectPickerSheet> createState() =>
+      _GroupedSubjectPickerSheetState();
+}
+
+class _GroupedSubjectPickerSheetState
+    extends State<_GroupedSubjectPickerSheet> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _label(AdminContentItem s) {
+    final level = (s.levelName ?? '').trim();
+    return level.isEmpty ? s.name : '$level · ${s.name}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final q = _search.text.trim().toLowerCase();
+    final results = q.isEmpty
+        ? widget.subjects
+        : widget.subjects
+              .where(
+                (s) =>
+                    s.name.toLowerCase().contains(q) ||
+                    (s.levelName ?? '').toLowerCase().contains(q),
+              )
+              .toList();
+    final groups = <({String title, List<AdminContentItem> items})>[];
+    final byLevelId = <int, int>{};
+    final ungrouped = <AdminContentItem>[];
+    for (final s in results) {
+      final level = (s.levelName ?? '').trim();
+      if (s.levelId == null || level.isEmpty) {
+        ungrouped.add(s);
+        continue;
+      }
+      final index = byLevelId[s.levelId!];
+      if (index == null) {
+        byLevelId[s.levelId!] = groups.length;
+        groups.add((title: level, items: [s]));
+      } else {
+        groups[index].items.add(s);
+      }
+    }
+    if (ungrouped.isNotEmpty) {
+      groups.add((title: 'بدون مستوى', items: ungrouped));
+    }
+    final rows = <Widget>[];
+    for (final group in groups) {
+      rows.add(
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text(
+            group.title,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: tokens.textMuted,
+            ),
+          ),
+        ),
+      );
+      for (final subject in group.items) {
+        final selected = subject.name == widget.current;
+        rows.add(
+          ListTile(
+            key: ValueKey('exam-subject-option-${subject.name}'),
+            selected: selected,
+            title: Text(_label(subject)),
+            trailing: selected
+                ? const Icon(Icons.check_circle, color: Color(0xFF00A572))
+                : Icon(Icons.chevron_left, color: tokens.borderStructural),
+            onTap: () => Navigator.of(context).pop(subject.name),
+          ),
+        );
+      }
+    }
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.75,
+      builder: (context, controller) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: TextField(
+              controller: _search,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'بحث في اختر المادة',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ),
+          Expanded(
+            child: rows.isEmpty
+                ? const Center(child: Text('لا عناصر'))
+                : ListView(controller: controller, children: rows),
           ),
         ],
       ),

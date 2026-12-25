@@ -11,7 +11,9 @@ import '../../../../core/widgets/list_row.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../data/student_repository.dart';
 import '../../domain/models/student_models.dart';
+import '../../domain/transaction_type_style.dart';
 import '../student_shell.dart';
+import '../widgets/transaction_type_badge.dart';
 
 /// Notifications feed: every record added for the student, sorted
 /// chronologically (newest first) and grouped by day.
@@ -82,33 +84,54 @@ class _NotificationRow extends StatelessWidget {
 
   final StudentNotification notification;
 
-  (IconData, Color) _style(AppTokens tokens) => switch (notification.kind) {
-    NotificationKind.attendance => (Icons.schedule, tokens.infoLight),
-    NotificationKind.memorization => (Icons.menu_book, tokens.brand),
-    NotificationKind.transaction => (Icons.payments_outlined, tokens.reward),
-    NotificationKind.exam => (
-      Icons.assignment_turned_in_outlined,
-      tokens.accentMatn,
-    ),
-    NotificationKind.certificate => (Icons.school_outlined, tokens.reward),
-    NotificationKind.matn => (Icons.menu_book, tokens.accentMatn),
-    NotificationKind.team => (Icons.groups_outlined, tokens.infoLight),
-    NotificationKind.notice => (Icons.campaign_outlined, tokens.info),
-  };
+  (IconData, Color) _style(AppTokens tokens) {
+    final tx = notification.transactionType;
+    if (tx != null) {
+      final style = TransactionTypeStyle.of(tx, tokens);
+      return (style.icon, style.color);
+    }
+    return switch (notification.kind) {
+      NotificationKind.attendance => (Icons.schedule, tokens.infoLight),
+      NotificationKind.memorization => (Icons.menu_book, tokens.brand),
+      NotificationKind.transaction => (Icons.payments_outlined, tokens.reward),
+      NotificationKind.exam => (
+        Icons.assignment_turned_in_outlined,
+        tokens.accentMatn,
+      ),
+      NotificationKind.certificate => (Icons.school_outlined, tokens.reward),
+      NotificationKind.matn => (Icons.menu_book, tokens.accentMatn),
+      NotificationKind.team => (Icons.groups_outlined, tokens.infoLight),
+      NotificationKind.notice => (Icons.campaign_outlined, tokens.info),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final (icon, color) = _style(tokens);
+    final tx = notification.transactionType;
+    final points = notification.pointsValue;
     return ListRow(
       leading: IconTile(icon: icon, color: color, size: 40, iconSize: 20),
       title: notification.title,
       subtitle: notification.body,
-      trailing: Text(
-        formatTime(notification.when),
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            formatTime(notification.when),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+          ),
+          if (tx != null) ...[
+            const SizedBox(height: 4),
+            TransactionTypeBadge(type: tx, compact: true),
+            if (points != null)
+              PointsValue(type: tx, value: points, fontSize: 12),
+          ],
+        ],
       ),
     );
   }

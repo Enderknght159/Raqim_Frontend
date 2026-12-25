@@ -8,7 +8,10 @@ import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/app_chip.dart';
 import 'package:raqim/features/admin/data/admin_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
+import 'package:raqim/features/whatsapp/data/credentials_api.dart';
+import 'package:raqim/features/whatsapp/data/credentials_message_builder.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_recipient_resolver.dart';
+import 'package:raqim/features/whatsapp/presentation/sheets/credentials_send_sheet.dart';
 import 'package:raqim/features/whatsapp/domain/message_template.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_link_builder.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_recipient.dart';
@@ -27,6 +30,8 @@ typedef CustomMessageContinue =
 
 typedef CustomMessageQueue = void Function(List<WhatsAppRecipient> recipients);
 
+typedef CustomMessageCredentials = void Function(List<AdminStudentRow> students);
+
 Future<void> showCustomMessageSheet(
   BuildContext context, {
   required AdminRepository repository,
@@ -35,6 +40,9 @@ Future<void> showCustomMessageSheet(
   MessageTemplateDataBuilder? dataFor,
   Future<bool> Function(Uri)? launcher,
   CustomMessageQueue? onQueue,
+  CredentialsRepository? credentialsRepository,
+  PublicAppInfoFetcher? fetchAppInfo,
+  String? mosqueName,
 }) {
   var recipients = students;
   if (recipients.length > maxCustomRecipients) {
@@ -57,6 +65,16 @@ Future<void> showCustomMessageSheet(
       scopeLabel: scopeLabel,
       dataFor: dataFor,
       phoneBook: phoneBook,
+      onCredentials: (selected) {
+        Navigator.of(sheetContext).pop();
+        showCredentialsSendSheet(
+          hostContext,
+          studentIds: [for (final student in selected) student.id],
+          mosqueName: mosqueName ?? '',
+          repository: credentialsRepository,
+          fetchAppInfo: fetchAppInfo,
+        );
+      },
       onContinue: (selected, message) => _routeCustomMessage(
         sheetContext: sheetContext,
         hostContext: hostContext,
@@ -158,6 +176,7 @@ class CustomMessageSheet extends StatefulWidget {
     this.dataFor,
     this.phoneBook,
     this.onContinue,
+    this.onCredentials,
   });
 
   final AdminRepository repository;
@@ -166,6 +185,7 @@ class CustomMessageSheet extends StatefulWidget {
   final MessageTemplateDataBuilder? dataFor;
   final WhatsAppPhoneBook? phoneBook;
   final CustomMessageContinue? onContinue;
+  final CustomMessageCredentials? onCredentials;
 
   @override
   State<CustomMessageSheet> createState() => _CustomMessageSheetState();
@@ -236,6 +256,15 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
       }
     }
     return false;
+  }
+
+  void _openCredentials() {
+    final selected = [
+      for (final student in widget.students)
+        if (_selected.contains(student.id)) student,
+    ];
+    if (selected.isEmpty) return;
+    widget.onCredentials?.call(selected);
   }
 
   void _continue() {
@@ -340,6 +369,15 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
               spacing: 6,
               runSpacing: 6,
               children: [
+                if (widget.onCredentials != null &&
+                    hasAnyAbility(context, const ['messagesExport']))
+                  AppChip(
+                    key: const Key('custom-message-credentials'),
+                    label: 'بيانات الدخول',
+                    icon: Icons.key_outlined,
+                    color: WhatsAppColors.dark,
+                    onTap: _openCredentials,
+                  ),
                 for (final token in MessageTemplate.tokens)
                   AppChip(
                     label: token.label,

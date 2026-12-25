@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_time_utils.dart';
-import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/responsive_scope.dart';
@@ -16,8 +15,8 @@ import '../../../../shared/permissions.dart';
 import '../../data/admin_repository.dart';
 import '../admin_shell.dart';
 import '../../domain/admin_models.dart';
+import '../widgets/course_create_sheet.dart';
 import '../widgets/course_metrics_panel.dart';
-import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// Last session + a brief course list (to resolve the course name).
 typedef _LastSessionData = ({
@@ -550,48 +549,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   }
 
   Future<void> _addCourse() async {
-    final repo = AdminRepositoryScope.of(context);
-    final nameController = TextEditingController();
-    await showAppSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.only(
-          left: 20,
-          right: 20,
-          top: 0,
-          bottom: 28 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text('دورة جديدة', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 16),
-            TextField(
-              controller: nameController,
-              decoration: const InputDecoration(labelText: 'اسم الدورة'),
-            ),
-            const SizedBox(height: 16),
-            AppButton(
-              label: 'إنشاء',
-              onPressed: () async {
-                final name = nameController.text.trim();
-                if (name.isEmpty) return;
-                final now = DateTime.now();
-                await repo.addCourse(
-                  name,
-                  now,
-                  now.add(const Duration(days: 60)),
-                );
-                if (context.mounted) Navigator.of(context).pop();
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-    if (mounted) _bump();
+    final created = await showCourseCreateSheet(context);
+    if (created != null && mounted) _bump();
   }
 }

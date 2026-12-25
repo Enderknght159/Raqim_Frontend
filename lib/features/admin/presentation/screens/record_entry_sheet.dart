@@ -11,6 +11,7 @@ import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import '../../../student/domain/models/student_models.dart';
 import '../../../student/domain/quran_units.dart';
+import '../../../student/domain/transaction_type_style.dart';
 import '../../../student/presentation/widgets/quran_unit_picker.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
@@ -416,9 +417,9 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
               for (final t in TransactionType.values)
                 IconToggleOption(
                   value: t.value,
-                  icon: _txIcon(t),
-                  label: t.arabic,
-                  color: _txColor(t, tokens),
+                  icon: TransactionTypeStyle.of(t, tokens).icon,
+                  label: TransactionTypeStyle.of(t, tokens).label,
+                  color: TransactionTypeStyle.of(t, tokens).color,
                 ),
             ],
           ),
@@ -531,18 +532,3 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
     });
   }
 }
-
-IconData _txIcon(TransactionType t) => switch (t) {
-  TransactionType.reward => Icons.add_circle_outline,
-  TransactionType.penalty => Icons.remove_circle_outline,
-  TransactionType.purchase => Icons.shopping_bag_outlined,
-  TransactionType.collection => Icons.savings_outlined,
-  TransactionType.incomeExpense => Icons.swap_horiz,
-};
-
-Color _txColor(TransactionType t, AppTokens tokens) => switch (t) {
-  TransactionType.penalty => tokens.danger,
-  TransactionType.purchase => tokens.danger,
-  TransactionType.incomeExpense => tokens.info,
-  _ => tokens.reward,
-};

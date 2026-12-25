@@ -15,6 +15,9 @@ import '../../../../core/widgets/search_picker_field.dart';
 import '../../../barcodes/domain/barcode_student.dart';
 import '../../../barcodes/presentation/barcode_export_sheet.dart';
 import '../../../student/presentation/widgets/qr_code_view.dart';
+import '../../../whatsapp/data/credentials_api.dart';
+import '../../../whatsapp/data/credentials_message_builder.dart';
+import '../../../whatsapp/presentation/sheets/credentials_send_sheet.dart';
 import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../../../../shared/permissions.dart';
@@ -30,7 +33,14 @@ import '../widgets/student_team_actions_sheet.dart';
 import '../widgets/student_tile.dart';
 
 class AdminStudentsScreen extends StatefulWidget {
-  const AdminStudentsScreen({super.key});
+  const AdminStudentsScreen({
+    super.key,
+    this.credentialsRepository,
+    this.fetchAppInfo,
+  });
+
+  final CredentialsRepository? credentialsRepository;
+  final PublicAppInfoFetcher? fetchAppInfo;
 
   @override
   State<AdminStudentsScreen> createState() => _AdminStudentsScreenState();
@@ -945,6 +955,13 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           icon: Icons.edit_note,
           onPressed: _composeMessage,
         ),
+      if (canMessage)
+        SelectionAction(
+          label: 'إرسال بيانات الدخول',
+          subtitle: 'اسم المستخدم وكلمة المرور ورابط التطبيق',
+          icon: Icons.key_outlined,
+          onPressed: _sendCredentials,
+        ),
       if (canTeams)
         SelectionAction(
           label: 'إضافة إلى حلقة',
@@ -1035,6 +1052,21 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       students: rows,
       repository: AdminRepositoryScope.of(context),
       scopeLabel: 'الطلاب',
+      credentialsRepository: widget.credentialsRepository,
+      fetchAppInfo: widget.fetchAppInfo,
+      mosqueName: currentProfile(context)?.mosqueName,
+    );
+  }
+
+  void _sendCredentials() {
+    final rows = List<AdminStudentRow>.of(_selection.selectedRows);
+    if (rows.isEmpty) return;
+    showCredentialsSendSheet(
+      context,
+      studentIds: [for (final row in rows) row.id],
+      mosqueName: currentProfile(context)?.mosqueName ?? '',
+      repository: widget.credentialsRepository,
+      fetchAppInfo: widget.fetchAppInfo,
     );
   }
 

@@ -158,22 +158,34 @@ class DistributionBars extends StatelessWidget {
   }
 }
 
-/// Reduces a long series to at most [maxPoints] values by averaging adjacent
-/// buckets. Keeps the trend readable without a jagged, noisy line.
-List<double> downsampleSeries(List<double> values, int maxPoints) {
+/// Reduces a long series to at most [maxPoints] values by averaging contiguous,
+/// non-overlapping buckets (`[start, end)` slices that cover the input once).
+///
+/// `null` means "no data" and is never treated as 0. A bucket whose values are
+/// all `null` stays `null`; a mixed bucket averages its non-null values only.
+/// The generic parameter keeps plain `List<double>` callers (sparkline) typed
+/// as `List<double>` and nullable callers as `List<double?>`.
+List<T> downsampleSeries<T extends num?>(List<T> values, int maxPoints) {
   if (values.length <= maxPoints || maxPoints < 2) return values;
-  final result = <double>[];
+  final result = <T>[];
+  final total = values.length;
   for (var i = 0; i < maxPoints; i++) {
-    final start = (i * values.length / maxPoints).floor();
-    final end = (((i + 1) * values.length) / maxPoints).ceil().clamp(
-      start + 1,
-      values.length,
-    );
+    final start = i * total ~/ maxPoints;
+    final end = (i + 1) * total ~/ maxPoints;
     var sum = 0.0;
+    var count = 0;
     for (var j = start; j < end; j++) {
-      sum += values[j];
+      final value = values[j];
+      if (value == null) continue;
+      sum += value;
+      count++;
     }
-    result.add(sum / (end - start));
+    if (count == 0) {
+      result.add(null as T);
+    } else {
+      final avg = sum / count;
+      result.add((avg is T ? avg : avg.round()) as T);
+    }
   }
   return result;
 }
@@ -218,8 +230,67 @@ Path smoothPathThrough(
   return path;
 }
 
+/// Maps series values to offsets inside [chart], oldest → newest left → right.
+///
+/// `null` entries map to `null` (a gap): they produce no point and never take
+/// part in the min/max scale, so a missing session cannot dip the line to 0.
+/// All-null or empty series return an all-null list.
+List<Offset?> trendPlotPoints(List<double?> values, Rect chart) {
+  double? minV;
+  double? maxV;
+  for (final value in values) {
+    if (value == null) continue;
+    if (minV == null || value < minV) minV = value;
+    if (maxV == null || value > maxV) maxV = value;
+  }
+  if (minV == null || maxV == null) {
+    return List<Offset?>.filled(values.length, null);
+  }
+  var low = minV;
+  var high = maxV;
+  if (high == low) {
+    // A flat series should read as a centred line, not divide by zero.
+    low -= 1;
+    high += 1;
+  }
+  final span = high - low;
+  return [
+    for (var i = 0; i < values.length; i++)
+      if (values[i] == null)
+        null
+      else
+        _trendOffset(
+          values[i]!,
+          i,
+          values.length,
+          low,
+          span,
+          chart,
+        ),
+  ];
+}
+
+Offset _trendOffset(
+  double value,
+  int index,
+  int count,
+  double low,
+  double span,
+  Rect chart,
+) {
+  final y = chart.bottom - ((value - low) / span) * chart.height;
+  if (count == 1) {
+    return Offset(chart.center.dx, y.clamp(chart.top, chart.bottom));
+  }
+  final x = chart.left + chart.width * (index / (count - 1));
+  return Offset(x, y.clamp(chart.top, chart.bottom));
+}
+
 /// Attendance-over-time line chart with a soft fill and a dot on every point.
 /// A single point is still drawn (centred) instead of leaving an empty box.
+///
+/// `null` entries are gaps: no point is drawn there and the line breaks
+/// instead of diving to 0. Only a real `0` draws at zero.
 class AttendanceTrendChart extends StatelessWidget {
   const AttendanceTrendChart({
     super.key,
@@ -229,7 +300,7 @@ class AttendanceTrendChart extends StatelessWidget {
     this.maxPoints = 8,
   });
 
-  final List<double> values;
+  final List<double?> values;
   final double height;
   final Color? color;
   final int maxPoints;
@@ -303,7 +374,7 @@ class _TrendPainter extends CustomPainter {
     required this.emptyColor,
   });
 
-  final List<double> values;
+  final List<double?> values;
   final Color color;
   final Color gridColor;
   final Color emptyColor;
@@ -321,7 +392,23 @@ class _TrendPainter extends CustomPainter {
       canvas.drawLine(Offset(chart.left, y), Offset(chart.right, y), grid);
     }
 
-    if (values.isEmpty) {
+    // Contiguous runs of non-null points: each run is its own line segment,
+    // so a gap breaks the line instead of bridging or diving to zero.
+    final runs = <List<Offset>>[];
+    List<Offset>? run;
+    for (final point in trendPlotPoints(values, chart)) {
+      if (point == null) {
+        run = null;
+        continue;
+      }
+      if (run == null) {
+        run = <Offset>[];
+        runs.add(run);
+      }
+      run.add(point);
+    }
+
+    if (runs.isEmpty) {
       final placeholder = Paint()
         ..color = emptyColor
         ..strokeWidth = 2
@@ -334,60 +421,45 @@ class _TrendPainter extends CustomPainter {
       return;
     }
 
-    double minV = values.reduce(math.min);
-    double maxV = values.reduce(math.max);
-    if (maxV == minV) {
-      // A flat series should read as a centred line, not divide by zero.
-      minV -= 1;
-      maxV += 1;
+    final linePaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: 0.22),
+          color.withValues(alpha: 0.01),
+        ],
+      ).createShader(chart);
+
+    for (final points in runs) {
+      if (points.length < 2) continue;
+      final line = smoothPathThrough(points, bounds: chart);
+      final fill = Path.from(line)
+        ..lineTo(points.last.dx, chart.bottom)
+        ..lineTo(points.first.dx, chart.bottom)
+        ..close();
+      canvas.drawPath(fill, fillPaint);
+      canvas.drawPath(line, linePaint);
     }
-    final span = maxV - minV;
-
-    Offset pointAt(int i) {
-      final y = chart.bottom - ((values[i] - minV) / span) * chart.height;
-      if (values.length == 1) {
-        return Offset(chart.center.dx, y.clamp(chart.top, chart.bottom));
-      }
-      final x = chart.left + chart.width * (i / (values.length - 1));
-      return Offset(x, y.clamp(chart.top, chart.bottom));
-    }
-
-    final points = [for (var i = 0; i < values.length; i++) pointAt(i)];
-    final line = smoothPathThrough(points, bounds: chart);
-
-    final fill = Path.from(line)
-      ..lineTo(points.last.dx, chart.bottom)
-      ..lineTo(points.first.dx, chart.bottom)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            color.withValues(alpha: 0.22),
-            color.withValues(alpha: 0.01),
-          ],
-        ).createShader(chart),
-    );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = color,
-    );
 
     final dot = Paint()..color = color;
     final halo = Paint()..color = color.withValues(alpha: 0.18);
     // Downsampled series are short; keep dots subtle and only halo the last
-    // point so the curve stays the hero.
-    for (var i = 0; i < points.length; i++) {
-      if (i == points.length - 1) canvas.drawCircle(points[i], 4.2, halo);
-      canvas.drawCircle(points[i], 2.0, dot);
+    // real point so the curve stays the hero.
+    for (var r = 0; r < runs.length; r++) {
+      final points = runs[r];
+      for (var j = 0; j < points.length; j++) {
+        if (r == runs.length - 1 && j == points.length - 1) {
+          canvas.drawCircle(points[j], 4.2, halo);
+        }
+        canvas.drawCircle(points[j], 2.0, dot);
+      }
     }
   }
 

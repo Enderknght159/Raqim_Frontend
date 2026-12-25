@@ -6,6 +6,7 @@ import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../admin/domain/admin_models.dart';
+import '../../../student/presentation/widgets/transaction_type_badge.dart';
 import '../../domain/teacher_models.dart';
 
 /// Full «ماذا سُجّل لهذا الطالب في الجلسة؟» sheet, opened from the compact
@@ -227,10 +228,30 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            record.title,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                          if (record.transactionType != null)
+                            Row(
+                              children: [
+                                TransactionTypeBadge(
+                                  type: record.transactionType!,
+                                  compact: true,
+                                ),
+                                if (record.pointsValue != null) ...[
+                                  const SizedBox(width: 8),
+                                  PointsValue(
+                                    type: record.transactionType!,
+                                    value: record.pointsValue!,
+                                    fontSize: 12,
+                                  ),
+                                ],
+                              ],
+                            )
+                          else
+                            Text(
+                              record.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           if (record.subtitle.isNotEmpty)
                             Text(
                               record.subtitle,

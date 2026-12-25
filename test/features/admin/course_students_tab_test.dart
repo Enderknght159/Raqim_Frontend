@@ -325,6 +325,61 @@ Future<void> _openStudentsTab(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _applyStudentFilter(
+  WidgetTester tester, {
+  String? points,
+  String? attendance,
+  String? pages,
+  String? juz,
+}) async {
+  await tester.tap(find.byKey(const Key('course-filter-open')));
+  await tester.pumpAndSettle();
+  if (points != null) {
+    await tester.enterText(
+      find.byKey(const Key('course-filter-min-points')),
+      points,
+    );
+  }
+  if (attendance != null) {
+    await tester.enterText(
+      find.byKey(const Key('course-filter-min-attendance')),
+      attendance,
+    );
+  }
+  if (pages != null) {
+    await tester.enterText(
+      find.byKey(const Key('course-filter-min-pages')),
+      pages,
+    );
+  }
+  if (juz != null) {
+    await tester.enterText(find.byKey(const Key('course-filter-min-juz')), juz);
+  }
+  final apply = find.byKey(const Key('course-filter-apply'));
+  await tester.ensureVisible(apply);
+  await tester.pumpAndSettle();
+  await tester.tap(apply);
+  await tester.pumpAndSettle();
+}
+
+Finder _inRow(int id, Finder matching) => find.descendant(
+  of: find.byKey(ValueKey('course-student-$id')),
+  matching: matching,
+);
+
+/// The metric widget must sit fully inside its row and keep its natural
+/// width (no ellipsis/truncation).
+void _expectMetricFits(WidgetTester tester, int id, Finder metric) {
+  expect(metric, findsOneWidget);
+  final tile = tester.getRect(find.byKey(ValueKey('course-student-$id')));
+  final rect = tester.getRect(metric);
+  expect(rect.left, greaterThanOrEqualTo(tile.left));
+  expect(rect.right, lessThanOrEqualTo(tile.right));
+  expect(rect.top, greaterThanOrEqualTo(tile.top));
+  expect(rect.bottom, lessThanOrEqualTo(tile.bottom));
+  expect(rect.width, greaterThan(0));
+}
+
 double _top(WidgetTester tester, String name) =>
     tester.getTopLeft(find.text(name)).dy;
 
@@ -511,6 +566,19 @@ void main() {
     expect(
       find.byKey(const ValueKey('course-filter-chip-team')),
       findsOneWidget,
+    );
+
+    // While filtered, the row keeps only the filtered metrics — as icons plus
+    // the value — so the filtered number can never be ellipsised away.
+    final zid = find.byKey(const ValueKey('course-student-1'));
+    expect(
+      find.descendant(of: zid, matching: find.byIcon(Icons.menu_book_outlined)),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: zid, matching: find.text('12')), findsOneWidget);
+    expect(
+      find.descendant(of: zid, matching: find.textContaining('صفحة')),
+      findsNothing,
     );
   });
 
@@ -774,6 +842,203 @@ void main() {
 
     expect(find.text('1 محدد'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('F10 filtered metrics at 360px', () {
+    testWidgets('points filter shows only the star and points', (tester) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, points: '10');
+
+      expect(find.byKey(const ValueKey('course-student-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-3')), findsNothing);
+
+      expect(_inRow(1, find.byIcon(Icons.star_rounded)), findsOneWidget);
+      expect(_inRow(1, find.text('30')), findsOneWidget);
+      expect(_inRow(2, find.byIcon(Icons.star_rounded)), findsOneWidget);
+      expect(_inRow(2, find.text('20')), findsOneWidget);
+      expect(_inRow(1, find.byIcon(Icons.percent_rounded)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.menu_book_outlined)), findsNothing);
+      expect(
+        _inRow(1, find.byIcon(Icons.auto_stories_outlined)),
+        findsNothing,
+      );
+      expect(_inRow(1, find.textContaining('نقطة')), findsNothing);
+      expect(_inRow(1, find.textContaining('حضر')), findsNothing);
+      expect(_inRow(1, find.byTooltip('النقاط')), findsOneWidget);
+      _expectMetricFits(tester, 1, _inRow(1, find.text('30')));
+      _expectMetricFits(tester, 2, _inRow(2, find.text('20')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('attendance filter shows only the percent and value', (
+      tester,
+    ) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, attendance: '60');
+
+      expect(find.byKey(const ValueKey('course-student-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-2')), findsNothing);
+      expect(find.byKey(const ValueKey('course-student-3')), findsNothing);
+
+      expect(_inRow(1, find.byIcon(Icons.percent_rounded)), findsOneWidget);
+      expect(_inRow(1, find.text('90%')), findsOneWidget);
+      expect(_inRow(1, find.byIcon(Icons.star_rounded)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.menu_book_outlined)), findsNothing);
+      expect(
+        _inRow(1, find.byIcon(Icons.auto_stories_outlined)),
+        findsNothing,
+      );
+      expect(_inRow(1, find.textContaining('حضر')), findsNothing);
+      expect(_inRow(1, find.textContaining('نقطة')), findsNothing);
+      expect(_inRow(1, find.byTooltip('الحضور')), findsOneWidget);
+      _expectMetricFits(tester, 1, _inRow(1, find.text('90%')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('pages filter shows only the book icon and pages', (
+      tester,
+    ) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, pages: '10');
+
+      expect(find.byKey(const ValueKey('course-student-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-2')), findsNothing);
+      expect(find.byKey(const ValueKey('course-student-3')), findsNothing);
+
+      expect(_inRow(1, find.byIcon(Icons.menu_book_outlined)), findsOneWidget);
+      expect(_inRow(1, find.text('12')), findsOneWidget);
+      expect(_inRow(1, find.byIcon(Icons.star_rounded)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.percent_rounded)), findsNothing);
+      expect(
+        _inRow(1, find.byIcon(Icons.auto_stories_outlined)),
+        findsNothing,
+      );
+      expect(_inRow(1, find.textContaining('صفحة')), findsNothing);
+      expect(_inRow(1, find.textContaining('نقطة')), findsNothing);
+      expect(_inRow(1, find.byTooltip('الصفحات')), findsOneWidget);
+      _expectMetricFits(tester, 1, _inRow(1, find.text('12')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('juz filter shows only the juz icon and count', (
+      tester,
+    ) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, juz: '2');
+
+      expect(find.byKey(const ValueKey('course-student-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-2')), findsNothing);
+      expect(find.byKey(const ValueKey('course-student-3')), findsNothing);
+
+      expect(
+        _inRow(1, find.byIcon(Icons.auto_stories_outlined)),
+        findsOneWidget,
+      );
+      expect(_inRow(1, find.text('2')), findsOneWidget);
+      expect(_inRow(1, find.byIcon(Icons.star_rounded)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.percent_rounded)), findsNothing);
+      expect(_inRow(1, find.byIcon(Icons.menu_book_outlined)), findsNothing);
+      expect(_inRow(1, find.textContaining('جزء')), findsNothing);
+      expect(_inRow(1, find.textContaining('نقطة')), findsNothing);
+      expect(_inRow(1, find.byTooltip('الأجزاء')), findsOneWidget);
+      _expectMetricFits(tester, 1, _inRow(1, find.text('2')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('multiple filters show every metric within two lines', (
+      tester,
+    ) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(
+        tester,
+        points: '10',
+        attendance: '40',
+        pages: '5',
+        juz: '1',
+      );
+
+      expect(find.byKey(const ValueKey('course-student-1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-2')), findsOneWidget);
+      expect(find.byKey(const ValueKey('course-student-3')), findsNothing);
+
+      for (final (id, values) in [
+        (1, ['30', '90%', '12', '2']),
+        (2, ['20', '50%', '8', '1']),
+      ]) {
+        expect(_inRow(id, find.byIcon(Icons.star_rounded)), findsOneWidget);
+        expect(_inRow(id, find.byIcon(Icons.percent_rounded)), findsOneWidget);
+        expect(
+          _inRow(id, find.byIcon(Icons.menu_book_outlined)),
+          findsOneWidget,
+        );
+        expect(
+          _inRow(id, find.byIcon(Icons.auto_stories_outlined)),
+          findsOneWidget,
+        );
+        expect(_inRow(id, find.byTooltip('النقاط')), findsOneWidget);
+        expect(_inRow(id, find.byTooltip('الحضور')), findsOneWidget);
+        expect(_inRow(id, find.byTooltip('الصفحات')), findsOneWidget);
+        expect(_inRow(id, find.byTooltip('الأجزاء')), findsOneWidget);
+        expect(_inRow(id, find.textContaining('نقطة')), findsNothing);
+        expect(_inRow(id, find.textContaining('حضر')), findsNothing);
+        final lines = <int>{};
+        for (final value in values) {
+          final metric = _inRow(id, find.text(value));
+          _expectMetricFits(tester, id, metric);
+          lines.add(tester.getTopLeft(metric).dy.round());
+        }
+        expect(lines.length, lessThanOrEqualTo(2));
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('clearing the info filter restores the default meta', (
+      tester,
+    ) async {
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, pages: '10');
+
+      expect(_inRow(1, find.text('12')), findsOneWidget);
+      expect(find.textContaining('12 صفحة'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey('course-filter-chip-pages')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('course-student-3')), findsOneWidget);
+      expect(find.textContaining('12 صفحة'), findsWidgets);
+      expect(find.textContaining('نقطة'), findsWidgets);
+      expect(find.byIcon(Icons.star_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('filtered metrics expose an Arabic semantics label', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      _useTallSurface(tester, size: const Size(360, 1000));
+      await _pump(tester, repo);
+      await _openStudentsTab(tester);
+      await _applyStudentFilter(tester, pages: '10');
+
+      expect(find.bySemanticsLabel('الصفحات 12'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      handle.dispose();
+    });
   });
 
   test('inline session summaries never call /summary', () async {

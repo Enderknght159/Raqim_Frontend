@@ -40,9 +40,16 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
   bool _resumed = false;
   bool _busy = false;
 
+  /// Sensitive batches (credentials) keep messages in memory only: the queue
+  /// is never written to SharedPreferences and the log entry carries no body.
+  bool _sensitive = false;
+
+  static const String _credentialsTitle = 'بيانات الدخول';
+
   @override
   void initState() {
     super.initState();
+    _sensitive = widget.recipients.any((recipient) => recipient.sensitive);
     _bootstrap();
   }
 
@@ -53,7 +60,9 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
         statuses: List<String?>.filled(widget.recipients.length, null),
         updatedAt: DateTime.now(),
       );
-      await WhatsAppStore.instance.saveQueue(state);
+      if (!_sensitive) {
+        await WhatsAppStore.instance.saveQueue(state);
+      }
       if (!mounted) return;
       setState(() {
         _state = state;
@@ -65,7 +74,13 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
 
     final saved = await WhatsAppStore.instance.loadQueue();
     if (!mounted) return;
-    final resumed = saved != null && saved.recipients.isNotEmpty ? saved : null;
+    final savedIsSensitive =
+        saved?.recipients.any((recipient) => recipient.sensitive) ?? false;
+    final resumed = saved != null &&
+            saved.recipients.isNotEmpty &&
+            !savedIsSensitive
+        ? saved
+        : null;
     setState(() {
       _state = resumed;
       _resumed = resumed != null && resumed.index > 0;
@@ -94,7 +109,7 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
     WhatsAppLogEntry? entry,
   }) async {
     setState(() => _state = next);
-    await WhatsAppStore.instance.saveQueue(next);
+    if (!_sensitive) await WhatsAppStore.instance.saveQueue(next);
     if (entry != null) await WhatsAppStore.instance.appendLog(entry);
   }
 
@@ -109,7 +124,7 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
       status: status,
       at: DateTime.now(),
       reason: reason,
-      template: widget.title,
+      template: _sensitive ? _credentialsTitle : widget.title,
     );
   }
 
@@ -268,7 +283,9 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(_sensitive ? 'إرسال بيانات الدخول' : widget.title),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _state == null

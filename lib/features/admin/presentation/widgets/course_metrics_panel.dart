@@ -75,7 +75,10 @@ class CourseMetricsPanel extends StatelessWidget {
   });
 
   final int attendancePercent;
-  final List<double> series;
+
+  /// Attendance per held session (0..100); `null` entries are gaps and are
+  /// never drawn as 0.
+  final List<double?> series;
   final int studentsCount;
   final int sessionsCount;
   final int? lastPresent;
@@ -85,6 +88,18 @@ class CourseMetricsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    double? latest;
+    for (final value in series) {
+      if (value != null) latest = value;
+    }
+    final chart = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: AttendanceTrendChart(
+        values: series,
+        height: chartHeight,
+        color: tokens.brand,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -96,13 +111,12 @@ class CourseMetricsPanel extends StatelessWidget {
               // RTL: the first child is on the right, so the chart gets the
               // wider right-hand area and the donut sits on the left.
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: AttendanceTrendChart(
-                    values: series,
-                    height: chartHeight,
-                    color: tokens.brand,
-                  ),
+                child: Tooltip(
+                  message: latest == null
+                      ? 'لا توجد بيانات حضور بعد'
+                      : 'آخر نسبة حضور: ${latest.round()}%',
+                  triggerMode: TooltipTriggerMode.longPress,
+                  child: chart,
                 ),
               ),
               const SizedBox(width: 14),

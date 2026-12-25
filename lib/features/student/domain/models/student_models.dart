@@ -222,6 +222,8 @@ class StudentNotification {
     required this.kind,
     required this.title,
     required this.body,
+    this.transactionType,
+    this.pointsValue,
   });
 
   final String id;
@@ -229,6 +231,10 @@ class StudentNotification {
   final NotificationKind kind;
   final String title;
   final String body;
+
+  /// Structured transaction data sent by the backend for transaction events.
+  final TransactionType? transactionType;
+  final int? pointsValue;
 }
 
 class StudentProfileModel {

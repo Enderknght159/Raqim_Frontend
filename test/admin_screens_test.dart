@@ -19,7 +19,6 @@ import 'package:raqim/features/admin/presentation/screens/admin_content_screen.d
 import 'package:raqim/features/admin/presentation/screens/admin_course_detail_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_courses_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_exam_screen.dart';
-import 'package:raqim/features/admin/presentation/screens/admin_import_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_notifications_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_session_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_settings_screen.dart';
@@ -34,7 +33,9 @@ import 'package:raqim/features/admin/presentation/screens/admin_teams_screen.dar
 import 'package:raqim/features/admin/presentation/screens/admin_tools_screen.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_users_screen.dart';
 import 'package:raqim/features/admin/presentation/widgets/absence_notice_sheet.dart';
+import 'package:raqim/features/admin/presentation/widgets/student_tile.dart';
 import 'package:raqim/features/attendance/presentation/screens/session_attendance_screen.dart';
+import 'package:raqim/features/excel/presentation/excel_center_screen.dart';
 import 'package:raqim/features/student/data/local/demo_seed.dart';
 import 'package:raqim/features/student/data/local/student_database.dart';
 import 'package:raqim/features/student/data/student_local_repository.dart';
@@ -324,11 +325,13 @@ void main() {
     expect(find.text('التدقيق'), findsWidgets);
   });
 
-  testWidgets('Admin import (E12) renders', (tester) async {
+  testWidgets('Admin Excel center renders', (tester) async {
     final repos = await _repos();
-    await tester.pumpWidget(_wrap(repos, const AdminImportScreen()));
+    await tester.pumpWidget(_wrap(repos, const ExcelCenterScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('الاستيراد'), findsWidgets);
+    expect(find.text('الاستيراد والتصدير'), findsWidgets);
+    expect(find.text('تصدير'), findsWidgets);
+    expect(find.text('استيراد'), findsWidgets);
   });
 
   testWidgets('Admin tools (E15) renders', (tester) async {
@@ -480,7 +483,12 @@ GoRouter _flowRouter(String initialLocation) {
       ),
       GoRoute(
         path: '/admin/import',
-        builder: (context, state) => const AdminImportScreen(),
+        redirect: (context, state) => '/admin/excel',
+        builder: (context, state) => const ExcelCenterScreen(),
+      ),
+      GoRoute(
+        path: '/admin/excel',
+        builder: (context, state) => const ExcelCenterScreen(),
       ),
       GoRoute(
         path: '/admin/audit',
@@ -531,7 +539,7 @@ void mainFlow() {
 
     await tester.tap(find.text('دورة'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'دورة اختبار التدفق');
+    await tester.enterText(find.byType(TextField).first, 'دورة اختبار التدفق');
     await tester.tap(find.text('إنشاء'));
     await tester.pumpAndSettle();
 
@@ -760,6 +768,89 @@ void mainFlow() {
     expect(find.text('الطلاب الأوائل'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'E2: course student opens course achievement before the profile',
+    (tester) async {
+      final repos = await _flowRepos();
+      await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('الطلاب'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(AdminStudentTile).first);
+      await tester.pumpAndSettle();
+
+      // The course's achievements land first…
+      expect(find.byType(AdminStudentCourseScreen), findsOneWidget);
+      expect(find.byType(AdminStudentProfileScreen), findsNothing);
+      expect(find.byKey(const Key('student-course-profile')), findsOneWidget);
+
+      // …and the full student file is one AppBar tap away.
+      await tester.tap(find.byKey(const Key('student-course-profile')));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminStudentProfileScreen), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'E2: 360px course student → achievements → profile, back returns to '
+    'course students',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final repos = await _flowRepos();
+      await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
+      await tester.pumpAndSettle();
+
+      final tab = find.text('الطلاب');
+      await tester.ensureVisible(tab);
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminStudentTile), findsWidgets);
+
+      await tester.tap(find.byType(AdminStudentTile).first);
+      await tester.pumpAndSettle();
+
+      // Achievements open first, never the profile directly.
+      expect(find.byType(AdminStudentCourseScreen), findsOneWidget);
+      expect(find.byType(AdminStudentProfileScreen), findsNothing);
+
+      // «ملف الطالب» stays visible inside the 360px viewport.
+      final profileButton = find.byKey(const Key('student-course-profile'));
+      expect(profileButton, findsOneWidget);
+      expect(find.text('ملف الطالب'), findsOneWidget);
+      final rect = tester.getRect(profileButton);
+      expect(rect.left, greaterThanOrEqualTo(0));
+      expect(rect.right, lessThanOrEqualTo(360));
+      expect(rect.width, greaterThan(0));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(profileButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminStudentProfileScreen), findsOneWidget);
+
+      // Back from the profile lands on the achievements…
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminStudentProfileScreen), findsNothing);
+      expect(find.byType(AdminStudentCourseScreen), findsOneWidget);
+
+      // …and back from the achievements returns to the course students list.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminStudentCourseScreen), findsNothing);
+      expect(find.byType(AdminStudentProfileScreen), findsNothing);
+      expect(find.byType(AdminCourseDetailScreen), findsOneWidget);
+      expect(find.byType(AdminStudentTile), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('E7: tapping a team chip opens the team page', (tester) async {
     final repos = await _flowRepos();
@@ -1018,14 +1109,22 @@ void mainFlow() {
     expect(find.text('معايير النقاط'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).first, 'دورة الحفظ المعدلة');
+    // The fourth criterion (certificate points) is typed, not stepped, and
+    // accepts a value above the old 50 cap.
+    await tester.enterText(find.byType(TextField).at(4), '120');
     await tester.ensureVisible(find.text('حفظ التعديلات'));
+    await tester.pumpAndSettle();
+    // The dialog is shorter than the sheet content on the 800x600 test
+    // surface; scroll the last few pixels so the button's centre is inside.
+    await tester.drag(find.text('معايير النقاط'), const Offset(0, -120));
     await tester.pumpAndSettle();
     await tester.tap(find.text('حفظ التعديلات'));
     await tester.pumpAndSettle();
 
     expect(find.text('دورة الحفظ المعدلة'), findsWidgets);
     final courses = await repos.admin.courses();
-    expect(courses.any((c) => c.name == 'دورة الحفظ المعدلة'), isTrue);
+    final saved = courses.firstWhere((c) => c.name == 'دورة الحفظ المعدلة');
+    expect(saved.certificatePoints, 120);
     expect(tester.takeException(), isNull);
   });
 
@@ -1135,7 +1234,7 @@ void mainFlow() {
       '/admin/account',
       '/admin/assets',
       '/admin/users',
-      '/admin/import',
+      '/admin/excel',
       '/admin/audit',
       '/admin/change-requests',
       '/admin/tools',

@@ -270,8 +270,8 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   String _examTypeLabel(String type) => switch (type) {
     'oral' => 'شفهي',
     'writtenProbe' => 'سبر كتابي',
-    'final' => 'اختبار نهائي',
-    _ => type,
+    'final' || 'finalExam' => 'اختبار نهائي',
+    _ => 'اختبار',
   };
 
   String _fieldLabel(String field) => switch (field) {
@@ -279,7 +279,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     'fatherName' => 'اسم الأب',
     'yearOfBirth' => 'سنة الميلاد',
     'phoneNumber' => 'رقم الهاتف',
-    _ => field,
+    _ => 'حقل',
   };
 
   // ── Dashboard / courses ─────────────────────────────────────────────────
@@ -355,9 +355,13 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       lastSessionPresent: asInt(item['lastSessionPresent']),
       lastSessionTotal: asInt(item['lastSessionTotal']),
       attendancePercent: asDouble(item['attendanceRate']).round(),
+      // `series` is `(number|null)[]`: null is "no data" and stays null.
       series: series is List
-          ? [for (final value in series) asDouble(value)]
-          : const [],
+          ? [
+              for (final value in series)
+                value is num ? value.toDouble() : null,
+            ]
+          : const <double?>[],
     );
   }
 
@@ -528,10 +532,18 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     // Inline `present` (from `?include=summary`) replaces the per-session
     // `/summary` fan-out. The chart needs attendance history, not the last
     // session, and downsamples to 8 points.
+    //
+    // Series rule: one point per HELD session with real data, as a percentage
+    // (`attendancePercent`). Future sessions (`held == false`) and sessions
+    // with no roster/expected (`attendancePercent == null`) are skipped, never
+    // stored as 0; a held session with `present == 0` and expected > 0 is a
+    // real 0 and is kept.
     List<AdminSessionRow> rows = const [];
+    var series = const <double?>[];
     final hasInline = sessions.any((s) => s['present'] != null);
     if (hasInline) {
       if (withSeries) {
+        series = _inlineAttendanceSeries(sessions);
         const window = 8;
         final chartSessions = sessions.length > window
             ? sessions.sublist(sessions.length - window)
@@ -543,12 +555,19 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     } else if ((withSeries || legacyFallback) && sessions.isNotEmpty) {
       // The include was rejected, so the rows are the plain list and the
       // summaries must come from the legacy per-session path. Without a
-      // series, only the last session is needed.
+      // series, only the last session is needed. A failed summary yields an
+      // empty map: it has no total and no percent, so it is skipped (unknown,
+      // not zero).
       const window = 8;
       final chartSessions = withSeries && sessions.length > window
           ? sessions.sublist(sessions.length - window)
           : (withSeries ? sessions : [sessions.last]);
-      rows = await _sessionRows(chartSessions);
+      final legacy = await _legacyRowsAndSeries(
+        chartSessions,
+        withSeries: withSeries,
+      );
+      rows = legacy.rows;
+      series = legacy.series;
     }
     final last = rows.isEmpty ? null : rows.last;
     return AdminCourseSummary(
@@ -564,7 +583,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       lastSessionPresent: last?.present ?? 0,
       lastSessionTotal: last?.total ?? 0,
       attendancePercent: asDouble(total['attendanceRate']).round(),
-      series: [for (final row in rows) row.present.toDouble()],
+      series: series,
       goodPoints: asInt(item['goodMemorizationPoints']),
       veryGoodPoints: asInt(item['veryGoodMemorizationPoints']),
       excellentPoints: asInt(item['excellentMemorizationPoints']),
@@ -636,8 +655,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         },
       );
       final rows = [
-        for (final item in asMapList(json['results']))
-          _courseStudentFrom(item),
+        for (final item in asMapList(json['results'])) _courseStudentFrom(item),
       ];
       return PagedResult(
         items: rows,
@@ -664,8 +682,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
 
   AdminCourseStudentRow _courseStudentFrom(Map<String, dynamic> item) {
     final student = asMap(item['student']);
-    int? optionalInt(String key) =>
-        item[key] == null ? null : asInt(item[key]);
+    int? optionalInt(String key) => item[key] == null ? null : asInt(item[key]);
     return AdminCourseStudentRow(
       student: _studentRowFrom(student),
       rank: asInt(item['rank']),
@@ -705,7 +722,9 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     ];
     final query = filters?.query.trim() ?? '';
     if (query.isNotEmpty) {
-      rows = rows.where((row) => studentMatchesQuery(row.student, query)).toList();
+      rows = rows
+          .where((row) => studentMatchesQuery(row.student, query))
+          .toList();
     }
     if (sort == 'name') {
       rows.sort((a, b) => a.name.compareTo(b.name));
@@ -774,7 +793,70 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     return _sessionRowFrom(json);
   }
 
-  Future<List<AdminSessionRow>> _sessionRows(
+  /// Series points from sessions that already carry `include=summary`:
+  /// held sessions with a non-null `attendancePercent` only (oldest first).
+  /// Future sessions and sessions with `expected == 0` (percent null) are
+  /// skipped, never stored as 0.
+  ///
+  /// An older server may send inline `present`/`total` without the
+  /// `attendancePercent` key at all; only then the percentage is derived from
+  /// those counts (`total > 0`). An explicit `attendancePercent: null` stays a
+  /// skipped gap.
+  List<double?> _inlineAttendanceSeries(List<Map<String, dynamic>> sessions) {
+    final series = <double?>[];
+    for (final session in sessions) {
+      if (session['held'] == false) continue;
+      if (session['present'] == null) continue;
+      final percent = session['attendancePercent'];
+      if (percent != null) {
+        series.add(asDouble(percent));
+        continue;
+      }
+      if (session.containsKey('attendancePercent')) continue;
+      final total = asInt(session['total']);
+      if (total > 0) {
+        series.add(asInt(session['present']) / total * 100);
+      }
+    }
+    return series;
+  }
+
+  /// Legacy fallback for [AdminCourseSummary.series]: reads `/summary` for
+  /// each session and keeps held sessions that actually have a roster.
+  ///
+  /// A failed `/summary` request resolves to `{}` (no total, no percent) and
+  /// is skipped. A summary with `total == 0` has no roster to divide by and
+  /// is skipped too (old servers reported `0` there; that is "no data", not a
+  /// real attendance zero). A summary with `total > 0` keeps its
+  /// `attendancePercent`, or derives `present / total * 100` when only counts
+  /// are present.
+  Future<({List<AdminSessionRow> rows, List<double?> series})>
+  _legacyRowsAndSeries(
+    List<Map<String, dynamic>> items, {
+    required bool withSeries,
+  }) async {
+    final summaries = await _sessionSummaries(items);
+    final rows = <AdminSessionRow>[];
+    final series = <double?>[];
+    for (final item in items) {
+      final summary = summaries[asInt(item['id'])] ?? const {};
+      rows.add(_sessionRowFrom(item, summary: summary));
+      if (!withSeries) continue;
+      if (summary['held'] == false) continue;
+      final total = asInt(summary['total']);
+      if (total <= 0) continue;
+      final percent = summary['attendancePercent'];
+      if (percent != null) {
+        series.add(asDouble(percent));
+      } else if (summary['present'] != null) {
+        series.add(asInt(summary['present']) / total * 100);
+      }
+    }
+    return (rows: rows, series: series);
+  }
+
+  /// Reads `/sessions/{id}/summary` for [items]; a failed read maps to `{}`.
+  Future<Map<int, Map<String, dynamic>>> _sessionSummaries(
     List<Map<String, dynamic>> items,
   ) async {
     final summaries = <int, Map<String, dynamic>>{};
@@ -792,6 +874,13 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
         summaries[asInt(slice[i]['id'])] = loaded[i];
       }
     }
+    return summaries;
+  }
+
+  Future<List<AdminSessionRow>> _sessionRows(
+    List<Map<String, dynamic>> items,
+  ) async {
+    final summaries = await _sessionSummaries(items);
     return [
       for (final item in items)
         _sessionRowFrom(
@@ -1149,9 +1238,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     bool includeCounters = false,
   }) async {
     final filtered =
-        filter != null ||
-        teamId != null ||
-        (query?.trim().isNotEmpty ?? false);
+        filter != null || teamId != null || (query?.trim().isNotEmpty ?? false);
     if (filtered) {
       return _fetchStudents(
         query: query,
@@ -1210,8 +1297,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     final effectiveTeamIds = filter != null
         ? filter.effectiveTeamIds
         : (teamId == null ? const <int>[] : <int>[teamId]);
-    final wantsCounters =
-        includeCounters || (filter?.needsCounters ?? false);
+    final wantsCounters = includeCounters || (filter?.needsCounters ?? false);
     var fallbackTeamName = '';
     List<Map<String, dynamic>> items;
     if (filter != null) {
@@ -1244,7 +1330,9 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     if (effectiveQuery.isNotEmpty) {
       final local = filter != null
           ? mapped.where(filter.matches).toList()
-          : mapped.where((row) => studentMatchesQuery(row, effectiveQuery)).toList();
+          : mapped
+                .where((row) => studentMatchesQuery(row, effectiveQuery))
+                .toList();
       final ids = local.map((row) => row.id).toSet();
       // Phone numbers are not part of the student list resource; use the
       // dedicated lookup when the query looks like a phone/id.
@@ -1460,9 +1548,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           : asString(type['kind']),
       typeIsSystem: type['isSystem'] == true,
       typePermissions: TeamTypePermissions.fromJson(
-        rawPermissions is Map || rawPermissions is List
-            ? rawPermissions
-            : type,
+        rawPermissions is Map || rawPermissions is List ? rawPermissions : type,
       ),
       teacherName: teacherName,
       teacherId: teacherIdRaw == 0 ? null : teacherIdRaw,
@@ -1785,14 +1871,76 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   @override
   Future<List<AdminContentItem>> subjects() async {
     final items = await _allSubjects();
+    return [for (final item in items) _subjectContentItem(item)];
+  }
+
+  AdminContentItem _subjectContentItem(Map<String, dynamic> item) {
+    final rawLevel = item['level'];
+    final rawLevelId = item['levelId'];
+    final levelId = rawLevelId == null ? null : asInt(rawLevelId);
+    final levelName = rawLevel is Map && rawLevel['name'] != null
+        ? asString(rawLevel['name'])
+        : null;
+    return AdminContentItem(
+      id: asInt(item['id']),
+      name: asString(item['name']),
+      subtitle: item['book'] == null ? null : asString(item['book']),
+      levelId: levelId,
+      levelName: levelName,
+    );
+  }
+
+  // ── Levels (module `exams`) ─────────────────────────────────────────────
+
+  @override
+  Future<List<AdminLevel>> levels() async {
+    final items = await getAllPages(ApiEndpoints.levels);
     return [
       for (final item in items)
-        AdminContentItem(
+        AdminLevel(
           id: asInt(item['id']),
           name: asString(item['name']),
-          subtitle: item['book'] == null ? null : asString(item['book']),
+          order: asInt(item['order']),
+          note: item['note'] == null ? null : asString(item['note']),
+          subjectsCount: asInt(item['subjectsCount']),
         ),
     ];
+  }
+
+  @override
+  Future<void> addLevel(String name, {int? order, String? note}) async {
+    await postMap(
+      ApiEndpoints.levels,
+      data: {'name': name, 'order': ?order, 'note': ?note},
+    );
+  }
+
+  @override
+  Future<void> updateLevel(
+    int id,
+    String name, {
+    int? order,
+    String? note,
+  }) async {
+    await patchMap(
+      ApiEndpoints.levelDetail(id),
+      data: {
+        'name': name,
+        'order': ?order,
+        'note': note,
+      },
+    );
+    _invalidateLevelCaches();
+  }
+
+  @override
+  Future<void> deleteLevel(int id) async {
+    await deleteVoid(ApiEndpoints.levelDetail(id));
+    _invalidateLevelCaches();
+  }
+
+  void _invalidateLevelCaches() {
+    _subjectsRaw = null;
   }
 
   @override
@@ -1884,18 +2032,28 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       'create' => 'إضافة',
       'update' => 'تعديل',
       'delete' => 'حذف',
-      final action => action,
+      'restore' => 'استرجاع',
+      _ => 'تغيير',
     };
     final model = switch (asString(item['model'])) {
       'Attendance' => 'حضور',
-      'QuranMemorization' => 'حفظ',
+      'QuranMemorization' || 'Memorization' => 'حفظ',
       'Transaction' => 'معاملة',
-      'QuranCertificate' => 'شهادة',
+      'QuranCertificate' || 'Certificate' => 'شهادة',
       'Student' => 'طالب',
-      'Team' => 'حلقة',
-      'Course' => 'دورة',
+      'Team' || 'TeamMember' => 'حلقة',
+      'Course' || 'CourseStudent' => 'دورة',
       'Session' => 'جلسة',
-      final model => model,
+      'Subject' => 'مادة',
+      'Level' => 'مستوى',
+      'Matn' => 'متن',
+      'MatnRecitation' => 'تسميع متن',
+      'Recitation' => 'تلاوة',
+      'TajweedRating' => 'تقييم تجويد',
+      'RecitationTest' => 'اختبار تلاوة',
+      'Exam' || 'ExamSubmission' => 'امتحان',
+      'Distribution' => 'توزيع',
+      _ => 'سجل',
     };
     return '$action $model';
   }
@@ -1916,6 +2074,15 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           firstName: asString(item['firstName']),
           extraCount: asInt(item['extraCount']),
           recordId: item['recordId'] == null ? null : asInt(item['recordId']),
+          recordTypeLabelAr: item['recordTypeLabelAr'] == null
+              ? null
+              : asString(item['recordTypeLabelAr']),
+          transactionType: item['transactionType'] == null
+              ? null
+              : TransactionType.fromValue(asString(item['transactionType'])),
+          pointsValue: item['pointsValue'] == null
+              ? null
+              : asInt(item['pointsValue']),
         ),
     ];
   }
@@ -2169,15 +2336,11 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           ? null
           : asInt(json['earlyPoints']),
       midPoints: json['midPoints'] == null ? null : asInt(json['midPoints']),
-      latePoints: json['latePoints'] == null
-          ? null
-          : asInt(json['latePoints']),
+      latePoints: json['latePoints'] == null ? null : asInt(json['latePoints']),
       earlyUntil: json['earlyUntil'] == null
           ? null
           : asString(json['earlyUntil']),
-      lateFrom: json['lateFrom'] == null
-          ? null
-          : asString(json['lateFrom']),
+      lateFrom: json['lateFrom'] == null ? null : asString(json['lateFrom']),
     );
   }
 
@@ -2193,6 +2356,15 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       // the UI tolerates it.
       when: asDateOrNull(item['when']) ?? DateTime.now(),
       pages: item['pages'] == null ? null : asInt(item['pages']),
+      transactionType: item['transactionType'] == null
+          ? null
+          : TransactionType.fromValue(asString(item['transactionType'])),
+      pointsValue: item['pointsValue'] == null
+          ? null
+          : asInt(item['pointsValue']),
+      editable: item['editable'] is Map
+          ? AdminRecordEditable.fromJson(asMap(item['editable']))
+          : null,
     );
   }
 
@@ -2478,20 +2650,125 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
     _invalidateStudentCache();
   }
 
+  // ── Session record edit / delete ────────────────────────────────────────
+
+  @override
+  Future<void> updateMemorization(
+    int id, {
+    int? rating,
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) async {
+    await patchMap(
+      ApiEndpoints.memorization(id),
+      data: {
+        'rating': ?rating,
+        'reciterId': ?reciterId,
+        'note': ?note,
+        if (date != null) 'date': _dateOnly(date),
+      },
+    );
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> deleteMemorization(int id) async {
+    await deleteVoid(ApiEndpoints.memorization(id));
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> updateRecitation(
+    int id, {
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) async {
+    await patchMap(
+      ApiEndpoints.recitation(id),
+      data: {
+        'reciterId': ?reciterId,
+        'note': ?note,
+        if (date != null) 'date': _dateOnly(date),
+      },
+    );
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> deleteRecitation(int id) async {
+    await deleteVoid(ApiEndpoints.recitation(id));
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> updateMatnRecitation(
+    int id, {
+    int? lastVerse,
+    int? teacherId,
+  }) async {
+    await patchMap(
+      ApiEndpoints.matnRecitationDetail(id),
+      data: {'lastVerse': ?lastVerse, 'teacherId': ?teacherId},
+    );
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> deleteMatnRecitation(int id) async {
+    await deleteVoid(ApiEndpoints.matnRecitationDetail(id));
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> updateTransaction(
+    int id, {
+    String? type,
+    int? pointsValue,
+    String? description,
+    DateTime? date,
+  }) async {
+    await patchMap(
+      ApiEndpoints.transaction(id),
+      data: {
+        'type': ?type,
+        'pointsValue': ?pointsValue,
+        'description': ?description,
+        if (date != null) 'date': _dateOnly(date),
+      },
+    );
+    _invalidateStudentCache();
+  }
+
+  @override
+  Future<void> deleteTransaction(int id) async {
+    await deleteVoid(ApiEndpoints.transaction(id));
+    _invalidateStudentCache();
+  }
+
   // ── Courses ─────────────────────────────────────────────────────────────
 
   @override
-  Future<int> addCourse(String name, DateTime start, DateTime end) async {
+  Future<int> addCourse(
+    String name,
+    DateTime start,
+    DateTime end, {
+    int goodPoints = 5,
+    int veryGoodPoints = 10,
+    int excellentPoints = 15,
+    int certificatePoints = 100,
+  }) async {
     final json = await postMap(
       ApiEndpoints.courses,
       data: {
         'name': name,
         'startDate': _dateOnly(start),
         'endDate': _dateOnly(end),
-        'goodMemorizationPoints': 5,
-        'veryGoodMemorizationPoints': 10,
-        'excellentMemorizationPoints': 15,
-        'quranCertificatePoints': 100,
+        'goodMemorizationPoints': goodPoints,
+        'veryGoodMemorizationPoints': veryGoodPoints,
+        'excellentMemorizationPoints': excellentPoints,
+        'quranCertificatePoints': certificatePoints,
       },
     );
     final id = asInt(json['id']);
@@ -2705,7 +2982,9 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
       }
       final results = asMapList(json['results']);
       if (results.isNotEmpty) {
-        return [for (final item in results) asInt(item['studentId'] ?? item['id'])];
+        return [
+          for (final item in results) asInt(item['studentId'] ?? item['id']),
+        ];
       }
       return const [];
     } on ApiException catch (error) {
@@ -2713,9 +2992,7 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
           error.statusCode == 404 ||
           error.statusCode == 405 ||
           error.statusCode == 422) {
-        return [
-          for (final row in await teamStudents(teamId)) row.id,
-        ];
+        return [for (final row in await teamStudents(teamId)) row.id];
       }
       rethrow;
     }
@@ -2896,8 +3173,11 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   // ── Content writes ──────────────────────────────────────────────────────
 
   @override
-  Future<void> addSubject(String name, String? book) async {
-    await postMap(ApiEndpoints.subjects, data: {'name': name, 'book': ?book});
+  Future<void> addSubject(String name, String? book, {int? levelId}) async {
+    await postMap(
+      ApiEndpoints.subjects,
+      data: {'name': name, 'book': ?book, 'levelId': levelId},
+    );
     _subjectsRaw = null;
   }
 
@@ -2934,10 +3214,15 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   }
 
   @override
-  Future<void> updateSubject(int id, String name, String? book) async {
+  Future<void> updateSubject(
+    int id,
+    String name,
+    String? book, {
+    int? levelId,
+  }) async {
     await patchMap(
       ApiEndpoints.subjectDetail(id),
-      data: {'name': name, 'book': book},
+      data: {'name': name, 'book': book, 'levelId': levelId},
     );
     _subjectsRaw = null;
   }
@@ -3295,7 +3580,9 @@ class AdminApiRepository extends ApiRepositoryBase implements AdminRepository {
   @override
   Future<int?> requestFullExport() async {
     final json = await postMap(ApiEndpoints.exportsFull);
-    return json['id'] == null ? null : asInt(json['id']);
+    // The backend returns `exportId` (legacy `id` kept as a fallback).
+    final rawId = json['exportId'] ?? json['id'];
+    return rawId == null ? null : asInt(rawId);
   }
 
   @override

@@ -26,7 +26,10 @@ import '../widgets/absence_notice_sheet.dart';
 import '../widgets/attendance_status_chip.dart';
 import '../widgets/course_metrics_panel.dart';
 import '../widgets/selection_action_bar.dart';
+import '../widgets/session_record_actions.dart';
 import '../widgets/session_records_section.dart';
+import '../sheets/session_record_edit_sheet.dart';
+import '../sheets/student_session_records_sheet.dart';
 import '../widgets/session_setup_sheet.dart';
 import '../widgets/sort_sheet.dart';
 import '../widgets/student_selection.dart';
@@ -279,7 +282,11 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                                     (bundle) => bundle.records,
                                   ),
                                   builder: (context, records) =>
-                                      SessionRecordsSection(records: records),
+                                      SessionRecordsSection(
+                                        records: records,
+                                        onEdit: _editRecord,
+                                        onDelete: _deleteRecord,
+                                      ),
                                 ),
                               ],
                             ],
@@ -1142,16 +1149,25 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       if (view.tests > 0) '${formatNumber(view.tests)} اختبار',
     ];
     final statLine = statParts.isEmpty ? 'لا سجلات' : statParts.join(' · ');
-    final row = _memberAsRow(m);
+    final record = _memberAsRow(m);
+    final canViewRecords =
+        canViewModule(context, 'memorization') ||
+        canViewModule(context, 'recitation') ||
+        canViewModule(context, 'matn') ||
+        canViewModule(context, 'points');
 
-    void toggle() => _selection.toggle(m.studentId, row);
+    void toggle() => _selection.toggle(m.studentId, record);
 
     return InkWell(
       key: ValueKey('session-member-${m.studentId}'),
       borderRadius: BorderRadius.circular(tokens.radiusSmall),
       onTap: selecting
           ? toggle
-          : (canEdit && !pending ? () => _editAttendance(data, m) : null),
+          : (canViewRecords
+                ? () => _openStudentRecords(data, m)
+                : (canEdit && !pending
+                      ? () => _editAttendance(data, m)
+                      : null)),
       onLongPress: selecting
           ? toggle
           : (onLongPressOverride ?? () => _beginSelection(view)),
@@ -1235,17 +1251,93 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                   dense: true,
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  Icons.chevron_left,
-                  size: 16,
-                  color: tokens.borderStructural,
-                ),
+                if (canEdit && !pending)
+                  SizedBox(
+                    width: 28,
+                    height: 20,
+                    child: IconButton(
+                      key: ValueKey(
+                        'session-member-attendance-${m.studentId}',
+                      ),
+                      tooltip: 'تعديل الحضور',
+                      padding: EdgeInsets.zero,
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size(28, 20),
+                        maximumSize: const Size(28, 20),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(
+                        Icons.how_to_reg_outlined,
+                        size: 18,
+                        color: tokens.textMuted,
+                      ),
+                      onPressed: () => _editAttendance(data, m),
+                    ),
+                  )
+                else
+                  Icon(
+                    Icons.chevron_left,
+                    size: 16,
+                    color: tokens.borderStructural,
+                  ),
               ],
             ],
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _openStudentRecords(
+    _AttendanceData data,
+    AdminSessionMember m,
+  ) async {
+    final records = data.records
+        .where((r) => r.studentId == m.studentId)
+        .toList();
+    await showStudentSessionRecordsSheet(
+      context,
+      sessionId: widget.sessionId,
+      studentId: m.studentId,
+      studentName: m.name,
+      initialRecords: records,
+      onChanged: _reload,
+      attendancePresent: m.present,
+    );
+  }
+
+  Future<void> _editRecord(AdminSessionRecord record) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final saved = await showSessionRecordEditSheet(context, record: record);
+    if (saved != true || !mounted) return;
+    _reload();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('تم تعديل السجل')));
+  }
+
+  Future<void> _deleteRecord(AdminSessionRecord record) async {
+    final confirmed = await confirmDeleteSessionRecord(context, record);
+    if (!confirmed || !mounted) return;
+    final repo = AdminRepositoryScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await deleteSessionRecord(repo, record);
+      if (!mounted) return;
+      _reload();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('تم حذف السجل')));
+    } catch (error) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(content: Text(sessionRecordErrorText(error))),
+        );
+    }
   }
 
   Future<void> _editAttendance(

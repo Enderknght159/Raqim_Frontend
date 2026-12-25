@@ -6,6 +6,8 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
+import '../../../excel/domain/excel_access.dart';
+import '../../../excel/domain/excel_labels.dart' show excelScreenTitle;
 
 /// E10 — System tab: tools + admin groups.
 class AdminSystemScreen extends StatelessWidget {
@@ -14,14 +16,9 @@ class AdminSystemScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final profile = currentProfile(context);
-    final canImport =
-        profile == null || profile.isAdmin || profile.canView('imports');
-    final canExport =
-        profile == null ||
-        profile.isAdmin ||
-        profile.canExport('students') ||
-        profile.canExport('attendance') ||
-        hasAnyAbility(context, const ['messagesExport', 'barcodeExport']);
+    // Excel center: admins always; others only with `excelImportExport`.
+    // Standalone tests without an AuthCubit (profile == null) stay permissive.
+    final canExcel = profile == null || profileCanAccessExcel(profile);
     final canUsers =
         profile == null || hasAnyAbility(context, const ['userManagement']);
     final canAudit =
@@ -32,17 +29,11 @@ class AdminSystemScreen extends StatelessWidget {
     final isAdmin = profile == null || profile.isAdmin;
 
     final tools = [
-      if (canImport)
+      if (canExcel)
         (
-          icon: Icons.file_download_outlined,
-          label: 'الاستيراد',
-          path: '/admin/import',
-        ),
-      if (canExport)
-        (
-          icon: Icons.file_upload_outlined,
-          label: 'التصدير',
-          path: '/admin/tools',
+          icon: Icons.import_export_outlined,
+          label: excelScreenTitle,
+          path: '/admin/excel',
         ),
     ];
     final management = [

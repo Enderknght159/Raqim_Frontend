@@ -497,7 +497,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'الأنواع: ولي الأمر · الطالب · أرضي (BR-622)',
+                'الأنواع: ولي الأمر · الطالب · أرضي',
                 style: TextStyle(color: tokens.textMuted),
               ),
               const SizedBox(height: 16),

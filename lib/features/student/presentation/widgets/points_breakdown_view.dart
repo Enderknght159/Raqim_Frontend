@@ -8,6 +8,8 @@ import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/student_stats.dart';
+import '../../domain/transaction_type_style.dart';
+import 'transaction_type_badge.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// Full-page «محصلة النقاط» (student + admin student view): two hero
@@ -28,6 +30,19 @@ class PointsBreakdownView extends StatelessWidget {
     final transactions = [...bundle.transactions]
       ..sort((a, b) => b.date.compareTo(a.date));
     final expanded = ResponsiveScope.of(context).isExpanded;
+    final rewardStyle = TransactionTypeStyle.of(TransactionType.reward, tokens);
+    final penaltyStyle = TransactionTypeStyle.of(
+      TransactionType.penalty,
+      tokens,
+    );
+    final purchaseStyle = TransactionTypeStyle.of(
+      TransactionType.purchase,
+      tokens,
+    );
+    final collectionStyle = TransactionTypeStyle.of(
+      TransactionType.collection,
+      tokens,
+    );
 
     return ResponsivePage(
       maxWidth: 1100,
@@ -80,29 +95,29 @@ class PointsBreakdownView extends StatelessWidget {
                 value: b.matn,
               ),
               _PointTile(
-                icon: Icons.add_circle_outline,
-                color: tokens.brand,
+                icon: rewardStyle.icon,
+                color: rewardStyle.color,
                 label: 'المكافآت',
                 // دخل/صرف يُجمع هنا (لا يظهر بندًا منفصلًا).
                 value: b.reward + b.incomeExpense,
               ),
               _PointTile(
-                icon: Icons.remove_circle_outline,
-                color: tokens.danger,
+                icon: penaltyStyle.icon,
+                color: penaltyStyle.color,
                 label: 'العقوبات',
                 value: -b.penalty,
               ),
               _PointTile(
-                icon: Icons.shopping_bag_outlined,
-                color: tokens.reward,
+                icon: purchaseStyle.icon,
+                color: purchaseStyle.color,
                 label: 'الشراء',
                 // دخل/صرف يُجمع هنا أيضًا (لا يظهر بندًا منفصلًا).
                 value: -(b.purchase + b.incomeExpense),
-                valueColor: tokens.rewardText,
+                valueColor: purchaseStyle.textColor,
               ),
               _PointTile(
-                icon: Icons.savings_outlined,
-                color: tokens.info,
+                icon: collectionStyle.icon,
+                color: collectionStyle.color,
                 label: 'التحصيل',
                 value: b.collection,
               ),
@@ -221,26 +236,19 @@ class PointsBreakdownView extends StatelessWidget {
 
   Widget _transactionRow(BuildContext context, StudentTransaction t) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final color = _txColor(t.type, tokens);
+    final style = TransactionTypeStyle.of(t.type, tokens);
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
-      leading: Icon(_txIcon(t.type), color: color, size: 20),
-      title: Text(t.type.arabic),
+      leading: TransactionTypeIcon(type: t.type, size: 20),
+      title: Text(style.label),
       subtitle: Text(
         '${t.description == null || t.description!.isEmpty ? formatDate(t.date) : t.description!} · ${formatDate(t.date)}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: tokens.textMuted, fontSize: 13),
       ),
-      trailing: Text(
-        _txSigned(t.type, t.pointsValue),
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-          color: color,
-        ),
-      ),
+      trailing: PointsValue(type: t.type, value: t.pointsValue, fontSize: 15),
     );
   }
 
@@ -354,28 +362,4 @@ class _PointTile extends StatelessWidget {
       ),
     );
   }
-}
-
-IconData _txIcon(TransactionType t) => switch (t) {
-  TransactionType.reward => Icons.add_circle_outline,
-  TransactionType.penalty => Icons.remove_circle_outline,
-  TransactionType.purchase => Icons.shopping_bag_outlined,
-  TransactionType.collection => Icons.savings_outlined,
-  TransactionType.incomeExpense => Icons.swap_horiz,
-};
-
-Color _txColor(TransactionType t, AppTokens tokens) => switch (t) {
-  TransactionType.penalty => tokens.danger,
-  TransactionType.purchase => tokens.reward,
-  _ => tokens.brand,
-};
-
-String _txSigned(TransactionType t, int value) {
-  final v = value.abs();
-  return switch (t) {
-    TransactionType.reward ||
-    TransactionType.collection ||
-    TransactionType.incomeExpense => '+$v',
-    _ => '-$v',
-  };
 }

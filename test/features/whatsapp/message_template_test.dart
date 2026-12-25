@@ -108,8 +108,54 @@ void main() {
         '{{course}}',
         '{{points}}',
         '{{pages}}',
+        '{{username}}',
+        '{{password}}',
+        '{{appLink}}',
       ]);
       expect(MessageTemplate.tokens.first.label, 'الاسم');
+    });
+
+    test('renders credentials placeholders and missing values safely', () {
+      const data = MessageTemplateData(
+        name: 'أحمد',
+        username: 'frq-1',
+        password: '0991234567',
+        appLink: 'https://raqim.app/download',
+      );
+      const body =
+          '{{name}}\n{{username}}\n{{password}}\n{{appLink}}\n{{username}}';
+      expect(
+        MessageTemplate.render(body, data),
+        'أحمد\nfrq-1\n0991234567\nhttps://raqim.app/download\nfrq-1',
+      );
+      expect(
+        MessageTemplate.render(
+          '{{username}}|{{password}}|{{appLink}}',
+          const MessageTemplateData(),
+        ),
+        '||',
+      );
+    });
+
+    test('default credentials template carries children, mosque and link', () {
+      final template = MessageTemplate.credentialsTemplate(
+        mosqueName: 'جامع الفرقان',
+      );
+      expect(template, contains('جامع الفرقان'));
+      expect(template, contains('{children}'));
+      expect(template, contains('{{appLink}}'));
+      expect(MessageTemplate.credentialsTitle, 'بيانات الدخول');
+      final child = MessageTemplate.render(
+        MessageTemplate.credentialsChildBlock,
+        const MessageTemplateData(
+          name: 'أحمد',
+          username: 'frq-1',
+          password: '0991234567',
+        ),
+      );
+      expect(child, contains('أحمد'));
+      expect(child, contains('frq-1'));
+      expect(child, contains('0991234567'));
     });
   });
 }

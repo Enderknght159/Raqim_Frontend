@@ -24,7 +24,7 @@ class AdminToolsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              'التصدير سياقي: يظهر زر «تصدير» داخل كل قائمة/تقرير لتنزيل النتائج المفلترة (xlsx).',
+              'التصدير السياقي: يظهر زر «تصدير» داخل كل قائمة/تقرير لتنزيل النتائج المفلترة بصيغة Excel. ولتصدير كيان محدد أو نسخة شاملة واستيراد الملفات استخدم «الاستيراد والتصدير» من شاشة النظام.',
               style: Theme.of(
                 context,
               ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),

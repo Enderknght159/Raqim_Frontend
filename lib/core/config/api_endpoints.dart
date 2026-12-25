@@ -5,6 +5,7 @@
 abstract class ApiEndpoints {
   // ── Auth & policy ───────────────────────────────────────────────────────
   static const String login = '/auth/login';
+  static const String authLookup = '/auth/lookup';
   static const String refresh = '/auth/refresh';
   static const String logout = '/auth/logout';
   static const String changePassword = '/auth/change-password';
@@ -43,6 +44,9 @@ abstract class ApiEndpoints {
   static const String studentsBarcodes = '/students/barcodes';
   static const String searchStudents = '/search/students';
   static const String phones = '/phones';
+  static const String studentCredentialsPreview =
+      '/students/credentials/preview';
+  static const String studentCredentialsReset = '/students/credentials/reset';
 
   static String studentDetail(int id) => '$students/$id';
   static String studentOverview(int id) => '$students/$id/overview';
@@ -129,6 +133,9 @@ abstract class ApiEndpoints {
   static const String tajweedRatings = '/tajweed-ratings';
   static const String matnRecitations = '/matn-recitations';
   static const String quranPageUnits = '/quran/page-units';
+  static const String levels = '/levels';
+
+  static String levelDetail(int id) => '$levels/$id';
 
   static String teamType(int id) => '$teamTypes/$id';
   static String teacherDetail(int id) => '$teachers/$id';
@@ -179,6 +186,8 @@ abstract class ApiEndpoints {
   static String reportCoursePointsRanking(int id) =>
       '$reports/course/$id/points-ranking';
   static String reportCourseTotal(int id) => '$reports/course/$id/total';
+  static String courseAttendanceSeries(int id) =>
+      '$reports/course/$id/attendance-series';
   static String reportStudentAttendance(int id) =>
       '$reports/student/$id/attendance';
   static String reportStudentPoints(int id) => '$reports/student/$id/points';
@@ -200,6 +209,9 @@ abstract class ApiEndpoints {
   static const String exportsFull = '/exports/full';
   static const String imports = '/imports';
   static const String importsUpload = '/imports/upload';
+  static const String excelEntities = '/excel/entities';
+
+  static String importTemplate(String entity) => '/imports/template/$entity';
 
   static String exportDetail(int id) => '$exports/$id';
   static String exportDownload(int id) => '$exports/$id/download';
@@ -252,6 +264,8 @@ abstract class ApiEndpoints {
   static const String platformAudit = '/platform/audit';
 
   static String platformApplication(int id) => '$platformApplications/$id';
+  static String platformApplicationStatus(int id) =>
+      '$platformApplications/$id/status';
   static String platformMosque(int id) => '$platformMosques/$id';
   static String platformMosqueDeletion(int id) =>
       '$platformMosques/$id/deletion';
@@ -260,4 +274,9 @@ abstract class ApiEndpoints {
   static String platformAdminResetPassword(int id) =>
       '/platform/admins/$id/reset-password';
   static String platformPolicy(int id) => '$platformPolicies/$id';
+
+  // ── Public (unauthenticated) ────────────────────────────────────────────
+  static const String publicApp = '/public/app';
+
+  static String publicLink(String token) => '/public/links/$token';
 }

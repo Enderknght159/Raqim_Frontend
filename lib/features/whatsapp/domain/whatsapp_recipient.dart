@@ -8,6 +8,7 @@ class WhatsAppRecipient {
     this.childrenNames = const [],
     this.message,
     this.linkUrl,
+    this.sensitive = false,
   });
 
   final int? studentId;
@@ -19,6 +20,9 @@ class WhatsAppRecipient {
   final String? message;
   final String? linkUrl;
 
+  /// Carries secrets (e.g. credentials): never persist [message] to disk.
+  final bool sensitive;
+
   WhatsAppRecipient copyWith({
     int? studentId,
     List<int>? studentIds,
@@ -28,6 +32,7 @@ class WhatsAppRecipient {
     List<String>? childrenNames,
     String? message,
     String? linkUrl,
+    bool? sensitive,
   }) {
     return WhatsAppRecipient(
       studentId: studentId ?? this.studentId,
@@ -38,6 +43,7 @@ class WhatsAppRecipient {
       childrenNames: childrenNames ?? this.childrenNames,
       message: message ?? this.message,
       linkUrl: linkUrl ?? this.linkUrl,
+      sensitive: sensitive ?? this.sensitive,
     );
   }
 
@@ -48,8 +54,9 @@ class WhatsAppRecipient {
     'phoneLabel': phoneLabel,
     'phoneE164': phoneE164,
     'childrenNames': childrenNames,
-    'message': message,
+    'message': sensitive ? null : message,
     'linkUrl': linkUrl,
+    if (sensitive) 'sensitive': true,
   };
 
   factory WhatsAppRecipient.fromJson(Map<String, dynamic> json) {
@@ -71,6 +78,7 @@ class WhatsAppRecipient {
       },
       message: _optionalString(json['message']),
       linkUrl: _optionalString(json['linkUrl']),
+      sensitive: json['sensitive'] == true,
     );
   }
 }

@@ -148,6 +148,16 @@ abstract class AdminRepository {
   Future<List<AdminContentItem>> distributables();
   Future<List<AdminContentItem>> matns();
 
+  // ── Levels (module `exams`) ─────────────────────────────────────────────
+  Future<List<AdminLevel>> levels() =>
+      throw UnimplementedError('levels is not implemented');
+  Future<void> addLevel(String name, {int? order, String? note}) =>
+      throw UnimplementedError('addLevel is not implemented');
+  Future<void> updateLevel(int id, String name, {int? order, String? note}) =>
+      throw UnimplementedError('updateLevel is not implemented');
+  Future<void> deleteLevel(int id) =>
+      throw UnimplementedError('deleteLevel is not implemented');
+
   // ── Change requests / audit / notifications ─────────────────────────────
   Future<List<AdminChangeRequest>> changeRequests();
   Future<
@@ -256,8 +266,48 @@ abstract class AdminRepository {
     required int teacherId,
   });
 
+  // ── Session record edit / delete ────────────────────────────────────────
+  Future<void> updateMemorization(
+    int id, {
+    int? rating,
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) => throw UnimplementedError('updateMemorization is not implemented');
+  Future<void> deleteMemorization(int id) =>
+      throw UnimplementedError('deleteMemorization is not implemented');
+  Future<void> updateRecitation(
+    int id, {
+    int? reciterId,
+    String? note,
+    DateTime? date,
+  }) => throw UnimplementedError('updateRecitation is not implemented');
+  Future<void> deleteRecitation(int id) =>
+      throw UnimplementedError('deleteRecitation is not implemented');
+  Future<void> updateMatnRecitation(int id, {int? lastVerse, int? teacherId}) =>
+      throw UnimplementedError('updateMatnRecitation is not implemented');
+  Future<void> deleteMatnRecitation(int id) =>
+      throw UnimplementedError('deleteMatnRecitation is not implemented');
+  Future<void> updateTransaction(
+    int id, {
+    String? type,
+    int? pointsValue,
+    String? description,
+    DateTime? date,
+  }) => throw UnimplementedError('updateTransaction is not implemented');
+  Future<void> deleteTransaction(int id) =>
+      throw UnimplementedError('deleteTransaction is not implemented');
+
   // ── Courses ─────────────────────────────────────────────────────────────
-  Future<int> addCourse(String name, DateTime start, DateTime end);
+  Future<int> addCourse(
+    String name,
+    DateTime start,
+    DateTime end, {
+    int goodPoints = 5,
+    int veryGoodPoints = 10,
+    int excellentPoints = 15,
+    int certificatePoints = 100,
+  });
   Future<void> updateCourse(
     int id, {
     required String name,
@@ -361,7 +411,7 @@ abstract class AdminRepository {
   Future<void> removeTeamTeacher(int teamId);
 
   // ── Content writes ──────────────────────────────────────────────────────
-  Future<void> addSubject(String name, String? book);
+  Future<void> addSubject(String name, String? book, {int? levelId});
   Future<void> addDistributable(String name, String? note);
   Future<void> updateMatn(
     int id,
@@ -370,7 +420,12 @@ abstract class AdminRepository {
     int totalVerses,
   );
   Future<void> deleteMatn(int id);
-  Future<void> updateSubject(int id, String name, String? book);
+  Future<void> updateSubject(
+    int id,
+    String name,
+    String? book, {
+    int? levelId,
+  });
   Future<void> deleteSubject(int id);
   Future<void> updateDistributable(int id, String name, String? note);
   Future<void> deleteDistributable(int id);

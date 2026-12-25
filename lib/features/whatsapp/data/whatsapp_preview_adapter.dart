@@ -409,8 +409,7 @@ class WhatsAppPreviewAdapter {
       'purchase' => 'شراء',
       'collection' => 'تحصيل',
       'incomeExpense' || 'income_expense' => 'دخل صرف',
-      '' => 'معاملة',
-      _ => raw,
+      _ => 'معاملة',
     };
   }
 

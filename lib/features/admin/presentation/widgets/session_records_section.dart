@@ -3,24 +3,52 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/rating_bar.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/permissions.dart';
 import '../../../student/domain/models/student_models.dart';
+import '../../../student/presentation/widgets/transaction_type_badge.dart';
 import '../../domain/admin_models.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'session_record_actions.dart';
 
 /// E3 «سجلات الجلسة»: the records written in this session grouped into
-/// memorization · matn · transactions, with a short preview and «عرض الكل».
+/// memorization · recitation · matn · transactions, with a short preview and
+/// «عرض الكل».
 ///
-/// Rows are icon-first: the repeated words baked into the backend titles
-/// («حفظ صفحة», «تقييم», «البيت», «نقطة» …) are stripped and replaced by an
-/// icon + value, so nothing is said twice.
+/// Rows are icon-first and read the structured fields (`editable`,
+/// `transactionType`, `pointsValue`) instead of parsing the backend titles.
+/// Edit/delete actions are shown per record only when the caller passes the
+/// matching callback AND the profile holds `update`/`delete` for the kind's
+/// module (memorization · recitation · matn · points).
 class SessionRecordsSection extends StatelessWidget {
-  const SessionRecordsSection({super.key, required this.records});
+  const SessionRecordsSection({
+    super.key,
+    required this.records,
+    this.onEdit,
+    this.onDelete,
+    this.emptyText = 'لا سجلات في هذه الجلسة',
+  });
 
   final List<AdminSessionRecord> records;
+  final ValueChanged<AdminSessionRecord>? onEdit;
+  final ValueChanged<AdminSessionRecord>? onDelete;
+  final String emptyText;
 
   static const int _groupPreview = 2;
+
+  bool _canEdit(BuildContext context, AdminSessionRecord r) {
+    final module = sessionRecordModule(r.kind);
+    if (module == null || onEdit == null) return false;
+    return canEditModule(context, module);
+  }
+
+  bool _canDelete(BuildContext context, AdminSessionRecord r) {
+    final module = sessionRecordModule(r.kind);
+    if (module == null || onDelete == null) return false;
+    return canDeleteModule(context, module);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +78,7 @@ class SessionRecordsSection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
-                'لا سجلات في هذه الجلسة',
+                emptyText,
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
             )
@@ -71,13 +99,19 @@ class SessionRecordsSection extends StatelessWidget {
   }
 
   List<_RecordGroup> _groups(AppTokens tokens) {
-    const known = {'memorization', 'matn', 'transaction'};
+    const known = {'memorization', 'recitation', 'matn', 'transaction'};
     return [
       _RecordGroup(
         title: 'الحفظ',
         icon: Icons.menu_book,
         color: tokens.brand,
         items: _itemsOf('memorization'),
+      ),
+      _RecordGroup(
+        title: 'التلاوات',
+        icon: Icons.record_voice_over_outlined,
+        color: tokens.info,
+        items: _itemsOf('recitation'),
       ),
       _RecordGroup(
         title: 'المتون',
@@ -127,7 +161,8 @@ class SessionRecordsSection extends StatelessWidget {
     );
   }
 
-  /// Single-line record row: student name first, then icon + value metrics.
+  /// Single-line record row: student name first, then icon + value metrics,
+  /// plus a ⋮ menu only when edit/delete is allowed for this record.
   Widget _row(
     BuildContext context,
     AdminSessionRecord r, {
@@ -135,6 +170,8 @@ class SessionRecordsSection extends StatelessWidget {
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final metrics = _metrics(context, r, tokens);
+    final canEdit = _canEdit(context, r);
+    final canDelete = _canDelete(context, r);
     final detail = showDetail ? _detailOf(r) : null;
     final row = Row(
       children: [
@@ -151,6 +188,10 @@ class SessionRecordsSection extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         ...metrics,
+        if (canEdit || canDelete) ...[
+          const SizedBox(width: 2),
+          _actionsMenu(context, r, canEdit: canEdit, canDelete: canDelete),
+        ],
       ],
     );
     if (detail == null) {
@@ -179,27 +220,93 @@ class SessionRecordsSection extends StatelessWidget {
     );
   }
 
-  /// Builds the compact icon + value pairs for one record, stripping the
-  /// repeated prefix words carried by the backend titles.
+  Widget _actionsMenu(
+    BuildContext context,
+    AdminSessionRecord r, {
+    required bool canEdit,
+    required bool canDelete,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: PopupMenuButton<_RecordAction>(
+        key: ValueKey('record-menu-${r.kind}-${r.id ?? 0}'),
+        tooltip: 'إجراءات السجل',
+        padding: EdgeInsets.zero,
+        iconSize: 18,
+        icon: Icon(Icons.more_vert, size: 18, color: tokens.textMuted),
+        onSelected: (action) {
+          switch (action) {
+            case _RecordAction.edit:
+              onEdit?.call(r);
+            case _RecordAction.delete:
+              onDelete?.call(r);
+          }
+        },
+        itemBuilder: (context) => [
+          if (canEdit)
+            const PopupMenuItem(
+              value: _RecordAction.edit,
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.edit_outlined, size: 18),
+                title: Text('تعديل'),
+              ),
+            ),
+          if (canDelete)
+            PopupMenuItem(
+              value: _RecordAction.delete,
+              child: ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.delete_outline, size: 18, color: tokens.danger),
+                title: Text(
+                  'حذف',
+                  style: TextStyle(color: tokens.danger),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Builds the compact icon + value pairs for one record from the structured
+  /// fields. Title/subtitle parsing is only a fallback for legacy rows that
+  /// carry no `editable`.
   List<Widget> _metrics(
     BuildContext context,
     AdminSessionRecord r,
     AppTokens tokens,
   ) {
+    final e = r.editable;
     switch (r.kind) {
       case 'memorization':
-        final page = _firstNumber(r.title);
-        final rating = _firstNumber(r.subtitle);
+        final page = e?.page ?? (e == null ? _firstNumber(r.title) : null);
+        final rating = e?.rating ?? (e == null ? _firstNumber(r.subtitle) : null);
+        final level = rating == null ? null : _ratingLevel(rating);
         return [
           _metric(
             context,
             icon: Icons.menu_book_outlined,
             color: tokens.brand,
-            text: page == null ? r.title : formatNumber(page),
-            tooltip: r.title,
-            maxWidth: page == null ? 120 : 46,
+            text: page == null ? 'حفظ' : formatNumber(page),
+            tooltip: page == null ? 'حفظ' : 'صفحة ${formatNumber(page)}',
+            maxWidth: page == null ? 40 : 46,
           ),
-          if (rating != null) ...[
+          if (level != null) ...[
+            const SizedBox(width: 10),
+            _metric(
+              context,
+              icon: level.icon,
+              color: tokens.reward,
+              text: level.label,
+              tooltip: 'التقييم: ${level.label}',
+              maxWidth: 68,
+            ),
+          ] else if (rating != null) ...[
             const SizedBox(width: 10),
             _metric(
               context,
@@ -211,18 +318,35 @@ class SessionRecordsSection extends StatelessWidget {
             ),
           ],
         ];
+      case 'recitation':
+        final page = e?.page ?? (e == null ? _firstNumber(r.title) : null);
+        return [
+          _metric(
+            context,
+            icon: Icons.record_voice_over_outlined,
+            color: tokens.info,
+            text: page == null ? 'تلاوة' : formatNumber(page),
+            tooltip: page == null ? 'تلاوة' : 'تلاوة صفحة ${formatNumber(page)}',
+            maxWidth: page == null ? 52 : 46,
+          ),
+        ];
       case 'matn':
+        final name = _matnName(r);
         final parts = r.title.split('—');
-        final name = parts.first.trim();
-        final verseSource = parts.length > 1 ? parts.sublist(1).join('—') : '';
-        final verse = _firstNumber(verseSource);
+        final legacyVerse = e == null
+            ? (_firstNumber(r.subtitle) ??
+                  _firstNumber(
+                    parts.length > 1 ? parts.sublist(1).join('—') : r.title,
+                  ))
+            : null;
+        final verse = e?.lastVerse ?? legacyVerse;
         return [
           _metric(
             context,
             icon: Icons.format_quote_outlined,
             color: tokens.accentMatn,
-            text: name.isEmpty ? r.title : name,
-            tooltip: 'المتن: ${name.isEmpty ? r.title : name}',
+            text: name,
+            tooltip: 'المتن: $name',
             maxWidth: 118,
           ),
           if (verse != null) ...[
@@ -232,41 +356,32 @@ class SessionRecordsSection extends StatelessWidget {
               icon: Icons.format_list_numbered,
               color: tokens.accentMatnText,
               text: formatNumber(verse),
-              tooltip: 'آخر بيت',
+              tooltip: 'آخر بيت: ${formatNumber(verse)}',
               maxWidth: 46,
             ),
           ],
         ];
       case 'transaction':
-        final parts = r.title.split('·');
-        final typeLabel = parts.length > 1 ? parts.first.trim() : '';
-        final points = _firstNumber(
-          parts.length > 1 ? parts.sublist(1).join('·') : r.title,
-        );
-        if (typeLabel.isEmpty) {
+        final legacy = _legacyTransaction(r);
+        final type = r.transactionType ?? e?.transactionType ?? legacy.type;
+        final points = r.pointsValue ?? e?.pointsValue ?? legacy.points;
+        if (type == null) {
           return [
             _metric(
               context,
               icon: Icons.payments_outlined,
               color: tokens.reward,
-              text: points == null ? r.title : _signedPoints('', points),
+              text: points == null ? r.title : formatNumber(points),
               tooltip: r.title,
               maxWidth: points == null ? 120 : 52,
             ),
           ];
         }
         return [
-          _metric(
-            context,
-            icon: Icons.payments_outlined,
-            color: tokens.reward,
-            text: typeLabel,
-            tooltip: 'المعاملة: $typeLabel',
-            maxWidth: 94,
-          ),
+          TransactionTypeBadge(type: type, compact: true),
           if (points != null) ...[
             const SizedBox(width: 10),
-            _pointsLabel(context, tokens, typeLabel, points),
+            PointsValue(type: type, value: points, fontSize: 12),
           ],
         ];
       default:
@@ -319,52 +434,36 @@ class SessionRecordsSection extends StatelessWidget {
     );
   }
 
-  Widget _pointsLabel(
-    BuildContext context,
-    AppTokens tokens,
-    String typeLabel,
-    int points,
-  ) {
-    final type = _transactionTypeOf(typeLabel);
-    final color = type == null
-        ? tokens.textSecondary
-        : _isDeduction(type)
-        ? tokens.dangerText
-        : tokens.brandText;
-    return Tooltip(
-      message: 'النقاط',
-      triggerMode: TooltipTriggerMode.longPress,
-      child: Text(
-        _signedPoints(typeLabel, points),
-        textDirection: TextDirection.ltr,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: color,
-          fontWeight: FontWeight.w800,
-          height: 1.1,
-        ),
-      ),
-    );
-  }
-
-  /// Non-repeated extra line used only in the «عرض الكل» sheet (teacher,
-  /// reciter, transaction description …).
+  /// Non-repeated extra line used only in the «عرض الكل» sheet (note,
+  /// description …).
   String? _detailOf(AdminSessionRecord r) {
+    final e = r.editable;
     final subtitle = r.subtitle.trim();
-    if (subtitle.isEmpty) return null;
     switch (r.kind) {
       case 'memorization':
+        final note = e?.note?.trim();
+        if (note != null && note.isNotEmpty) return note;
+        if (e != null) return null;
         final parts = subtitle
             .split('·')
             .map((p) => p.trim())
             .where((p) => p.isNotEmpty && !p.startsWith('تقييم'))
             .toList();
         return parts.isEmpty ? null : parts.join(' · ');
+      case 'recitation':
+        final note = e?.note?.trim();
+        if (note != null && note.isNotEmpty) return note;
+        if (e != null) return null;
+        return subtitle.isEmpty ? null : subtitle;
       case 'transaction':
-        if (subtitle == 'بدون وصف') return null;
+        final description = e?.description?.trim();
+        if (description != null && description.isNotEmpty) return description;
+        if (e != null) return null;
+        if (subtitle.isEmpty || subtitle == 'بدون وصف') return null;
         final typeLabel = r.title.split('·').first.trim();
         return subtitle == typeLabel ? null : subtitle;
       default:
-        return subtitle;
+        return subtitle.isEmpty ? null : subtitle;
     }
   }
 
@@ -402,7 +501,7 @@ class SessionRecordsSection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'لا سجلات',
+                  emptyText,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
@@ -439,6 +538,22 @@ class SessionRecordsSection extends StatelessWidget {
     );
   }
 
+  static String _matnName(AdminSessionRecord r) {
+    final title = r.title.trim();
+    final dash = title.split('—');
+    var name = dash.first.trim();
+    if (name.startsWith('متن ')) name = name.substring(4).trim();
+    if (name == 'متن') name = '';
+    return name.isEmpty ? 'متن' : name;
+  }
+
+  static RatingLevel? _ratingLevel(int rating) {
+    for (final level in kMemorizationRatingLevels) {
+      if (level.value == rating) return level;
+    }
+    return null;
+  }
+
   static IconData _kindIcon(String kind) => switch (kind) {
     'recitation' => Icons.record_voice_over_outlined,
     'tajweed' => Icons.graphic_eq,
@@ -462,16 +577,24 @@ class SessionRecordsSection extends StatelessWidget {
     return null;
   }
 
-  static bool _isDeduction(TransactionType type) =>
-      type == TransactionType.penalty || type == TransactionType.purchase;
-
-  static String _signedPoints(String typeLabel, int points) {
-    final value = formatNumber(points.abs());
-    final type = _transactionTypeOf(typeLabel);
-    if (type == null) return value;
-    return _isDeduction(type) ? '-$value' : '+$value';
+  /// Fallback for legacy records that predate the structured
+  /// `transactionType` / `pointsValue` fields.
+  static ({TransactionType? type, int? points}) _legacyTransaction(
+    AdminSessionRecord r,
+  ) {
+    final parts = r.title.split('·');
+    final typeLabel = parts.length > 1 ? parts.first.trim() : '';
+    final points = _firstNumber(
+      parts.length > 1 ? parts.sublist(1).join('·') : r.title,
+    );
+    return (
+      type: typeLabel.isEmpty ? null : _transactionTypeOf(typeLabel),
+      points: points,
+    );
   }
 }
+
+enum _RecordAction { edit, delete }
 
 /// Icon + count group header (the group name lives in a Tooltip only).
 class _GroupHeader extends StatelessWidget {
