@@ -8,6 +8,7 @@ import 'core/app_identity/app_icon_service.dart';
 import 'core/config/app_config.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/raqim_type.dart';
 import 'features/admin/data/admin_repository.dart';
 import 'features/admin/presentation/admin_shell.dart';
 import 'features/auth/data/auth_repository.dart';
@@ -69,6 +70,17 @@ class RaqimApp extends StatelessWidget {
               supportedLocales: AppLocalizations.supportedLocales,
               localizationsDelegates: appLocalizationsDelegates(),
               routerConfig: dependencies.router,
+              // TYPOGRAPHY.md: the system text scale is clamped app-wide so
+              // fixed-px type never collapses or explodes across devices.
+              builder: (context, child) {
+                final mq = MediaQuery.of(context);
+                return MediaQuery(
+                  data: mq.copyWith(
+                    textScaler: RaqimType.clampScaler(mq.textScaler),
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+              },
             ),
           ),
         ),

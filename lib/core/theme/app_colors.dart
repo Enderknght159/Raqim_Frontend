@@ -1,58 +1,134 @@
 import 'package:flutter/material.dart';
 
-/// Palette tokens — **light mode only** (dark deferred).
+/// Raqim identity round 6 «و» — colour palette tokens, **light mode only**
+/// (dark deferred).
 ///
-/// Source of truth: `plan/4-design-system/ui-palette.md` (Locked).
-/// Provided by the product owner: brand `#00A572`, info/heading `#004C69`,
-/// reward `#F59E0B`, surfaceSubtle `#F2F2F2`.
+/// Canonical written rule: `CONTRAST.md` at the project root; the code source
+/// of truth for "what text/icon colour sits on which filled surface" is
+/// `raqim_contrast.dart` ([RaqimSurface]).
+///
+/// The rule in one line:
+/// - solid green / blue / red fills -> white content, never ink;
+/// - tints (`greenTint`, `tealTint`, `amberTint`, `dangerTint`, `soft`)
+///   -> dark hue content, never white;
+/// - amber (`reward`) and sun -> ink content, never white;
+/// - `brand` (#00A572) and `greenFab` (#009A6C) only reach 3:1 with white, so
+///   they carry icons / large bold text only — small text on green uses
+///   [greenDeep] (#007E59, 5.09:1).
+///
+/// All surfaces are flat: no shadows, no glow, no gradients.
 class AppColors {
   AppColors._();
 
-  // ── Brand / Quran / success (green) ─────────────────────────────────────
+  // ── Identity «و» — solid fills (white content only) ─────────────────────
+  /// Brand green #00A572 — white on it is 3.17:1: icons / large bold text only.
   static const Color brand = Color(0xFF00A572);
-  static const Color brandPressed = Color(0xFF007A55);
-  static const Color brandText = Color(0xFF007A55);
-  static const Color brandBorder = Color(0xFF5FD0A6);
-  static const Color brandTint = Color(0xFFE6F6F1);
+
+  /// Deep green #007E59 — 5.09:1 with white: the green surface for small text.
+  static const Color greenDeep = Color(0xFF007E59);
+
+  /// FAB green #009A6C — 3.60:1 with white: icon-only floating button.
+  static const Color greenFab = Color(0xFF009A6C);
+
+  /// Primary CTA blue-teal #075E7E — 7.21:1 with white (AAA).
+  static const Color cta = Color(0xFF075E7E);
+
+  /// Deep teal #004C69 — 9.38:1 with white (AAA).
+  static const Color teal = Color(0xFF004C69);
+
+  /// Light teal #0B7194 — 5.52:1 with white.
+  static const Color tealLight = Color(0xFF0B7194);
+
+  /// Danger #B4462A — 5.45:1 with white.
+  static const Color danger = Color(0xFFB4462A);
+
+  /// Amber #F59E0B — light fill: ink content only (6.65:1); white is banned.
+  static const Color amber = Color(0xFFF59E0B);
+
+  /// Sun #FFC94D — light fill: ink content only (9.33:1).
+  static const Color sun = Color(0xFFFFC94D);
+
+  // ── Identity «و» — tints (dark hue content only, never white) ───────────
+  /// Green tint #E6F6F0 — `greenDeep` on it is 4.55:1.
+  static const Color greenTint = Color(0xFFE6F6F0);
+
+  /// Teal tint #DCEEF5 — `teal` on it is 7.86:1.
+  static const Color tealTint = Color(0xFFDCEEF5);
+
+  /// Amber tint #FFF1D5 — `amberDeep` (#845000) on it is 6.01:1.
+  static const Color amberTint = Color(0xFFFFF1D5);
+
+  /// Danger tint #FBEDE8 — `danger` on it is 4.77:1.
+  static const Color dangerTint = Color(0xFFFBEDE8);
+
+  /// Soft neutral #F1F6F3 — `ink2` on it is 6.66:1.
+  static const Color soft = Color(0xFFF1F6F3);
+
+  // ── Brand / Quran / success (green) ─────────────────────────────────────
+  static const Color brandPressed = greenDeep;
+  static const Color brandText = greenDeep;
+  static const Color brandBorder = Color(0xFF8FD9BF);
+  static const Color brandTint = greenTint;
 
   // ── Info / headings (deep teal) ─────────────────────────────────────────
-  static const Color info = Color(0xFF004C69);
-  static const Color infoLight = Color(0xFF2AA5D6);
-  static const Color infoTint = Color(0xFFE5F1F6);
+  static const Color info = teal;
+  static const Color infoLight = tealLight;
+  static const Color infoTint = tealTint;
 
-  // ── Reward (gold) ───────────────────────────────────────────────────────
-  static const Color reward = Color(0xFFF59E0B);
-  static const Color rewardText = Color(0xFFB45309);
+  // ── Reward (amber) ──────────────────────────────────────────────────────
+  static const Color reward = amber;
+  static const Color rewardText = Color(0xFF845000);
 
-  // ── Danger / late (coral) ───────────────────────────────────────────────
-  static const Color danger = Color(0xFFE11D48);
-  static const Color dangerText = Color(0xFFBE123C);
+  // ── Danger / late ───────────────────────────────────────────────────────
+  static const Color dangerText = danger;
 
-  // ── Accent (violet) — matn / tajweed / admin ────────────────────────────
-  static const Color accentMatn = Color(0xFF7C3AED);
-  static const Color accentMatnText = Color(0xFF6D28D9);
+  // ── Accent (teal) — matn / tajweed / admin ──────────────────────────────
+  static const Color accentMatn = tealLight;
+  static const Color accentMatnText = teal;
 
   // ── Surfaces ────────────────────────────────────────────────────────────
-  static const Color surfacePage = Color(0xFFFFFFFF);
+  /// Page background (cream) #F8F6F0 — ink 13.21:1, ink2 6.73:1.
+  static const Color surfacePage = Color(0xFFF8F6F0);
+  static const Color background = surfacePage;
+
+  /// Cards / sheets / fields (paper) #FFFFFF — ink 14.28:1, ink2 7.27:1.
   static const Color surfaceCard = Color(0xFFFFFFFF);
-  static const Color surfaceSubtle = Color(0xFFF2F2F2);
+
+  /// Subtle surface #F1F6F3 (= [soft]).
+  static const Color surfaceSubtle = soft;
 
   // ── Text ────────────────────────────────────────────────────────────────
-  static const Color textPrimary = Color(0xFF3C3C3C);
-  static const Color textSecondary = Color(0xFF4B4B4B);
-  static const Color textMuted = Color(0xFF777777);
+  /// Ink #0E2E3A — primary text (13.21 on background, 14.28 on paper).
+  static const Color textPrimary = Color(0xFF0E2E3A);
+
+  /// Ink2 #3D5B66 — secondary text (6.73 on background, 7.27 on paper).
+  static const Color textSecondary = Color(0xFF3D5B66);
+
+  /// Readable muted #5E747C — 4.56 on background, 4.92 on paper (AA).
+  static const Color textMuted = Color(0xFF5E747C);
+
+  /// Old muted #6F858D — decorative / large text only (3.59 on background,
+  /// 3.88 on paper: fails 4.5 for normal text).
+  static const Color mutedDecorative = Color(0xFF6F858D);
 
   // ── Borders ─────────────────────────────────────────────────────────────
-  static const Color borderStructural = Color(0xFFE5E5E5);
+  /// Structural hairline #E9F0EC (cards, dividers).
+  static const Color borderStructural = Color(0xFFE9F0EC);
 
-  /// Character-art palette (flat, no gradients) — see `ui-palette.md` §2.
+  /// Card / control outline #DCEAE5.
+  static const Color line2 = Color(0xFFDCEAE5);
+
+  /// Stronger outline for outlined buttons / checkboxes #CBE0D8.
+  static const Color line3 = Color(0xFFCBE0D8);
+
+  /// Character-art palette (flat, no gradients) — identity «و» hues.
   static const List<Color> characterArt = [
-    Color(0xFFFFE700), // yellow
-    Color(0xFFF43F5E), // pink
-    Color(0xFF7C3AED), // violet
-    Color(0xFF1CB0F6), // blue
-    Color(0xFF00A572), // green
-    Color(0xFF004C69), // navy
+    sun, // sun
+    amber, // amber
+    danger, // danger
+    tealLight, // teal light
+    brand, // brand green
+    teal, // deep teal
   ];
 
   // ── Backward-compatible aliases (older widgets) ─────────────────────────
@@ -70,5 +146,7 @@ class AppColors {
   static const Color ink = textPrimary;
   static const Color mist = textMuted;
   static const Color fog = surfaceSubtle;
-  static const Color paper = surfacePage;
+
+  /// Identity `paper` = white cards/sheets (keeps the old white value).
+  static const Color paper = surfaceCard;
 }

@@ -3,9 +3,12 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
+import 'raqim_type.dart';
 
-/// Design tokens exposed as a [ThemeExtension]: the semantic palette, radii
-/// and the flat style (no shadows). Light mode only (`ui-palette.md`)).
+/// Design tokens exposed as a [ThemeExtension]: the identity «و» semantic
+/// palette, radii and the flat style (no shadows, no gradients). Light mode
+/// only (dark deferred). The palette mapping and the binding contrast rule
+/// live in `CONTRAST.md` / `app_colors.dart` / `raqim_contrast.dart`.
 class AppTokens extends ThemeExtension<AppTokens> {
   const AppTokens({
     required this.brand,
@@ -101,8 +104,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     borderStructural: AppColors.borderStructural,
     borderInteractive: AppColors.brandBorder,
     radiusSmall: 12,
-    radiusMedium: 12,
-    radiusLarge: 12,
+    radiusMedium: 16,
+    radiusLarge: 22,
   );
 
   @override
@@ -203,143 +206,407 @@ class AppTokens extends ThemeExtension<AppTokens> {
   }
 }
 
-/// Centralised theme factory. **Light is the only active theme** (dark
-/// deferred — see `ui-ux-foundations.md` §2). [dark] is kept as an alias so
-/// older call-sites/tests keep compiling.
+/// Centralised theme factory — identity round 6 «و» (flat: elevation 0,
+/// transparent tints, no shadows or gradients). **Light is the only active
+/// theme** (dark deferred); [dark] is kept as an alias so older call-sites and
+/// tests keep compiling.
+///
+/// The theme is built once and cached: `RaqimApp.build` reads it on every
+/// rebuild. Colours and the contrast rule follow `CONTRAST.md`
+/// (`raqim_contrast.dart` is the code source of truth for content on filled
+/// surfaces); type follows `raqim_type.dart`.
 class AppTheme {
   AppTheme._();
 
-  static ThemeData light() => _build(Brightness.light, AppTokens.light);
+  static final ThemeData _light = _buildLight();
 
-  static ThemeData dark() => light();
+  static ThemeData light() => _light;
 
-  static ThemeData _build(Brightness brightness, AppTokens tokens) {
+  static ThemeData dark() => _light;
+
+  static ThemeData _buildLight() {
+    const tokens = AppTokens.light;
+    const ink = AppColors.textPrimary;
+    const ink2 = AppColors.textSecondary;
+    const white = Colors.white;
+    const transparent = Colors.transparent;
+
     final scheme =
         ColorScheme.fromSeed(
-          seedColor: tokens.brand,
-          brightness: brightness,
+          seedColor: AppColors.brand,
+          brightness: Brightness.light,
         ).copyWith(
-          primary: tokens.brand,
-          onPrimary: Colors.white,
-          secondary: tokens.info,
-          surface: tokens.surfacePage,
-          onSurface: tokens.textPrimary,
-          error: tokens.danger,
+          primary: AppColors.greenDeep,
+          onPrimary: white,
+          primaryContainer: AppColors.greenTint,
+          onPrimaryContainer: AppColors.greenDeep,
+          secondary: AppColors.tealLight,
+          onSecondary: white,
+          secondaryContainer: AppColors.tealTint,
+          onSecondaryContainer: AppColors.teal,
+          tertiary: AppColors.amber,
+          onTertiary: ink,
+          tertiaryContainer: AppColors.amberTint,
+          onTertiaryContainer: AppColors.rewardText,
+          error: AppColors.danger,
+          onError: white,
+          errorContainer: AppColors.dangerTint,
+          onErrorContainer: AppColors.danger,
+          surface: AppColors.background,
+          onSurface: ink,
+          onSurfaceVariant: ink2,
+          outline: AppColors.line2,
+          outlineVariant: AppColors.line3,
+          surfaceContainerLowest: AppColors.surfaceCard,
+          surfaceContainerLow: AppColors.surfaceCard,
+          surfaceContainer: AppColors.soft,
+          surfaceContainerHigh: AppColors.soft,
+          surfaceContainerHighest: AppColors.soft,
+          surfaceTint: transparent,
+          shadow: transparent,
+          scrim: const Color(0x990E2E3A),
         );
 
-    final base = ThemeData(
-      brightness: brightness,
-      colorScheme: scheme,
-      useMaterial3: true,
-      fontFamily: 'Zain',
-      scaffoldBackgroundColor: tokens.surfacePage,
+    final textTheme = RaqimType.textTheme(ink: ink, ink2: ink2);
+
+    final primaryButtonStyle = ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith<Color?>(
+        (states) =>
+            states.contains(WidgetState.disabled) ? AppColors.soft : AppColors.greenDeep,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+        (states) => states.contains(WidgetState.disabled) ? ink2 : white,
+      ),
+      overlayColor: const WidgetStatePropertyAll(Color(0x1FFFFFFF)),
+      elevation: const WidgetStatePropertyAll(0),
+      shadowColor: const WidgetStatePropertyAll(transparent),
+      surfaceTintColor: const WidgetStatePropertyAll(transparent),
+      minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      textStyle: WidgetStatePropertyAll(
+        RaqimType.styleOf(RaqimType.button, color: white),
+      ),
     );
 
-    return base.copyWith(
-      extensions: [tokens],
-      textTheme: _textTheme(base.textTheme, tokens),
-      appBarTheme: AppBarTheme(
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: scheme,
+      fontFamily: RaqimType.fontFamily,
+      scaffoldBackgroundColor: AppColors.surfacePage,
+      splashFactory: InkRipple.splashFactory,
+      textTheme: textTheme,
+      primaryTextTheme: textTheme,
+      extensions: const [tokens],
+      appBarTheme: AppBarThemeData(
+        backgroundColor: AppColors.surfacePage,
+        foregroundColor: ink,
         elevation: 0,
         scrolledUnderElevation: 0,
-        backgroundColor: tokens.surfacePage,
-        foregroundColor: tokens.textPrimary,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
         centerTitle: false,
-        surfaceTintColor: Colors.transparent,
+        titleTextStyle: RaqimType.styleOf(RaqimType.title, color: ink),
       ),
       cardTheme: CardThemeData(
+        color: AppColors.surfaceCard,
         elevation: 0,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusMedium),
+          borderRadius: BorderRadius.circular(tokens.radiusLarge),
+          side: const BorderSide(
+            color: AppColors.borderStructural,
+            width: 1.2,
+          ),
         ),
-        color: tokens.surfaceCard,
       ),
-      dividerTheme: DividerThemeData(
-        color: tokens.borderStructural,
+      dividerTheme: const DividerThemeData(
+        color: AppColors.borderStructural,
         thickness: 1,
         space: 1,
       ),
-      inputDecorationTheme: InputDecorationTheme(
+      inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: tokens.surfaceSubtle,
-        hintStyle: TextStyle(color: tokens.textMuted),
-        labelStyle: TextStyle(color: tokens.textSecondary),
-        prefixIconColor: tokens.textMuted,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          borderSide: BorderSide.none,
+        fillColor: AppColors.surfaceCard,
+        hintStyle: RaqimType.styleOf(RaqimType.bodySm, color: AppColors.textMuted),
+        labelStyle: RaqimType.styleOf(RaqimType.body, color: ink2),
+        prefixIconColor: ink2,
+        suffixIconColor: ink2,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          borderSide: BorderSide(color: tokens.borderStructural),
+        border: _outlineBorder(tokens.radiusMedium, AppColors.line2, 1.2),
+        enabledBorder: _outlineBorder(tokens.radiusMedium, AppColors.line2, 1.2),
+        focusedBorder: _outlineBorder(
+          tokens.radiusMedium,
+          AppColors.greenDeep,
+          2,
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          borderSide: BorderSide(color: tokens.brand, width: 2),
+        errorBorder: _outlineBorder(tokens.radiusMedium, AppColors.danger, 1.5),
+        focusedErrorBorder: _outlineBorder(
+          tokens.radiusMedium,
+          AppColors.danger,
+          1.5,
         ),
       ),
-      chipTheme: base.chipTheme.copyWith(
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.soft,
+        selectedColor: AppColors.brandTint,
+        secondarySelectedColor: AppColors.brandTint,
+        checkmarkColor: AppColors.greenDeep,
+        elevation: 0,
+        pressElevation: 0,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        side: const BorderSide(color: AppColors.line2),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.radiusSmall),
         ),
+        labelStyle: RaqimType.styleOf(RaqimType.buttonSm, color: ink2),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        backgroundColor: ink,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        contentTextStyle: RaqimType.styleOf(RaqimType.bodySm, color: white),
+        actionTextColor: white,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surfaceCard,
+        elevation: 0,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        titleTextStyle: RaqimType.styleOf(RaqimType.h3, color: ink),
+        contentTextStyle: RaqimType.styleOf(RaqimType.body, color: ink2),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surfaceCard,
+        modalBackgroundColor: AppColors.surfaceCard,
+        elevation: 0,
+        modalElevation: 0,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
+        clipBehavior: Clip.antiAlias,
+        showDragHandle: false,
       ),
       navigationBarTheme: NavigationBarThemeData(
         elevation: 0,
-        backgroundColor: tokens.surfacePage,
-        indicatorColor: tokens.brandTint,
-        surfaceTintColor: Colors.transparent,
+        backgroundColor: AppColors.surfaceCard,
+        indicatorColor: AppColors.brandTint,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
+        labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
+          final selected = states.contains(WidgetState.selected);
+          return RaqimType.label
+              .style(color: selected ? AppColors.greenDeep : ink2)
+              .copyWith(
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+              );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            color: selected ? AppColors.greenDeep : ink2,
+            size: RaqimType.iconLg,
+          );
+        }),
+      ),
+      navigationRailTheme: NavigationRailThemeData(
+        elevation: 0,
+        backgroundColor: AppColors.surfaceCard,
+        indicatorColor: AppColors.brandTint,
+        selectedIconTheme: const IconThemeData(
+          color: AppColors.greenDeep,
+          size: RaqimType.iconLg,
+        ),
+        unselectedIconTheme: const IconThemeData(
+          color: ink2,
+          size: RaqimType.iconLg,
+        ),
+        selectedLabelTextStyle: RaqimType.label
+            .style(color: AppColors.greenDeep)
+            .copyWith(fontWeight: FontWeight.w800),
+        unselectedLabelTextStyle: RaqimType.label.style(color: ink2),
+      ),
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: AppColors.surfaceCard,
+        elevation: 0,
+        type: BottomNavigationBarType.fixed,
+        selectedItemColor: AppColors.greenDeep,
+        unselectedItemColor: ink2,
+        selectedIconTheme: const IconThemeData(
+          color: AppColors.greenDeep,
+          size: RaqimType.iconLg,
+        ),
+        unselectedIconTheme: const IconThemeData(
+          color: ink2,
+          size: RaqimType.iconLg,
+        ),
+        selectedLabelStyle: RaqimType.label
+            .style(color: AppColors.greenDeep)
+            .copyWith(fontWeight: FontWeight.w800),
+        unselectedLabelStyle: RaqimType.label.style(color: ink2),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButtonStyle),
+      filledButtonTheme: FilledButtonThemeData(style: primaryButtonStyle),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppColors.mutedDecorative
+                : AppColors.greenDeep,
+          ),
+          backgroundColor: const WidgetStatePropertyAll(transparent),
+          side: WidgetStateProperty.resolveWith<BorderSide?>(
+            (states) => states.contains(WidgetState.disabled)
+                ? const BorderSide(color: AppColors.line2, width: 1.4)
+                : const BorderSide(color: AppColors.line3, width: 1.4),
+          ),
+          elevation: const WidgetStatePropertyAll(0),
+          shadowColor: const WidgetStatePropertyAll(transparent),
+          surfaceTintColor: const WidgetStatePropertyAll(transparent),
+          minimumSize: const WidgetStatePropertyAll(Size(64, 48)),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          textStyle: WidgetStatePropertyAll(RaqimType.styleOf(RaqimType.button)),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppColors.mutedDecorative
+                : AppColors.greenDeep,
+          ),
+          textStyle: WidgetStatePropertyAll(RaqimType.styleOf(RaqimType.button)),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          foregroundColor: WidgetStateProperty.resolveWith<Color?>(
+            (states) => states.contains(WidgetState.disabled)
+                ? AppColors.mutedDecorative
+                : ink2,
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.greenFab,
+        foregroundColor: white,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        disabledElevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        sizeConstraints: const BoxConstraints.tightFor(width: 58, height: 58),
+        extendedTextStyle: RaqimType.styleOf(RaqimType.button, color: white),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.disabled)
+              ? AppColors.mutedDecorative
+              : white,
+        ),
+        trackColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.selected) &&
+                  !states.contains(WidgetState.disabled)
+              ? AppColors.greenDeep
+              : AppColors.soft,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.selected)
+              ? transparent
+              : AppColors.line2,
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.greenDeep
+              : transparent,
+        ),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? BorderSide.none
+              : const BorderSide(color: AppColors.line3, width: 1.6),
+        ),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith<Color?>(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.greenDeep
+              : ink2,
+        ),
+        overlayColor: const WidgetStatePropertyAll(AppColors.surfaceCard),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.greenDeep,
+        linearTrackColor: AppColors.soft,
+        circularTrackColor: AppColors.soft,
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: ink,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        textStyle: RaqimType.styleOf(RaqimType.caption, color: white),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        preferBelow: true,
+        waitDuration: const Duration(milliseconds: 400),
+      ),
+      textSelectionTheme: const TextSelectionThemeData(
+        cursorColor: AppColors.greenDeep,
+        selectionColor: AppColors.brandTint,
+        selectionHandleColor: AppColors.greenDeep,
+      ),
+      listTileTheme: ListTileThemeData(
+        textColor: ink,
+        iconColor: ink2,
+        titleTextStyle: RaqimType.styleOf(RaqimType.body, color: ink),
+        subtitleTextStyle: RaqimType.styleOf(RaqimType.bodySm, color: ink2),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.surfaceCard,
+        elevation: 0,
+        shadowColor: transparent,
+        surfaceTintColor: transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: AppColors.line2),
+        ),
+        textStyle: RaqimType.styleOf(RaqimType.body, color: ink),
       ),
     );
   }
 
-  /// Type scale per `ui-ux-foundations.md` §4:
-  /// caption 13 · body 15 · heading-sm 19 · heading 32 · display 48–64.
-  static TextTheme _textTheme(TextTheme base, AppTokens tokens) {
-    return base.copyWith(
-      bodySmall: base.bodySmall?.copyWith(fontSize: 13, height: 1.5),
-      bodyMedium: base.bodyMedium?.copyWith(fontSize: 15, height: 1.6),
-      bodyLarge: base.bodyLarge?.copyWith(fontSize: 15, height: 1.6),
-      labelLarge: base.labelLarge?.copyWith(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-      titleSmall: base.titleSmall?.copyWith(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-      titleMedium: base.titleMedium?.copyWith(
-        fontSize: 19,
-        fontWeight: FontWeight.w700,
-      ),
-      titleLarge: base.titleLarge?.copyWith(
-        fontSize: 19,
-        fontWeight: FontWeight.w800,
-      ),
-      headlineSmall: base.headlineSmall?.copyWith(
-        fontSize: 24,
-        fontWeight: FontWeight.w800,
-      ),
-      headlineMedium: base.headlineMedium?.copyWith(
-        fontSize: 32,
-        fontWeight: FontWeight.w800,
-      ),
-      headlineLarge: base.headlineLarge?.copyWith(
-        fontSize: 32,
-        fontWeight: FontWeight.w900,
-      ),
-      displayMedium: base.displayMedium?.copyWith(
-        fontSize: 48,
-        fontWeight: FontWeight.w900,
-      ),
-      displayLarge: base.displayLarge?.copyWith(
-        fontSize: 64,
-        fontWeight: FontWeight.w900,
-      ),
-    );
-  }
+  static OutlineInputBorder _outlineBorder(
+    double radius,
+    Color color,
+    double width,
+  ) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(radius),
+    borderSide: BorderSide(color: color, width: width),
+  );
 }
