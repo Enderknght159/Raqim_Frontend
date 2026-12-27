@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -99,22 +106,26 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final repo = AdminRepositoryScope.of(context);
     return Scaffold(
       floatingActionButton: canEditModule(context, 'courses')
           ? FloatingActionButton.extended(
               onPressed: _addCourse,
               elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
+              shape: RaqimRadii.squircle(RaqimRadii.lg),
+              backgroundColor: AppColors.greenDeep,
+              foregroundColor: AppColors.surfaceCard,
+              icon: const RaqimIcon(
+                RaqimIcons.plus,
+                size: 20,
+                color: AppColors.surfaceCard,
               ),
-              backgroundColor: tokens.brand,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add),
-              label: const Text(
+              label: Text(
                 'دورة',
-                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                style: RaqimType.styleOf(
+                  RaqimType.button,
+                  color: AppColors.surfaceCard,
+                ),
               ),
             )
           : null,
@@ -147,7 +158,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
               },
             ),
             const SizedBox(height: 16),
-            const SectionHeader(icon: Icons.school_outlined, title: 'الدورات'),
+            const SectionHeader(iconName: RaqimIcons.book, title: 'الدورات'),
             const SizedBox(height: 8),
             AsyncSection<_CourseCards>(
               cacheKey: 'admin-course-briefs',
@@ -159,20 +170,27 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
               builder: (context, data) {
                 if (data.courses.isEmpty) {
                   return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: Text('لا دورات — أنشئ أول دورة')),
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: EmptyState(
+                      title: 'لا دورات — أنشئ أول دورة',
+                      iconName: RaqimIcons.book,
+                    ),
                   );
                 }
-                return ResponsiveGrid(
-                  minItemWidth: 280,
-                  maxColumns: 3,
-                  children: [
-                    for (var i = 0; i < data.courses.length; i++)
-                      if (data.inline)
-                        _courseCard(context, data.courses[i])
-                      else
-                        _courseCardSection(context, repo, data.courses[i], i),
-                  ],
+                return ListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  itemCount: data.courses.length,
+                  itemBuilder: (context, i) {
+                    final brief = data.courses[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: data.inline
+                          ? _courseCard(context, brief)
+                          : _courseCardSection(context, repo, brief, i),
+                    );
+                  },
                 );
               },
             ),
@@ -215,128 +233,125 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   }
 
   Widget _statsStrip(BuildContext context, GeneralStats s) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final items = <({String label, int value, IconData icon, Color color})>[
+    final items = <({String label, int value, String icon, Color color})>[
       (
         label: 'طلاب',
         value: s.students,
-        icon: Icons.groups_outlined,
-        color: tokens.info,
+        icon: RaqimIcons.users,
+        color: AppColors.teal,
       ),
       (
         label: 'حلقات',
         value: s.teams,
-        icon: Icons.hub_outlined,
-        color: tokens.brand,
+        icon: RaqimIcons.team,
+        color: AppColors.greenDeep,
       ),
       (
         label: 'معلمون',
         value: s.teachers,
-        icon: Icons.school_outlined,
-        color: tokens.accentMatn,
+        icon: RaqimIcons.teacher,
+        color: AppColors.tealLight,
       ),
       (
         label: 'دورات',
         value: s.courses,
-        icon: Icons.menu_book_outlined,
-        color: tokens.infoLight,
+        icon: RaqimIcons.book,
+        color: AppColors.greenDeep,
       ),
       (
         label: 'طلبات معلّقة',
         value: s.pendingRequests,
-        icon: Icons.inbox_outlined,
-        color: tokens.reward,
+        icon: RaqimIcons.hourglass,
+        color: AppColors.amber,
       ),
       (
         label: 'صفحات مسمّعة',
         value: s.memorizedPages,
-        icon: Icons.auto_stories_outlined,
-        color: tokens.brandText,
+        icon: RaqimIcons.scroll,
+        color: AppColors.teal,
       ),
     ];
     if (!ResponsiveScope.of(context).isCompact) {
       return ResponsiveGrid(
-        minItemWidth: 160,
+        minItemWidth: 100,
         maxColumns: 6,
-        spacing: 10,
+        spacing: 8,
         children: [
           for (final item in items)
             StatTile(
               label: item.label,
               value: item.value,
-              icon: item.icon,
+              iconName: item.icon,
               color: item.color,
             ),
         ],
       );
     }
-    return SizedBox(
-      height: 136,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, i) => SizedBox(
-          width: 132,
-          child: StatTile(
-            label: items[i].label,
-            value: items[i].value,
-            icon: items[i].icon,
-            color: items[i].color,
-          ),
+    return _statsCompactWrap(context, [
+      for (final item in items)
+        StatTile(
+          label: item.label,
+          value: item.value,
+          iconName: item.icon,
+          color: item.color,
         ),
-      ),
+    ]);
+  }
+
+  /// Two-column stats grid for compact widths so labels never squeeze into a
+  /// horizontal scroller.
+  Widget _statsCompactWrap(BuildContext context, List<Widget> tiles) {
+    const spacing = 10.0;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? ((constraints.maxWidth - spacing) / 2).floorToDouble()
+            : ((MediaQuery.sizeOf(context).width - 32 - spacing) / 2)
+                  .floorToDouble();
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final tile in tiles) SizedBox(width: width, child: tile),
+          ],
+        );
+      },
     );
   }
 
   /// Shape-matched placeholder for the stats strip so nothing jumps when the
   /// numbers land.
   Widget _statsSkeleton(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final radius = tokens.radiusMedium;
     if (!ResponsiveScope.of(context).isCompact) {
       return ResponsiveGrid(
-        minItemWidth: 160,
+        minItemWidth: 100,
         maxColumns: 6,
-        spacing: 10,
+        spacing: 8,
         children: [
-          for (var i = 0; i < 6; i++) Skeleton(height: 120, radius: radius),
+          for (var i = 0; i < 6; i++)
+            const Skeleton(height: 118, radius: RaqimRadii.lg),
         ],
       );
     }
-    return SizedBox(
-      height: 136,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        child: Row(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Skeleton(width: 132, height: 136, radius: radius),
-            ],
-          ],
-        ),
-      ),
-    );
+    return _statsCompactWrap(context, [
+      for (var i = 0; i < 6; i++)
+        const Skeleton(height: 118, radius: RaqimRadii.lg),
+    ]);
   }
 
   Widget _lastSessionSkeleton(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppCard(
-      color: tokens.brandTint,
-      borderColor: tokens.brandBorder,
+    return const AppCard(
       child: Row(
         children: [
-          const Skeleton(width: 40, height: 40, radius: 12),
-          const SizedBox(width: 12),
+          Skeleton(width: 48, height: 48, radius: 16),
+          SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Skeleton(height: 15, width: 160),
-                const SizedBox(height: 8),
-                const Skeleton(height: 12, width: 110),
+                Skeleton(height: 15, width: 160),
+                SizedBox(height: 8),
+                Skeleton(height: 12, width: 110),
               ],
             ),
           ),
@@ -350,7 +365,6 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     AdminSessionRow session,
     List<AdminCourseSummary> courses,
   ) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final course = courses.where((c) => c.id == session.courseId).firstOrNull;
     final courseName =
         (session.courseName.isNotEmpty ? session.courseName : course?.name) ??
@@ -359,28 +373,23 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     final present = session.total > 0
         ? session.present
         : (card?.lastSessionPresent ?? 0);
-    final total = session.total > 0 ? session.total : (card?.lastSessionTotal ?? 0);
+    final total = session.total > 0
+        ? session.total
+        : (card?.lastSessionTotal ?? 0);
     return AppCard(
-      color: tokens.brandTint,
-      borderColor: tokens.brandBorder,
+      borderColor: AppColors.borderStructural,
       onTap: () => context.push('/admin/sessions/${session.id}'),
       child: Row(
         children: [
-          Tooltip(
+          const Tooltip(
             message: 'آخر جلسة',
             triggerMode: TooltipTriggerMode.longPress,
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: tokens.brand.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                Icons.play_circle_outline,
-                color: tokens.brandText,
-                size: 24,
-              ),
+            child: IconTile(
+              iconName: RaqimIcons.play,
+              color: AppColors.greenDeep,
+              size: 48,
+              iconSize: 24,
+              borderRadius: 16,
             ),
           ),
           const SizedBox(width: 12),
@@ -392,39 +401,25 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                   courseName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: tokens.textPrimary,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 5),
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tokens.brand,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        '#${session.index}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          height: 1.2,
-                        ),
-                      ),
+                    StatusBadge(
+                      label: '#${session.index}',
+                      color: AppColors.greenDeep,
+                      tone: StatusBadgeTone.solid,
                     ),
                     if (session.date.year > 1970) ...[
                       const SizedBox(width: 8),
-                      Icon(
-                        Icons.calendar_month_outlined,
+                      const RaqimIcon(
+                        RaqimIcons.calendar,
                         size: 14,
-                        color: tokens.textMuted,
+                        color: AppColors.textMuted,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -432,8 +427,9 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                           formatDate(session.date),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: tokens.textMuted,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.textSecondary,
                           ),
                         ),
                       ),
@@ -447,64 +443,116 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                     value: present,
                     fraction: total,
                     tooltip: 'حضور آخر جلسة',
-                    color: tokens.accentMatn,
+                    color: AppColors.tealLight,
                   ),
                 ],
               ],
             ),
           ),
-          Icon(Icons.chevron_left, color: tokens.brandText),
+          const SizedBox(width: 4),
+          const RaqimIcon(
+            RaqimIcons.chevLeft,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
         ],
       ),
     );
   }
 
-  /// Placeholder grid with the same column count as the real course list.
+  /// Placeholder list with the same card rhythm as the real course list.
   Widget _courseGridSkeleton() {
-    return ResponsiveGrid(
-      minItemWidth: 280,
-      maxColumns: 3,
+    return const Column(
       children: [
-        for (var i = 0; i < 3; i++) const SectionSkeleton(height: 60, lines: 2),
+        Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: SectionSkeleton(height: 60, lines: 2),
+        ),
+        Padding(
+          padding: EdgeInsets.only(bottom: 12),
+          child: SectionSkeleton(height: 60, lines: 2),
+        ),
+        SectionSkeleton(height: 60, lines: 2),
       ],
     );
   }
 
   Widget _courseHeader(BuildContext context, AdminCourseSummary c) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                c.name,
+        const IconTile(
+          iconName: RaqimIcons.book,
+          color: AppColors.greenDeep,
+          size: 48,
+          iconSize: 24,
+          borderRadius: 16,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      c.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  StatusBadge(
+                    label: c.isActive ? 'نشطة' : 'منتهية',
+                    color: c.isActive
+                        ? AppColors.greenDeep
+                        : AppColors.textMuted,
+                    tone: c.isActive
+                        ? StatusBadgeTone.green
+                        : StatusBadgeTone.neutral,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${formatNumber(c.sessionsCount)} جلسة · '
+                '${formatNumber(c.studentsCount)} طالب',
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: tokens.info,
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            StatusBadge(
-              label: c.isActive ? 'نشطة' : 'منتهية',
-              color: c.isActive ? tokens.brand : tokens.textMuted,
-            ),
-          ],
-        ),
-        if (c.hasDates) ...[
-          const SizedBox(height: 4),
-          Text(
-            '${formatDate(c.startDate)} – ${formatDate(c.endDate)}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              if (c.hasDates) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '${formatDate(c.startDate)} – ${formatDate(c.endDate)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
+        ),
+        const SizedBox(width: 4),
+        const Padding(
+          padding: EdgeInsets.only(top: 12),
+          child: RaqimIcon(
+            RaqimIcons.chevLeft,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
+        ),
       ],
     );
   }
@@ -512,6 +560,8 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   /// Header + a metrics-shaped placeholder, so the grid keeps its final size.
   Widget _courseCardSkeleton(BuildContext context, AdminCourseSummary brief) {
     return AppCard(
+      borderColor: AppColors.borderStructural,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -525,6 +575,8 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
 
   Widget _courseCard(BuildContext context, AdminCourseSummary c) {
     return AppCard(
+      borderColor: AppColors.borderStructural,
+      padding: const EdgeInsets.all(14),
       // Refresh on return so edits/deletions on the course page are reflected.
       onTap: () async {
         await context.push('/admin/courses/${c.id}');
@@ -534,7 +586,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _courseHeader(context, c),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           CourseMetricsPanel(
             attendancePercent: c.attendancePercent,
             series: c.series,

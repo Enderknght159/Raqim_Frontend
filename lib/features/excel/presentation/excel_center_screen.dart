@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/icons/raqim_icons.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/raqim_type.dart';
+import '../../../core/widgets/app_chip.dart';
 import '../../../core/widgets/app_loading.dart';
+import '../../../core/widgets/icon_tile.dart';
 import '../../../core/widgets/responsive_page.dart';
 import '../data/excel_api_repository.dart';
 import '../data/excel_file_io.dart';
@@ -43,7 +47,8 @@ class ExcelCenterScreen extends StatefulWidget {
 class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
   late int _tab = widget.initialTab == 1 ? 1 : 0;
   ExcelRepository? _defaultRepository;
-  late final ExcelFileSaver _saver = widget.saver ?? const PlatformExcelFileSaver();
+  late final ExcelFileSaver _saver =
+      widget.saver ?? const PlatformExcelFileSaver();
   late final ExcelFilePicker _picker =
       widget.picker ?? const PlatformExcelFilePicker();
 
@@ -91,7 +96,6 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     if (!canAccessExcelCenter(context)) {
       return Scaffold(
         appBar: AppBar(title: const Text(excelScreenTitle)),
@@ -101,12 +105,20 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.lock_outline, size: 44, color: tokens.textMuted),
+                const IconTile(
+                  iconName: RaqimIcons.lock,
+                  color: AppColors.teal,
+                  size: 56,
+                  iconSize: 26,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   'شاشة الاستيراد والتصدير متاحة للمشرف العام أو من يملك صلاحية الاستيراد والتصدير فقط.',
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ],
             ),
@@ -196,37 +208,28 @@ class _TabSwitcher extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusMedium),
-        border: Border.all(color: tokens.borderStructural),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _TabButton(
-              key: const ValueKey('excel-tab-export'),
-              icon: Icons.file_download_outlined,
-              label: 'تصدير',
-              selected: tab == 0,
-              onTap: () => onChanged(0),
-            ),
+    return Row(
+      children: [
+        Expanded(
+          child: _TabButton(
+            key: const ValueKey('excel-tab-export'),
+            iconName: RaqimIcons.fileOut,
+            label: 'تصدير',
+            selected: tab == 0,
+            onTap: () => onChanged(0),
           ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: _TabButton(
-              key: const ValueKey('excel-tab-import'),
-              icon: Icons.upload_file_outlined,
-              label: 'استيراد',
-              selected: tab == 1,
-              onTap: () => onChanged(1),
-            ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _TabButton(
+            key: const ValueKey('excel-tab-import'),
+            iconName: RaqimIcons.fileIn,
+            label: 'استيراد',
+            selected: tab == 1,
+            onTap: () => onChanged(1),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -234,63 +237,27 @@ class _TabSwitcher extends StatelessWidget {
 class _TabButton extends StatelessWidget {
   const _TabButton({
     super.key,
-    required this.icon,
+    required this.iconName,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
+  final String iconName;
   final String label;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final fg = selected ? tokens.brandText : tokens.textSecondary;
     return Semantics(
       selected: selected,
       button: true,
-      child: Material(
-        color: selected ? tokens.surfaceCard : Colors.transparent,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(tokens.radiusSmall),
-              border: Border.all(
-                color: selected ? tokens.brand : Colors.transparent,
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  selected ? Icons.radio_button_checked : icon,
-                  size: 18,
-                  color: fg,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: fg,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+      child: AppChip(
+        label: label,
+        iconName: iconName,
+        selected: selected,
+        onTap: onTap,
       ),
     );
   }

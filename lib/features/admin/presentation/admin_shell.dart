@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/icons/raqim_icons.dart';
 import '../../../core/widgets/connectivity_banner.dart';
 import '../../../core/widgets/responsive_scope.dart';
 import '../../../core/widgets/responsive_shell.dart';
@@ -36,6 +37,8 @@ class AdminRepositoryScope extends InheritedWidget {
 typedef _AdminTab = ({
   IconData icon,
   IconData selectedIcon,
+  String iconName,
+  String selectedIconName,
   String label,
   String path,
 });
@@ -54,30 +57,40 @@ class AdminShell extends StatelessWidget {
     (
       icon: Icons.grid_view_outlined,
       selectedIcon: Icons.grid_view,
+      iconName: RaqimIcons.book,
+      selectedIconName: RaqimIcons.book,
       label: 'الدورات',
       path: '/admin/courses',
     ),
     (
       icon: Icons.groups_outlined,
       selectedIcon: Icons.groups,
+      iconName: RaqimIcons.users,
+      selectedIconName: RaqimIcons.user,
       label: 'الطلاب',
       path: '/admin/students',
     ),
     (
       icon: Icons.folder_outlined,
       selectedIcon: Icons.folder,
+      iconName: RaqimIcons.folder,
+      selectedIconName: RaqimIcons.layers,
       label: 'المحتوى',
       path: '/admin/content',
     ),
     (
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings,
+      iconName: RaqimIcons.sliders,
+      selectedIconName: RaqimIcons.shield,
       label: 'النظام',
       path: '/admin/system',
     ),
     (
       icon: Icons.person_outline,
       selectedIcon: Icons.person,
+      iconName: RaqimIcons.user,
+      selectedIconName: RaqimIcons.user,
       label: 'حسابي',
       path: '/admin/account',
     ),
@@ -191,6 +204,8 @@ class AdminShell extends StatelessWidget {
       ResponsiveDestination(
         icon: t.icon,
         selectedIcon: t.selectedIcon,
+        iconName: t.iconName,
+        selectedIconName: t.selectedIconName,
         label: t.label,
         path: t.path,
       ),

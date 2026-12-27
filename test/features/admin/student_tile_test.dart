@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
@@ -6,7 +6,6 @@ import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/admin/presentation/widgets/selection_action_bar.dart';
 import 'package:raqim/features/admin/presentation/widgets/student_selection.dart';
 import 'package:raqim/features/admin/presentation/widgets/student_tile.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 
 AdminStudentRow _row({
   int id = 1,
@@ -128,7 +127,7 @@ void main() {
       );
 
       expect(qr.color, tokens.textSecondary);
-      expect(whatsApp.color, WhatsAppColors.green.withValues(alpha: 0.55));
+      expect(whatsApp.color, AppTokens.light.infoLight);
       expect(find.byTooltip('عرض الباركود'), findsOneWidget);
       expect(find.byTooltip('واتساب'), findsOneWidget);
     });

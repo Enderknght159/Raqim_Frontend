@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/date_grouped_list.dart';
+import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/date_grouped_list.dart' show defaultDayLabel;
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../admin_shell.dart';
 
@@ -27,6 +31,11 @@ typedef _Write = ({
   int recordId,
 });
 
+class _DayMarker {
+  const _DayMarker(this.day);
+  final DateTime day;
+}
+
 class _AdminAuditScreenState extends State<AdminAuditScreen> {
   final _search = TextEditingController();
   String? _modelFilter;
@@ -39,7 +48,6 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Scaffold(
       appBar: AppBar(title: const Text('التدقيق')),
       body: AsyncSection<List<_Write>>(
@@ -70,6 +78,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
             return w.description.toLowerCase().contains(q) ||
                 w.model.toLowerCase().contains(q);
           }).toList();
+          final entries = _groupByDay(visible);
           return Column(
             children: [
               Padding(
@@ -93,17 +102,17 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
                     vertical: 8,
                   ),
                   children: [
-                    ChoiceChip(
-                      label: const Text('الكل'),
+                    AppChip(
+                      label: 'الكل',
                       selected: _modelFilter == null,
-                      onSelected: (_) => setState(() => _modelFilter = null),
+                      onTap: () => setState(() => _modelFilter = null),
                     ),
                     const SizedBox(width: 8),
                     for (final m in models) ...[
-                      ChoiceChip(
-                        label: Text(_modelLabel(m)),
+                      AppChip(
+                        label: _modelLabel(m),
                         selected: _modelFilter == m,
-                        onSelected: (_) => setState(() => _modelFilter = m),
+                        onTap: () => setState(() => _modelFilter = m),
                       ),
                       const SizedBox(width: 8),
                     ],
@@ -112,13 +121,27 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
               ),
               Expanded(
                 child: visible.isEmpty
-                    ? const Center(child: Text('لا نتائج'))
+                    ? Center(
+                        child: Text(
+                          'لا نتائج',
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      )
                     : ResponsivePage(
                         maxWidth: 1200,
-                        child: DateGroupedList<_Write>(
-                          items: visible,
-                          dateOf: (w) => w.when,
-                          itemBuilder: (context, w) => _row(context, w, tokens),
+                        child: ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
+                          itemCount: entries.length,
+                          itemBuilder: (context, i) {
+                            final entry = entries[i];
+                            if (entry is _DayMarker) {
+                              return _dayHeader(entry.day);
+                            }
+                            return _row(context, entry as _Write);
+                          },
                         ),
                       ),
               ),
@@ -129,25 +152,64 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
     );
   }
 
-  Widget _row(BuildContext context, _Write w, AppTokens tokens) {
-    final meta = '${_modelLabel(w.model)} · ${_actionLabel(w.action)}';
+  /// Flattens the newest-first list into day headers + rows for a lazy list.
+  List<Object> _groupByDay(List<_Write> items) {
+    final entries = <Object>[];
+    DateTime? lastDay;
+    for (final w in items) {
+      final d = w.when;
+      final day = DateTime(d.year, d.month, d.day);
+      if (lastDay != day) {
+        entries.add(_DayMarker(day));
+        lastDay = day;
+      }
+      entries.add(w);
+    }
+    return entries;
+  }
+
+  Widget _dayHeader(DateTime day) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          children: [
-            Tooltip(
-              message: meta,
-              triggerMode: TooltipTriggerMode.longPress,
-              child: IconTile(
-                icon: _icon(w.model),
-                color: tokens.info,
-                size: 40,
-                iconSize: 20,
+      padding: const EdgeInsets.fromLTRB(2, 12, 2, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: ShapeDecoration(
+              color: AppColors.greenDeep,
+              shape: RaqimRadii.squircle(2),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              defaultDayLabel(day),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(
+                RaqimType.label,
+                color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(width: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, _Write w) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: AppCard(
+        radius: 16,
+        borderColor: AppColors.borderStructural,
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ActionTile(action: w.action),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,22 +218,43 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
                     w.description,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
-                  Text(
-                    formatTime(w.when),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        '${_modelLabel(w.model)} · ${_actionLabel(w.action)}',
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        formatTime(w.when),
+                        textDirection: TextDirection.ltr,
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.textSecondary,
+                        ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                      ),
+                      _idChip(w.recordId),
+                    ],
                   ),
                 ],
               ),
             ),
             IconButton(
               tooltip: 'استرجاع',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.restore, size: 20),
+              color: AppColors.teal,
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('الاسترجاع يتطلب الخادم (مؤجّل تجريبيًا)'),
@@ -184,29 +267,55 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
     );
   }
 
-  IconData _icon(String model) => switch (model) {
-    'Attendance' => Icons.schedule,
-    'Memorization' || 'QuranMemorization' => Icons.menu_book,
-    'Transaction' => Icons.payments_outlined,
-    'Recitation' || 'RecitationTest' => Icons.record_voice_over_outlined,
-    'MatnRecitation' || 'Matn' => Icons.auto_stories_outlined,
-    'TajweedRating' => Icons.grade_outlined,
-    'Exam' || 'ExamSubmission' => Icons.quiz_outlined,
-    'Certificate' || 'QuranCertificate' => Icons.workspace_premium_outlined,
-    'Student' || 'Guardian' => Icons.person_outline,
-    'Team' || 'TeamMember' => Icons.groups_outlined,
-    'Course' || 'CourseStudent' => Icons.school_outlined,
-    'Session' => Icons.event_outlined,
-    'Subject' => Icons.library_books_outlined,
-    'Level' => Icons.stairs_outlined,
-    'PhoneNumber' => Icons.phone_outlined,
-    'Import' || 'Export' => Icons.sync_alt,
-    _ => Icons.edit_note,
-  };
+  Widget _idChip(int id) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: ShapeDecoration(
+        color: AppColors.soft,
+        shape: RaqimRadii.squircle(8),
+      ),
+      child: Text(
+        '#$id',
+        textDirection: TextDirection.ltr,
+        style: RaqimType.styleOf(
+          RaqimType.caption,
+          color: AppColors.textMuted,
+        ).copyWith(fontFeatures: RaqimType.tabularFigures),
+      ),
+    );
+  }
 
   String _actionLabel(String action) => adminAuditActionLabel(action);
 
   String _modelLabel(String model) => adminAuditModelLabel(model);
+}
+
+/// Leading tinted tile that encodes the write action kind.
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({required this.action});
+
+  final String action;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, icon) = switch (action) {
+      'create' => (AppColors.greenTint, AppColors.greenDeep, RaqimIcons.plus),
+      'update' => (AppColors.tealTint, AppColors.teal, RaqimIcons.edit),
+      'delete' => (AppColors.dangerTint, AppColors.danger, RaqimIcons.trash),
+      'restore' => (AppColors.soft, AppColors.textSecondary, RaqimIcons.undo),
+      _ => (AppColors.soft, AppColors.textSecondary, RaqimIcons.change),
+    };
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(12),
+      ),
+      child: RaqimIcon(icon, size: 18, color: fg),
+    );
+  }
 }
 
 /// Arabic label for an audit write action; unknown actions read as «تغيير».

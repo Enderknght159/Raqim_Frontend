@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/date_grouped_list.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
@@ -68,31 +71,40 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
               : items.where((n) => n.kind == _kindFilter).toList();
           return Column(
             children: [
-              SizedBox(
-                height: 52,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  children: [
-                    ChoiceChip(
-                      label: const Text('الكل'),
-                      selected: _kindFilter == null,
-                      onSelected: (_) => setState(() => _kindFilter = null),
-                    ),
-                    const SizedBox(width: 8),
-                    for (final k in kinds) ...[
-                      ChoiceChip(
-                        label: Text(adminNotificationKindLabel(k)),
-                        selected: _kindFilter == k,
-                        onSelected: (_) => setState(() => _kindFilter = k),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: AppCard(
+                  radius: 20,
+                  color: AppColors.surfaceCard,
+                  borderColor: AppColors.borderStructural,
+                  padding: EdgeInsets.zero,
+                  child: SizedBox(
+                    height: 52,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
                       ),
-                      const SizedBox(width: 8),
-                    ],
-                  ],
+                      children: [
+                        AppChip(
+                          label: 'الكل',
+                          selected: _kindFilter == null,
+                          onTap: () => setState(() => _kindFilter = null),
+                        ),
+                        const SizedBox(width: 8),
+                        for (final k in kinds) ...[
+                          AppChip(
+                            label: adminNotificationKindLabel(k),
+                            selected: _kindFilter == k,
+                            onTap: () => setState(() => _kindFilter = k),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
               Expanded(
@@ -115,20 +127,21 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
   Widget _row(BuildContext context, AdminNotification n) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final tx = n.transactionType;
-    final (icon, color) = tx != null
-        ? _txStyle(tx, tokens)
-        : _style(n.kind, tokens);
+    final (icon, color) = tx != null ? _txStyle(tx, tokens) : _style(n.kind);
     final kind = _kindLabel(n);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        radius: 20,
+        color: AppColors.surfaceCard,
+        borderColor: AppColors.borderStructural,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Tooltip(
               message: kind,
               triggerMode: TooltipTriggerMode.longPress,
-              child: IconTile(icon: icon, color: color, size: 40, iconSize: 20),
+              child: IconTile(icon: icon, color: color, size: 36, iconSize: 18),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -139,21 +152,28 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                     _title(n),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     formatTime(n.when),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.end,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textSecondary,
+                    ).copyWith(fontFeatures: RaqimType.tabularFigures),
                   ),
                   if (tx != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
-                        TransactionTypeBadge(type: tx, compact: true),
+                        Flexible(
+                          child: TransactionTypeBadge(type: tx, compact: true),
+                        ),
                         if (n.pointsValue != null) ...[
                           const SizedBox(width: 8),
                           PointsValue(
@@ -172,7 +192,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
               IconButton(
                 tooltip: 'تراجع عن السجل',
                 icon: const Icon(Icons.undo, size: 20),
-                color: tokens.dangerText,
+                color: AppColors.danger,
                 onPressed: () => _revert(n),
               ),
           ],
@@ -188,11 +208,13 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     return '${n.firstName} و${n.extraCount} آخرين';
   }
 
-  (IconData, Color) _style(String kind, AppTokens tokens) => switch (kind) {
-    'Attendance' => (Icons.schedule, tokens.infoLight),
-    'Memorization' => (Icons.menu_book, tokens.brand),
-    'Transaction' => (Icons.payments_outlined, tokens.reward),
-    _ => (Icons.edit_note, tokens.info),
+  /// Identity accent per kind; [IconTile] maps each to its opaque tint pair
+  /// (greenDeep → greenTint, amber → amberTint/rewardText, teal → tealTint).
+  (IconData, Color) _style(String kind) => switch (kind) {
+    'Attendance' => (Icons.schedule, AppColors.amber),
+    'Memorization' => (Icons.menu_book, AppColors.greenDeep),
+    'Transaction' => (Icons.payments_outlined, AppColors.amber),
+    _ => (Icons.edit_note, AppColors.teal),
   };
 
   (IconData, Color) _txStyle(TransactionType type, AppTokens tokens) {

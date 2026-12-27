@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/responsive_page.dart';
@@ -188,7 +190,10 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         const SizedBox(height: 8),
                         Text(
                           'النسخة الحالية: ${mosque.status ?? '—'}',
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                         const SizedBox(height: 10),
                         OutlinedButton.icon(
@@ -217,7 +222,10 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'مهمة تصدير xlsx برابط تنزيل لمرة واحدة.',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
@@ -243,7 +251,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               load: () =>
                   AdminRepositoryScope.of(context).mosqueDeletionState(),
               builder: (context, state) => AppCard(
-                borderColor: tokens.danger.withValues(alpha: 0.4),
+                borderColor: AppColors.danger,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -257,13 +265,26 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                           ? 'طلب الحذف نشط. يمكنك إلغاؤه قبل انتهاء المهلة.'
                           : 'يبدأ طلب الحذف بمهلة 30 يومًا، وتظهر شاشة توقف '
                                 'لجميع المستخدمين خلالها مع إمكانية الإلغاء.',
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     if (state.deletionMessage != null) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        state.deletionMessage!,
-                        style: TextStyle(color: tokens.dangerText),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.dangerTint,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          state.deletionMessage!,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.danger,
+                          ),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 10),

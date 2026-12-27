@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/responsive_page.dart';
@@ -213,7 +216,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final canManage = hasAnyAbility(context, const ['userManagement']);
     return Scaffold(
       appBar: AppBar(
@@ -247,10 +249,10 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             SizedBox(
               height: 4,
               child: _refreshing
-                  ? LinearProgressIndicator(
+                  ? const LinearProgressIndicator(
                       minHeight: 3,
-                      color: tokens.brand,
-                      backgroundColor: tokens.surfaceSubtle,
+                      color: AppColors.greenDeep,
+                      backgroundColor: AppColors.line2,
                     )
                   : null,
             ),
@@ -258,6 +260,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: [
                   for (final (key, label) in const [
                     ('all', 'الكل'),
@@ -265,10 +268,10 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                     ('teacher', 'المعلمون'),
                     ('supervisor', 'المشرفون'),
                   ])
-                    ChoiceChip(
-                      label: Text(label),
+                    AppChip(
+                      label: label,
                       selected: _filter == key,
-                      onSelected: (_) => _setFilter(key),
+                      onTap: () => _setFilter(key),
                     ),
                 ],
               ),
@@ -343,7 +346,6 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 
   Widget _userTile(BuildContext context, AdminUserRow row) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final kind = row.isAdmin
         ? AdminUserKind.admin
         : row.isTeacher
@@ -353,34 +355,40 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       if (row.usernameLabel.isNotEmpty) row.usernameLabel,
       if (row.teamNames.isNotEmpty) row.teamNames.join(' • '),
     ].join(' • ');
+    final avatarBg = switch (kind) {
+      AdminUserKind.admin => AppColors.tealTint,
+      AdminUserKind.teacher => AppColors.amberTint,
+      AdminUserKind.student => AppColors.greenTint,
+    };
+    final avatarFg = switch (kind) {
+      AdminUserKind.admin => AppColors.teal,
+      AdminUserKind.teacher => AppColors.rewardText,
+      AdminUserKind.student => AppColors.greenDeep,
+    };
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
+        radius: RaqimRadii.md,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         onTap: () => _openDetail(context, row, kind),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 20,
-              backgroundColor: switch (kind) {
-                AdminUserKind.admin => tokens.infoTint,
-                AdminUserKind.teacher => tokens.accentMatn.withValues(
-                  alpha: 0.15,
-                ),
-                AdminUserKind.student => tokens.brandTint,
-              },
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: avatarBg,
+                shape: RaqimRadii.squircle(RaqimRadii.sm),
+              ),
               child: Icon(
                 switch (kind) {
                   AdminUserKind.admin => Icons.admin_panel_settings,
                   AdminUserKind.teacher => Icons.school,
                   AdminUserKind.student => Icons.person,
                 },
-                size: 19,
-                color: switch (kind) {
-                  AdminUserKind.admin => tokens.info,
-                  AdminUserKind.teacher => tokens.accentMatn,
-                  AdminUserKind.student => tokens.brandText,
-                },
+                size: 20,
+                color: avatarFg,
               ),
             ),
             const SizedBox(width: 12),
@@ -392,8 +400,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                     row.displayName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                    style: RaqimType.styleOf(
+                      RaqimType.title,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                   if (subtitle.isNotEmpty)
@@ -401,9 +410,10 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                       subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                 ],
               ),
@@ -411,14 +421,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             AdminRoleBadges.fromRow(row, size: 16),
             if (!row.active) ...[
               const SizedBox(width: 6),
-              Tooltip(
+              const Tooltip(
                 message: 'حساب موقوف',
                 triggerMode: TooltipTriggerMode.longPress,
-                child: Icon(Icons.block, size: 16, color: tokens.dangerText),
+                child: Icon(Icons.block, size: 16, color: AppColors.danger),
               ),
             ],
             const SizedBox(width: 6),
-            Icon(Icons.chevron_left, color: tokens.borderStructural),
+            const Icon(Icons.chevron_left, color: AppColors.line3),
           ],
         ),
       ),

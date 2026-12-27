@@ -2,18 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/info_banner.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
-import '../../../../core/widgets/status_badge.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../auth/presentation/cubits/auth_state.dart';
 import '../../../../shared/account_details_card.dart';
 import '../../../../shared/account_switcher.dart';
-import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// E18 — Admin "حسابي": profile card + editable name/username + password
 /// (mosque admin) + switch account + filled-red logout.
@@ -30,7 +34,6 @@ class AdminAccountScreen extends StatefulWidget {
 class _AdminAccountScreenState extends State<AdminAccountScreen> {
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     AuthState? auth;
     try {
       auth = context.watch<AuthCubit>().state;
@@ -42,6 +45,8 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
     // (mosque admin). Everyone else manages student phones through the
     // students module when they hold `students.update`.
     final isGeneralSupervisor = profile?.isAdmin == true;
+    final name = profile?.name ?? 'مدير المسجد';
+    final trimmedName = name.trim();
     return Scaffold(
       body: ResponsivePage(
         maxWidth: 720,
@@ -51,107 +56,193 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
             if (profile?.hasNoAccess == true)
               InfoBanner(
                 key: ValueKey('no-access-${profile!.id}'),
-                icon: Icons.lock_outline,
-                color: tokens.info,
+                iconName: RaqimIcons.lock,
+                color: AppColors.teal,
                 message:
                     'لا توجد صلاحيات مرتبطة بحسابك حاليًا. '
                     'يمكنك تعديل ملفك الشخصي أو تسجيل الخروج.',
               ),
-            AppCard(
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: tokens.infoTint,
-                    child: Icon(
-                      Icons.admin_panel_settings,
-                      color: tokens.info,
-                      size: 30,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          profile?.name ?? 'مدير المسجد',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w900),
-                        ),
-                        if ((profile?.username ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            '@${profile!.username}',
-                            textDirection: TextDirection.ltr,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textMuted),
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            StatusBadge(
-                              label: profile?.hasNoAccess == true
-                                  ? 'بدون صلاحيات'
-                                  : profile?.role.arabicName ?? 'أدمن',
-                              color: tokens.info,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          [profile?.mosqueName, profile?.mosqueCode]
-                              .whereType<String>()
-                              .where((e) => e.isNotEmpty)
-                              .join(' · '),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: tokens.textMuted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            _hero(
+              initial: trimmedName.isEmpty ? '?' : trimmedName.characters.first,
+              name: name,
+              username: profile?.username ?? '',
+              roleName: profile?.hasNoAccess == true
+                  ? 'بدون صلاحيات'
+                  : profile?.role.arabicName ?? 'أدمن',
+              mosque: [profile?.mosqueName, profile?.mosqueCode]
+                  .whereType<String>()
+                  .where((e) => e.isNotEmpty)
+                  .join(' · '),
             ),
             const SizedBox(height: 16),
             const SectionHeader(
-              icon: Icons.person_outline,
+              iconName: RaqimIcons.idCard,
+              color: AppColors.teal,
               title: 'بيانات الحساب',
             ),
             const SizedBox(height: 8),
             AccountDetailsCard(showPhone: isGeneralSupervisor),
             const SizedBox(height: 16),
             const SectionHeader(
-              icon: Icons.security_outlined,
+              iconName: RaqimIcons.shield,
+              color: AppColors.teal,
               title: 'الأمان والحساب',
             ),
             const SizedBox(height: 8),
             if (isGeneralSupervisor) ...[
               _tile(
-                context,
-                Icons.lock_outline,
+                RaqimIcons.lock,
                 'تغيير كلمة المرور',
                 () => _changePassword(context),
               ),
               const SizedBox(height: 8),
             ],
-            AppButton(
-              label: 'تبديل الحساب',
-              variant: AppButtonVariant.secondary,
-              icon: Icons.swap_horiz,
-              onPressed: () => _switchAccount(context),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              borderColor: AppColors.line2,
+              onTap: () => _switchAccount(context),
+              child: Row(
+                children: [
+                  const IconTile(
+                    iconName: RaqimIcons.switchIcon,
+                    color: AppColors.teal,
+                    size: 36,
+                    iconSize: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'تبديل الحساب',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.title,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const RaqimIcon(
+                    RaqimIcons.chevLeft,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 8),
             AppButton(
               label: 'خروج',
               variant: AppButtonVariant.destructive,
-              icon: Icons.logout,
+              iconName: RaqimIcons.logout,
               onPressed: () => _confirmLogout(context),
             ),
             const SizedBox(height: 24),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Deep flat identity hero: cta fill, white content, squircle 26.
+  Widget _hero({
+    required String initial,
+    required String name,
+    required String username,
+    required String roleName,
+    required String mosque,
+  }) {
+    return AppCard(
+      color: AppColors.cta,
+      borderColor: AppColors.cta,
+      radius: 26,
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: AppColors.surfaceCard,
+            child: Text(
+              initial,
+              style: RaqimType.styleOf(RaqimType.h3, color: AppColors.cta),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(RaqimType.h2, color: Colors.white),
+                ),
+                if (username.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '@$username',
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+                if (mosque.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const RaqimIcon(
+                        RaqimIcons.mosque,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          mosque,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: AppColors.surfaceCard,
+                    shape: RaqimRadii.squircle(RaqimRadii.pill),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      roleName,
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
+                        color: AppColors.cta,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -170,9 +261,7 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(context).extension<AppTokens>()!.danger,
-            ),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
             child: const Text('خروج'),
           ),
         ],
@@ -188,33 +277,40 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
     showAccountSwitcher(context);
   }
 
-  Widget _tile(
-    BuildContext context,
-    IconData icon,
-    String label,
-    VoidCallback onTap,
-  ) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+  Widget _tile(String iconName, String label, VoidCallback onTap) {
     return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      borderColor: AppColors.line2,
       onTap: onTap,
       child: Row(
         children: [
-          Icon(icon, color: tokens.textPrimary),
-          const SizedBox(width: 14),
+          IconTile(
+            iconName: iconName,
+            color: AppColors.teal,
+            size: 36,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Text(
                 label,
-                style: TextStyle(
-                  color: tokens.textPrimary,
-                  fontWeight: FontWeight.w600,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(
+                  RaqimType.title,
+                  color: AppColors.textPrimary,
                 ),
               ),
             ),
           ),
-          Icon(Icons.chevron_left, color: tokens.borderStructural),
+          const SizedBox(width: 8),
+          const RaqimIcon(
+            RaqimIcons.chevLeft,
+            size: 20,
+            color: AppColors.textSecondary,
+          ),
         ],
       ),
     );
@@ -250,7 +346,10 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
             children: [
               Text(
                 'تغيير كلمة المرور',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: RaqimType.styleOf(
+                  RaqimType.h3,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(

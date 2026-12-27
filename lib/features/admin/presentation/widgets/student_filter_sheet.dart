@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/admin_capabilities.dart';
@@ -182,22 +188,38 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 0),
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 8, 0),
                   child: Row(
                     children: [
-                      Text(
-                        'تصفية الطلاب',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'تصفية الطلاب',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: RaqimType.styleOf(
+                                  RaqimType.h3,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (count > 0) ...[
+                              const SizedBox(width: 8),
+                              StatusBadge(label: '$count', color: tokens.brand),
+                            ],
+                          ],
+                        ),
                       ),
-                      if (count > 0) ...[
-                        const SizedBox(width: 8),
-                        StatusBadge(label: '$count', color: tokens.brand),
-                      ],
-                      const Spacer(),
                       IconButton(
                         key: const Key('student-filter-close'),
                         tooltip: 'إغلاق',
-                        icon: const Icon(Icons.close, size: 20),
+                        icon: const RaqimIcon(
+                          RaqimIcons.close,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                     ],
@@ -235,42 +257,57 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                               label: 'معطّل',
                               selected: _draft.active == false,
                               onTap: _toggleDisabled,
+                              warning: true,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        InkWell(
-                          key: const Key('student-filter-advanced-toggle'),
-                          borderRadius: BorderRadius.circular(
-                            tokens.radiusSmall,
+                        const SizedBox(height: 12),
+                        Material(
+                          color: AppColors.surfaceCard,
+                          shape: RaqimRadii.squircle(
+                            RaqimRadii.md,
+                            side: const BorderSide(color: AppColors.line2),
                           ),
-                          onTap: () => setState(() => _advanced = !_advanced),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.tune,
-                                  size: 18,
-                                  color: tokens.textMuted,
+                          child: InkWell(
+                            key: const Key('student-filter-advanced-toggle'),
+                            customBorder: RaqimRadii.squircle(RaqimRadii.md),
+                            onTap: () => setState(() => _advanced = !_advanced),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'فلاتر متقدمة',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: tokens.textPrimary,
-                                  ),
+                                child: Row(
+                                  children: [
+                                    const RaqimIcon(
+                                      RaqimIcons.sliders,
+                                      size: 18,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'فلاتر متقدمة',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: RaqimType.styleOf(
+                                          RaqimType.buttonSm,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(
+                                      _advanced
+                                          ? Icons.expand_less
+                                          : Icons.expand_more,
+                                      size: 20,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ],
                                 ),
-                                const Spacer(),
-                                Icon(
-                                  _advanced
-                                      ? Icons.expand_less
-                                      : Icons.expand_more,
-                                  size: 20,
-                                  color: tokens.textMuted,
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -289,15 +326,29 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                           const SizedBox(height: 16),
                           Row(
                             children: [
-                              _label('سنة الميلاد'),
-                              const Spacer(),
+                              Expanded(child: _label('سنة الميلاد')),
                               if (_draft.yearFrom != null ||
                                   _draft.yearTo != null)
-                                TextButton(
-                                  key: const Key('student-filter-year-any'),
-                                  onPressed: () =>
-                                      _update(_draft.copyWith(clearYear: true)),
-                                  child: const Text('أي سنة'),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: TextButton(
+                                    key: const Key('student-filter-year-any'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.teal,
+                                      textStyle: RaqimType.styleOf(
+                                        RaqimType.buttonSm,
+                                        color: AppColors.teal,
+                                      ),
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                      ),
+                                    ),
+                                    onPressed: () => _update(
+                                      _draft.copyWith(clearYear: true),
+                                    ),
+                                    child: const Text('أي سنة'),
+                                  ),
                                 ),
                             ],
                           ),
@@ -317,8 +368,10 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                                 ? 'أي سنة'
                                 : '${yearValues.start.round()} – '
                                       '${yearValues.end.round()}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textMuted),
+                            style: RaqimType.styleOf(
+                              RaqimType.bodySm,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                           const SizedBox(height: 16),
                           _label('الحالة'),
@@ -345,6 +398,7 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                                 label: 'معطّل',
                                 selected: _draft.active == false,
                                 onTap: () => _setActive(false),
+                                warning: true,
                               ),
                             ],
                           ),
@@ -372,8 +426,10 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                           ] else
                             Text(
                               'فلاتر الصفحات والجلسات والأجزاء غير متاحة بعد.',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.textMuted),
+                              style: RaqimType.styleOf(
+                                RaqimType.bodySm,
+                                color: AppColors.textMuted,
+                              ),
                             ),
                         ],
                       ],
@@ -381,9 +437,10 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                   ),
                 ),
                 Container(
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
+                    color: AppColors.surfaceCard,
                     border: Border(
-                      top: BorderSide(color: tokens.borderStructural),
+                      top: BorderSide(color: AppColors.borderStructural),
                     ),
                   ),
                   padding: const EdgeInsetsDirectional.fromSTEB(20, 10, 20, 10),
@@ -403,6 +460,7 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                         child: AppButton(
                           key: const Key('student-filter-apply'),
                           label: count > 0 ? 'تطبيق ($count)' : 'تطبيق',
+                          variant: AppButtonVariant.success,
                           onPressed: () => Navigator.of(context).pop(_draft),
                         ),
                       ),
@@ -439,14 +497,16 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
   }
 
   Widget _label(String text) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: RaqimType.styleOf(
+          RaqimType.label,
+          color: AppColors.textSecondary,
+        ),
       ),
     );
   }
@@ -456,24 +516,15 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    bool warning = false,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ChoiceChip(
+    return AppChip(
       key: key,
-      label: Text(label),
+      label: label,
       selected: selected,
-      showCheckmark: false,
-      selectedColor: tokens.brandTint,
-      backgroundColor: tokens.surfaceSubtle,
-      side: BorderSide(
-        color: selected ? tokens.brandBorder : tokens.borderStructural,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-      labelStyle: TextStyle(
-        color: selected ? tokens.brandText : tokens.textSecondary,
-        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
-      ),
-      onSelected: (_) => onTap(),
+      tone: selected && warning ? ChipTone.amber : null,
+      iconName: selected ? RaqimIcons.checkCircle : null,
+      onTap: onTap,
     );
   }
 }
@@ -535,7 +586,6 @@ class _MinValueFieldState extends State<_MinValueField> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return TextField(
       key: widget.fieldKey,
       controller: _controller,
@@ -551,7 +601,11 @@ class _MinValueFieldState extends State<_MinValueField> {
             : IconButton(
                 key: widget.clearKey,
                 tooltip: 'مسح',
-                icon: Icon(Icons.close, size: 18, color: tokens.textMuted),
+                icon: const Icon(
+                  Icons.close,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
                 onPressed: () {
                   _controller.clear();
                   widget.onChanged(null);
