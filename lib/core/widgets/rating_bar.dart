@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
 
 /// One level of a [RatingBar].
 class RatingLevel {
@@ -43,7 +45,6 @@ class RatingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -51,7 +52,7 @@ class RatingBar extends StatelessWidget {
           children: [
             for (var i = 0; i < levels.length; i++) ...[
               if (i > 0) const SizedBox(width: 6),
-              Expanded(child: _segment(context, tokens, levels[i])),
+              Expanded(child: _segment(context, levels[i])),
             ],
           ],
         ),
@@ -61,48 +62,45 @@ class RatingBar extends StatelessWidget {
               .firstWhere((l) => l.value == value, orElse: () => levels.first)
               .label,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: tokens.info,
-            fontWeight: FontWeight.w700,
-          ),
+          style: RaqimType.styleOf(RaqimType.bodySm, color: AppColors.teal),
         ),
       ],
     );
   }
 
-  Widget _segment(BuildContext context, AppTokens tokens, RatingLevel level) {
+  Widget _segment(BuildContext context, RatingLevel level) {
     final selected = level.value == value;
-    final accent = level.color ?? tokens.brand;
+    final custom = level.color;
+    final background = selected
+        ? (custom == null ? AppColors.amberTint : AppColors.soft)
+        : AppColors.paper;
+    final borderColor = selected
+        ? (custom ?? const Color(0xFFF0CF92))
+        : AppColors.line2;
+    final content = selected
+        ? (custom ?? AppColors.rewardText)
+        : AppColors.textSecondary;
     return InkWell(
       onTap: () => onChanged(level.value),
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      borderRadius: BorderRadius.circular(RaqimRadii.sm),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected
-              ? accent.withValues(alpha: 0.16)
-              : tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
+          color: background,
+          borderRadius: BorderRadius.circular(RaqimRadii.sm),
           border: Border.all(
-            color: selected ? accent : tokens.borderStructural,
+            color: borderColor,
             width: selected ? 2 : 1,
           ),
         ),
         child: Column(
           children: [
-            Icon(
-              level.icon,
-              size: 20,
-              color: selected ? accent : tokens.textMuted,
-            ),
+            Icon(level.icon, size: RaqimType.iconMd, color: content),
             const SizedBox(height: 2),
             Text(
               '${level.value}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: selected ? accent : tokens.textMuted,
-                fontWeight: FontWeight.w800,
-              ),
+              style: RaqimType.styleOf(RaqimType.bodySm, color: content),
             ),
           ],
         ),

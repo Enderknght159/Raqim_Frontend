@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'app_card.dart';
+import 'icon_tile.dart';
 
 /// Card showing the first [limit] rows + a "عرض المزيد" button which
 /// navigates to a full screen (or opens a sheet) via [onShowAll].
@@ -26,32 +28,52 @@ class PreviewListCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final textTheme = Theme.of(context).textTheme;
     final preview = children.take(limit).toList();
     return AppCard(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: Row(
                 children: [
                   if (icon != null) ...[
-                    Icon(icon, size: 18, color: tokens.brand),
+                    IconTile(
+                      icon: icon,
+                      color: AppColors.greenDeep,
+                      size: 32,
+                      iconSize: 17,
+                      borderRadius: 10,
+                    ),
                     const SizedBox(width: 8),
                   ],
-                  Text(title!, style: Theme.of(context).textTheme.titleMedium),
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           for (final child in preview) child,
           if (children.length > limit)
-            TextButton(
-              onPressed: onShowAll,
-              child: Text(
-                '$showMoreLabel (${children.length})',
-                style: TextStyle(color: tokens.brandText),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: TextButton(
+                onPressed: onShowAll,
+                child: Text(
+                  '$showMoreLabel (${children.length})',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: tokens.brandText,
+                  ),
+                ),
               ),
             ),
         ],

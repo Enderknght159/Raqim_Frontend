@@ -80,7 +80,7 @@ void main() {
     }
 
     await pumpAt(const Size(390, 844));
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(RaqimDock), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
 
     await pumpAt(const Size(844, 390));

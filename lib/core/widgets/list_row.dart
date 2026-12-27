@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/raqim_radii.dart';
 
-/// Flat list row with hairline bottom border (see `ListRow`). Becomes a
-/// stacked layout on phones when [dense] is false and content overflows.
+/// Flat list row on a paper squircle surface (radius 18) with a hairline
+/// border; [selected] rows switch to the green tint and brand outline.
 class ListRow extends StatelessWidget {
   const ListRow({
     super.key,
@@ -25,6 +26,13 @@ class ListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final textTheme = Theme.of(context).textTheme;
+    final shape = RaqimRadii.squircle(
+      18,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+      ),
+    );
     final content = Row(
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 12)],
@@ -34,8 +42,8 @@ class ListRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontWeight: FontWeight.w600,
+                style: textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: tokens.textPrimary,
                 ),
               ),
@@ -43,9 +51,7 @@ class ListRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   subtitle!,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: textTheme.bodySmall?.copyWith(color: tokens.textMuted),
                 ),
               ],
             ],
@@ -54,15 +60,16 @@ class ListRow extends StatelessWidget {
         if (trailing != null) ...[const SizedBox(width: 12), trailing!],
       ],
     );
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: selected ? tokens.brandTint : null,
-          border: Border(bottom: BorderSide(color: tokens.borderStructural)),
+    return Material(
+      color: selected ? tokens.brandTint : tokens.surfaceCard,
+      shape: shape,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: shape,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: content,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
-        child: content,
       ),
     );
   }

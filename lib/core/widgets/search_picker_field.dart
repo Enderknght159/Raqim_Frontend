@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
 
 /// Generic searchable picker field (no barcode): opens a bottom sheet with a
 /// tolerant search over [items] and a lazy list (scales to large collections).
@@ -28,33 +30,36 @@ class SearchPickerField<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      borderRadius: BorderRadius.circular(22),
       onTap: () => _open(context),
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
+        decoration: ShapeDecoration(
+          color: AppColors.paper,
+          shape: RaqimRadii.squircle(
+            22,
+            side: const BorderSide(color: AppColors.line2, width: 1.5),
+          ),
         ),
         child: Row(
           children: [
-            Icon(Icons.manage_search, size: 20, color: tokens.brandText),
+            const Icon(Icons.manage_search, size: 20, color: AppColors.textSecondary),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 value == null ? label : titleBuilder(value as T),
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: value == null ? tokens.textMuted : tokens.textPrimary,
+                  color: value == null
+                      ? AppColors.textMuted
+                      : AppColors.ink,
                   fontWeight: value == null ? FontWeight.w400 : FontWeight.w700,
                 ),
               ),
             ),
-            Icon(Icons.arrow_drop_down, color: tokens.textMuted),
+            const Icon(Icons.arrow_drop_down, color: AppColors.textSecondary),
           ],
         ),
       ),
@@ -111,7 +116,11 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final textTheme = Theme.of(context).textTheme;
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(22),
+      borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
+    );
     final q = _search.text.trim().toLowerCase();
     final results = q.isEmpty
         ? widget.items
@@ -135,15 +144,40 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
               controller: _search,
               autofocus: true,
               onChanged: (_) => setState(() {}),
+              cursorColor: AppColors.greenDeep,
+              style: textTheme.bodyLarge?.copyWith(color: AppColors.ink),
               decoration: InputDecoration(
                 hintText: 'بحث في ${widget.label}',
-                prefixIcon: const Icon(Icons.search),
+                hintStyle: textTheme.bodyLarge?.copyWith(
+                  color: AppColors.textMuted,
+                ),
+                filled: true,
+                fillColor: AppColors.paper,
+                enabledBorder: inputBorder,
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  borderSide: const BorderSide(
+                    color: AppColors.greenDeep,
+                    width: 2,
+                  ),
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ),
           Expanded(
             child: results.isEmpty
-                ? Center(child: Text(widget.emptyLabel))
+                ? Center(
+                    child: Text(
+                      widget.emptyLabel,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  )
                 : ListView.builder(
                     controller: controller,
                     itemCount: results.length,
@@ -153,18 +187,34 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
                       final subtitle = widget.subtitleBuilder?.call(item);
                       return ListTile(
                         selected: selected,
-                        title: Text(widget.titleBuilder(item)),
+                        selectedColor: AppColors.ink,
+                        selectedTileColor: AppColors.greenTint,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        title: Text(
+                          widget.titleBuilder(item),
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: AppColors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         subtitle: subtitle == null || subtitle.isEmpty
                             ? null
-                            : Text(subtitle),
+                            : Text(
+                                subtitle,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
                         trailing: selected
                             ? const Icon(
                                 Icons.check_circle,
-                                color: Color(0xFF00A572),
+                                color: AppColors.greenDeep,
                               )
-                            : Icon(
+                            : const Icon(
                                 Icons.chevron_left,
-                                color: tokens.borderStructural,
+                                color: AppColors.textSecondary,
                               ),
                         onTap: () => Navigator.of(context).pop(item),
                       );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_type.dart';
 
 /// Thin rounded progress bar (4–8px); optional split into two segments for
 /// partial mastery (battery style).
@@ -23,10 +24,13 @@ class ProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brand;
+    final accent = color ?? AppColors.greenDeep;
     final clamped = value.clamp(0.0, 1.0);
-    final track = trackColor ?? tokens.surfaceSubtle;
+    final track =
+        trackColor ??
+        (accent == AppColors.tealLight || accent == AppColors.teal
+            ? AppColors.tealTint
+            : AppColors.greenTint);
     final bar = Container(
       height: height,
       decoration: BoxDecoration(
@@ -52,9 +56,10 @@ class ProgressBar extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 label!,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textMuted,
+                ),
               ),
             ],
           );
@@ -81,12 +86,10 @@ class SplitProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accentA = colorA ?? tokens.brand;
-    final accentB = colorB ?? tokens.info;
-    final track = tokens.surfaceSubtle;
+    final accentA = colorA ?? AppColors.greenDeep;
+    final accentB = colorB ?? AppColors.tealLight;
 
-    Widget segment(double filled, Color accent) {
+    Widget segment(double filled, Color accent, Color track) {
       return Expanded(
         child: Container(
           height: height,
@@ -110,9 +113,9 @@ class SplitProgressBar extends StatelessWidget {
 
     return Row(
       children: [
-        segment(filledA, accentA),
+        segment(filledA, accentA, AppColors.greenTint),
         const SizedBox(width: 4),
-        segment(filledB, accentB),
+        segment(filledB, accentB, AppColors.tealTint),
       ],
     );
   }

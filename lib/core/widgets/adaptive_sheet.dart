@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+import '../theme/raqim_motion.dart';
+import '../theme/raqim_radii.dart';
 import 'responsive_scope.dart';
 
 /// Adaptive replacement for [showModalBottomSheet].
 ///
-/// - Compact portrait: the familiar bottom sheet.
-/// - Rail/expanded, or a short landscape window: a dialog centred on screen.
+/// - Compact portrait: a paper sheet with soft squircle top corners (28) and a
+///   drag grip; lifts above the keyboard (`viewInsets`).
+/// - Rail/expanded, or a short landscape window: a centred dialog card with
+///   squircle corners (28).
 ///
 /// The caller keeps building its content exactly as before; only the host
-/// changes. This keeps every existing sheet functional on wide windows without
-/// duplicating content.
+/// changes.
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -26,9 +30,17 @@ Future<T?> showAppSheet<T>({
     return showModalBottomSheet<T>(
       context: context,
       isScrollControlled: isScrollControlled,
-      showDragHandle: showDragHandle,
-      useSafeArea: useSafeArea,
-      builder: builder,
+      showDragHandle: false,
+      useSafeArea: false,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.none,
+      builder: (sheetContext) => _RaqimSheetFrame(
+        showGrip: showDragHandle,
+        useSafeArea: useSafeArea,
+        maxWidth: maxWidth,
+        child: builder(sheetContext),
+      ),
     );
   }
 
@@ -37,14 +49,91 @@ Future<T?> showAppSheet<T>({
     context: context,
     builder: (dialogContext) => Dialog(
       insetPadding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: maxWidth,
           maxHeight: size.height * 0.9,
         ),
-        child: builder(dialogContext),
+        child: Material(
+          color: AppColors.paper,
+          clipBehavior: Clip.antiAlias,
+          shape: RaqimRadii.squircle(
+            RaqimRadii.xl,
+            side: BorderSide(color: AppColors.borderStructural, width: 1.2),
+          ),
+          child: builder(dialogContext),
+        ),
       ),
     ),
   );
+}
+
+class _RaqimSheetFrame extends StatelessWidget {
+  const _RaqimSheetFrame({
+    required this.child,
+    required this.showGrip,
+    required this.useSafeArea,
+    required this.maxWidth,
+  });
+
+  final Widget child;
+  final bool showGrip;
+  final bool useSafeArea;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final maxHeight = media.size.height * 0.92;
+
+    Widget body = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showGrip)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 6),
+            child: Container(
+              width: 36,
+              height: 5,
+              decoration: BoxDecoration(
+                color: AppColors.line3,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        Flexible(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: maxHeight,
+              maxWidth: maxWidth,
+            ),
+            child: child,
+          ),
+        ),
+      ],
+    );
+
+    if (useSafeArea) {
+      body = SafeArea(top: false, child: body);
+    }
+
+    return AnimatedPadding(
+      duration: RaqimMotion.duration(context, RaqimMotion.t2),
+      curve: RaqimMotion.soft,
+      padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+      child: Material(
+        color: AppColors.paper,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(RaqimRadii.xl),
+          ),
+        ),
+        child: body,
+      ),
+    );
+  }
 }

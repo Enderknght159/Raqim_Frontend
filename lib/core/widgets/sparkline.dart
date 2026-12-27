@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 import 'metric_charts.dart';
 
 /// Minimal sparkline (cumulative points trend) with a soft filled area.
@@ -20,8 +20,7 @@ class Sparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.reward;
+    final accent = color ?? AppColors.greenDeep;
     return SizedBox(
       height: height,
       child: CustomPaint(
@@ -83,15 +82,7 @@ class _SparklinePainter extends CustomPainter {
 
     canvas.drawPath(
       fillPath,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            color.withValues(alpha: 0.25),
-            color.withValues(alpha: 0.02),
-          ],
-        ).createShader(chart),
+      Paint()..color = color.withValues(alpha: 0.12),
     );
     canvas.drawPath(
       linePath,

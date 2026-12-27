@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../network/connectivity_status.dart';
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_motion.dart';
 
 /// Shows a thin banner when the app is offline and serving cached reads.
 ///
@@ -17,35 +18,40 @@ class ConnectivityBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final connectivity = status ?? ConnectivityStatus.instance;
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final sizeDuration = RaqimMotion.duration(context, RaqimMotion.t2);
+    final switchDuration = RaqimMotion.duration(context, RaqimMotion.t2);
     return ValueListenableBuilder<bool>(
       valueListenable: connectivity.online,
       builder: (context, online, _) {
         return AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          duration: sizeDuration,
+          curve: RaqimMotion.out,
           alignment: Alignment.topCenter,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
+            duration: switchDuration,
+            switchInCurve: RaqimMotion.out,
+            switchOutCurve: RaqimMotion.inCurve,
             child: online
                 ? const SizedBox.shrink(key: ValueKey<String>('online'))
                 : Container(
                     key: const ValueKey<String>('offline'),
                     width: double.infinity,
-                    color: tokens.reward.withValues(alpha: 0.12),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
-                      vertical: 6,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.amberTint,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.amber, width: 1),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.cloud_off_outlined,
                           size: 16,
-                          color: tokens.rewardText,
+                          color: AppColors.rewardText,
                         ),
                         const SizedBox(width: 6),
                         Flexible(
@@ -55,8 +61,8 @@ class ConnectivityBanner extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
-                                  color: tokens.rewardText,
-                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.rewardText,
+                                  fontWeight: FontWeight.w700,
                                 ),
                           ),
                         ),

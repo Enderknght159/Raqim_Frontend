@@ -1,12 +1,24 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_contrast.dart';
+import '../theme/raqim_motion.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
+import 'raqim_icon.dart';
 
-enum AppButtonVariant { primary, secondary, destructive, dangerOutline }
+enum AppButtonVariant {
+  primary,
+  secondary,
+  destructive,
+  dangerOutline,
+  success,
+  amber,
+}
 
-/// Flat app button (`ui-ux-foundations.md` §7):
-/// primary = brand fill + darker 2–3px bottom bar (pressed depth),
-/// radius 12, no shadow. Press moves down slightly.
+/// Flat identity «و» app button: squircle radius 22, min-height 52, no shadow
+/// and no bottom bar. Press translates down 2px; disabled dims to 0.42.
+/// Solid fills carry white content; `amber` carries ink.
 class AppButton extends StatefulWidget {
   const AppButton({
     super.key,
@@ -14,16 +26,20 @@ class AppButton extends StatefulWidget {
     this.onPressed,
     this.variant = AppButtonVariant.primary,
     this.icon,
+    this.iconName,
     this.loading = false,
     this.expand = true,
     this.trailingIcon,
+    this.trailingIconName,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final AppButtonVariant variant;
   final IconData? icon;
+  final String? iconName;
   final IconData? trailingIcon;
+  final String? trailingIconName;
   final bool loading;
   final bool expand;
 
@@ -32,14 +48,19 @@ class AppButton extends StatefulWidget {
 }
 
 class _AppButtonState extends State<AppButton> {
+  static const Color _dangerOutlineBorder = Color(0xFFE2A999);
+  static const Duration _pressDuration = Duration(milliseconds: 90);
+
   bool _pressed = false;
 
   bool get _enabled => widget.onPressed != null && !widget.loading;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final (bg, fg, bottom) = _colors(tokens);
+    final (bg, fg, side) = _colors();
+    final duration = RaqimMotion.reduced(context)
+        ? Duration.zero
+        : _pressDuration;
 
     final content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
@@ -47,50 +68,55 @@ class _AppButtonState extends State<AppButton> {
       children: [
         if (widget.loading)
           SizedBox(
-            width: 18,
-            height: 18,
+            width: 19,
+            height: 19,
             child: CircularProgressIndicator(strokeWidth: 2, color: fg),
           )
         else ...[
-          if (widget.icon != null) ...[
-            Icon(widget.icon, size: 18, color: fg),
-            const SizedBox(width: 6),
+          if (widget.iconName != null) ...[
+            RaqimIcon(widget.iconName!, size: 19, color: fg),
+            const SizedBox(width: 8),
+          ] else if (widget.icon != null) ...[
+            Icon(widget.icon, size: 19, color: fg),
+            const SizedBox(width: 8),
           ],
           Flexible(
-            child: Text(
-              widget.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: fg,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                widget.label,
+                maxLines: 1,
+                style: RaqimType.styleOf(RaqimType.button, color: fg),
               ),
             ),
           ),
-          if (widget.trailingIcon != null) ...[
-            const SizedBox(width: 6),
-            Icon(widget.trailingIcon, size: 18, color: fg),
+          if (widget.trailingIconName != null) ...[
+            const SizedBox(width: 8),
+            RaqimIcon(widget.trailingIconName!, size: 19, color: fg),
+          ] else if (widget.trailingIcon != null) ...[
+            const SizedBox(width: 8),
+            Icon(widget.trailingIcon, size: 19, color: fg),
           ],
         ],
       ],
     );
 
     return Opacity(
-      opacity: _enabled ? 1 : 0.38,
+      opacity: _enabled ? 1 : 0.42,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
         onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
         onTapCancel: _enabled ? () => setState(() => _pressed = false) : null,
         onTap: _enabled ? widget.onPressed : null,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 90),
+          duration: duration,
           transform: Matrix4.translationValues(0, _pressed ? 2 : 0, 0),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-          decoration: BoxDecoration(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          decoration: ShapeDecoration(
             color: bg,
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-            border: _border(bottom),
+            shape: RaqimRadii.squircle(22, side: side),
           ),
           child: content,
         ),
@@ -98,25 +124,40 @@ class _AppButtonState extends State<AppButton> {
     );
   }
 
-  Border _border(Color bottom) {
-    return switch (widget.variant) {
-      AppButtonVariant.secondary ||
-      AppButtonVariant.dangerOutline => Border.all(color: bottom, width: 2),
-      AppButtonVariant.primary ||
-      AppButtonVariant.destructive => Border.all(color: bottom, width: 3),
-    };
-  }
-
-  (Color bg, Color fg, Color bottom) _colors(AppTokens tokens) {
+  (Color bg, Color fg, BorderSide side) _colors() {
     switch (widget.variant) {
       case AppButtonVariant.primary:
-        return (tokens.brand, Colors.white, tokens.brandPressed);
+        return (RaqimSurface.cta.fill, RaqimSurface.cta.on, BorderSide.none);
       case AppButtonVariant.secondary:
-        return (tokens.surfacePage, tokens.brandText, tokens.brandBorder);
+        return (
+          AppColors.surfaceCard,
+          AppColors.greenDeep,
+          const BorderSide(color: AppColors.brandBorder, width: 1.5),
+        );
       case AppButtonVariant.destructive:
-        return (tokens.danger, Colors.white, tokens.dangerText);
+        return (
+          RaqimSurface.danger.fill,
+          RaqimSurface.danger.on,
+          BorderSide.none,
+        );
       case AppButtonVariant.dangerOutline:
-        return (tokens.surfacePage, tokens.dangerText, tokens.danger);
+        return (
+          AppColors.surfaceCard,
+          AppColors.danger,
+          const BorderSide(color: _dangerOutlineBorder, width: 1.5),
+        );
+      case AppButtonVariant.success:
+        return (
+          RaqimSurface.greenDeep.fill,
+          RaqimSurface.greenDeep.on,
+          BorderSide.none,
+        );
+      case AppButtonVariant.amber:
+        return (
+          RaqimSurface.amber.fill,
+          RaqimSurface.amber.on,
+          BorderSide.none,
+        );
     }
   }
 }

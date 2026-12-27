@@ -294,7 +294,8 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
           20,
           24 + MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -519,6 +520,7 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
               onPressed: canContinue ? _continue : null,
             ),
           ],
+          ),
         ),
       ),
     );

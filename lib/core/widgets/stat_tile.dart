@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
+import '../theme/raqim_type.dart';
 import '../utils/numeral_utils.dart';
 import 'app_card.dart';
 import 'icon_tile.dart';
-import '../theme/app_theme.dart';
 
 /// A compact dashboard stat card: the icon and its label share the top row,
 /// and the numeric value sits large and centred underneath.
@@ -16,6 +18,7 @@ class StatTile extends StatelessWidget {
     required this.label,
     required this.value,
     this.icon,
+    this.iconName,
     this.color,
     this.onTap,
   });
@@ -23,13 +26,13 @@ class StatTile extends StatelessWidget {
   final String label;
   final int value;
   final IconData? icon;
+  final String? iconName;
   final Color? color;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brand;
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
@@ -42,8 +45,15 @@ class StatTile extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (icon != null) ...[
-                  IconTile(icon: icon!, color: accent, size: 30, iconSize: 16),
+                if (icon != null || iconName != null) ...[
+                  IconTile(
+                    icon: icon,
+                    iconName: iconName,
+                    color: color ?? AppColors.greenDeep,
+                    size: 30,
+                    iconSize: 16,
+                    borderRadius: 10,
+                  ),
                   const SizedBox(width: 8),
                 ],
                 Expanded(
@@ -53,10 +63,10 @@ class StatTile extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
                         color: tokens.textSecondary,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      ).copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -68,10 +78,9 @@ class StatTile extends StatelessWidget {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   formatNumber(value),
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: accent,
-                    height: 1,
+                  style: RaqimType.styleOf(
+                    RaqimType.stat,
+                    color: tokens.textPrimary,
                   ),
                 ),
               ),

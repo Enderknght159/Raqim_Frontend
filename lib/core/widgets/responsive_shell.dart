@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_breakpoints.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/raqim_contrast.dart';
+import '../theme/raqim_motion.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
+import 'raqim_icon.dart';
 import 'responsive_scope.dart';
 
 /// One navigation destination for [ResponsiveShell].
@@ -12,15 +18,22 @@ class ResponsiveDestination {
     required this.label,
     required this.path,
     this.selectedIcon,
+    this.iconName,
+    this.selectedIconName,
   });
 
   final IconData icon;
   final IconData? selectedIcon;
   final String label;
   final String path;
+
+  /// Optional Raqim identity icon ([RaqimIcons] name). When set it is used
+  /// instead of the Material [icon] so restyled screens show the 101-icon set.
+  final String? iconName;
+  final String? selectedIconName;
 }
 
-/// Shared shell: bottom navigation on compact windows, a RTL-aware
+/// Shared shell: floating pill dock on compact windows, a RTL-aware
 /// [NavigationRail] on landscape/tablet/web, and a centred content column
 /// capped at [AppBreakpoints.maxContentWidth].
 ///
@@ -58,6 +71,7 @@ class ResponsiveShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final data = ResponsiveScope.of(context);
     final tokens = Theme.of(context).extension<AppTokens>() ?? AppTokens.light;
+    final theme = Theme.of(context);
 
     Widget content = body;
     if (banner != null) {
@@ -100,38 +114,24 @@ class ResponsiveShell extends StatelessWidget {
             )
           : content,
       bottomNavigationBar: !isRail && showNavigation
-          ? _bottomBar(context, tokens)
+          ? RaqimDock(
+              destinations: destinations,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: onDestinationSelected,
+            )
           : null,
     );
 
     // Dense landscape also trims screen-level AppBars.
     if (dense) {
       return Theme(
-        data: Theme.of(context).copyWith(
-          appBarTheme: Theme.of(
-            context,
-          ).appBarTheme.copyWith(toolbarHeight: 48),
+        data: theme.copyWith(
+          appBarTheme: theme.appBarTheme.copyWith(toolbarHeight: 48),
         ),
         child: scaffold,
       );
     }
     return scaffold;
-  }
-
-  Widget _bottomBar(BuildContext context, AppTokens tokens) {
-    return NavigationBar(
-      selectedIndex: selectedIndex ?? 0,
-      onDestinationSelected: onDestinationSelected,
-      backgroundColor: tokens.surfacePage,
-      destinations: [
-        for (final d in destinations)
-          NavigationDestination(
-            icon: Icon(d.icon),
-            selectedIcon: Icon(d.selectedIcon ?? d.icon),
-            label: d.label,
-          ),
-      ],
-    );
   }
 
   Widget _rail(BuildContext context, ResponsiveData data, AppTokens tokens) {
@@ -141,6 +141,23 @@ class ResponsiveShell extends StatelessWidget {
         : data.dense
         ? NavigationRailLabelType.none
         : NavigationRailLabelType.all;
+
+    Widget railIcon(ResponsiveDestination d, {required bool selected}) {
+      final name = selected
+          ? (d.selectedIconName ?? d.iconName)
+          : d.iconName;
+      if (name != null) {
+        return RaqimIcon(
+          name,
+          size: 22,
+          color: selected ? AppColors.greenDeep : tokens.textSecondary,
+        );
+      }
+      return Icon(
+        selected ? (d.selectedIcon ?? d.icon) : d.icon,
+        color: selected ? AppColors.greenDeep : tokens.textSecondary,
+      );
+    }
 
     return NavigationRail(
       selectedIndex: selectedIndex,
@@ -153,28 +170,219 @@ class ResponsiveShell extends StatelessWidget {
       groupAlignment: -1,
       backgroundColor: tokens.surfacePage,
       useIndicator: true,
-      indicatorColor: tokens.brandTint,
-      selectedIconTheme: IconThemeData(color: tokens.brandText, size: 24),
-      unselectedIconTheme: IconThemeData(color: tokens.textMuted, size: 22),
-      selectedLabelTextStyle: TextStyle(
-        color: tokens.brandText,
-        fontWeight: FontWeight.w800,
-        fontSize: 13,
-      ),
-      unselectedLabelTextStyle: TextStyle(
-        color: tokens.textMuted,
-        fontWeight: FontWeight.w700,
-        fontSize: 13,
+      indicatorColor: AppColors.greenTint,
+      indicatorShape: RaqimRadii.squircle(RaqimRadii.md),
+      selectedIconTheme: const IconThemeData(color: AppColors.greenDeep, size: 22),
+      unselectedIconTheme: IconThemeData(color: tokens.textSecondary, size: 22),
+      selectedLabelTextStyle: RaqimType.styleOf(
+        RaqimType.label,
+        color: AppColors.greenDeep,
+      ).copyWith(fontWeight: FontWeight.w800),
+      unselectedLabelTextStyle: RaqimType.styleOf(
+        RaqimType.label,
+        color: tokens.textSecondary,
       ),
       destinations: [
         for (final d in destinations)
           NavigationRailDestination(
-            icon: Icon(d.icon),
-            selectedIcon: Icon(d.selectedIcon ?? d.icon),
+            icon: railIcon(d, selected: false),
+            selectedIcon: railIcon(d, selected: true),
             label: Text(d.label),
             padding: EdgeInsets.symmetric(vertical: data.dense ? 2 : 4),
           ),
       ],
+    );
+  }
+}
+
+/// Floating identity dock shown on compact windows.
+///
+/// A paper pill (radius 33, 1.5px line border) with the active destination as
+/// a filled [AppColors.greenDeep] pill carrying a white icon + label (5.09:1);
+/// inactive destinations show their icon only (tooltip + semantics carry the
+/// label) in [AppColors.textSecondary] (7.27:1 on paper).
+class RaqimDock extends StatelessWidget {
+  const RaqimDock({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+  });
+
+  final List<ResponsiveDestination> destinations;
+  final int? selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>() ?? AppTokens.light;
+    return SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tight = constraints.maxWidth < 360;
+          final outer = tight ? 8.0 : 12.0;
+          final gap = tight ? 2.0 : 4.0;
+          final activePad = tight ? 10.0 : 14.0;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(outer, 0, outer, 10),
+            child: Material(
+              color: AppColors.paper,
+              clipBehavior: Clip.antiAlias,
+              shape: RaqimRadii.squircle(
+                RqDockSizes.radius,
+                side: BorderSide(color: tokens.borderStructural, width: 1.5),
+              ),
+              child: SizedBox(
+                height: RqDockSizes.height,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < destinations.length; i++) ...[
+                        if (i > 0) SizedBox(width: gap),
+                        Flexible(
+                          flex: i == selectedIndex ? 0 : 1,
+                          fit: i == selectedIndex ? FlexFit.loose : FlexFit.tight,
+                          child: _DockItem(
+                            destination: destinations[i],
+                            selected: i == selectedIndex,
+                            activePadding: activePad,
+                            onTap: () => onDestinationSelected(i),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+abstract final class RqDockSizes {
+  static const double height = 64;
+  static const double radius = 33;
+  static const double itemRadius = 26;
+}
+
+class _DockItem extends StatelessWidget {
+  const _DockItem({
+    required this.destination,
+    required this.selected,
+    required this.activePadding,
+    required this.onTap,
+  });
+
+  final ResponsiveDestination destination;
+  final bool selected;
+  final double activePadding;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>() ?? AppTokens.light;
+    final label = destination.label;
+    final iconName = selected
+        ? (destination.selectedIconName ?? destination.iconName)
+        : destination.iconName;
+
+    final Widget icon = iconName != null
+        ? RaqimIcon(
+            iconName,
+            size: 22,
+            color: selected
+                ? RaqimSurface.greenDeep.on
+                : tokens.textSecondary,
+          )
+        : Icon(
+            selected
+                ? (destination.selectedIcon ?? destination.icon)
+                : destination.icon,
+            size: 22,
+            color: selected
+                ? RaqimSurface.greenDeep.on
+                : tokens.textSecondary,
+          );
+
+    final content = AnimatedContainer(
+      duration: RaqimMotion.duration(context, RaqimMotion.t2),
+      curve: RaqimMotion.soft,
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: EdgeInsets.symmetric(horizontal: selected ? activePadding : 0),
+      decoration: ShapeDecoration(
+        color: selected ? AppColors.greenDeep : Colors.transparent,
+        shape: RaqimRadii.squircle(RqDockSizes.itemRadius),
+      ),
+      child: selected
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: RaqimType.styleOf(
+                        RaqimType.buttonSm,
+                        color: RaqimSurface.greenDeep.on,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                icon,
+                const SizedBox(height: 1),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: tokens.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: RaqimRadii.squircle(RqDockSizes.itemRadius),
+            child: Center(child: content),
+          ),
+        ),
+      ),
     );
   }
 }

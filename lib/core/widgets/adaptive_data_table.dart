@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
 import 'responsive_scope.dart';
 
 /// Switches between a dense [DataTable] and the mobile card/list rendering.
@@ -72,12 +73,15 @@ class AppDataTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final textTheme = Theme.of(context).textTheme;
     if (rows.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Center(
-          child: Text(emptyLabel, style: TextStyle(color: tokens.textMuted)),
+          child: Text(
+            emptyLabel,
+            style: textTheme.bodyMedium?.copyWith(color: AppColors.textMuted),
+          ),
         ),
       );
     }
@@ -90,32 +94,43 @@ class AppDataTable extends StatelessWidget {
       headingRowHeight: 44,
       dataRowMinHeight: 48,
       dataRowMaxHeight: 64,
-      headingRowColor: WidgetStatePropertyAll(tokens.surfaceSubtle),
-      headingTextStyle: TextStyle(
-        color: tokens.info,
+      headingRowColor: const WidgetStatePropertyAll(AppColors.soft),
+      headingTextStyle: textTheme.labelLarge?.copyWith(
+        color: AppColors.textSecondary,
         fontWeight: FontWeight.w800,
-        fontSize: 13,
       ),
-      dataTextStyle: TextStyle(
-        color: tokens.textPrimary,
+      dataTextStyle: textTheme.bodyMedium?.copyWith(
+        color: AppColors.ink,
         fontWeight: FontWeight.w600,
-        fontSize: 14,
       ),
+      dividerThickness: 1,
       border: TableBorder(
-        horizontalInside: BorderSide(color: tokens.borderStructural),
+        horizontalInside: BorderSide(color: AppColors.borderStructural),
       ),
       showCheckboxColumn: false,
     );
 
-    if (!horizontalScroll) {
-      return SizedBox(width: minWidth, child: table);
-    }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: minWidth ?? 0),
-        child: table,
+    final Widget sized = horizontalScroll
+        ? SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: minWidth ?? 0),
+              child: table,
+            ),
+          )
+        : SizedBox(width: minWidth, child: table);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: ShapeDecoration(
+        color: AppColors.paper,
+        shape: RaqimRadii.squircle(
+          20,
+          side: BorderSide(color: AppColors.borderStructural),
+        ),
       ),
+      child: sized,
     );
   }
 }

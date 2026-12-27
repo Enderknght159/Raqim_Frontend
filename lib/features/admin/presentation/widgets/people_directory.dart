@@ -243,29 +243,30 @@ class _AdminPeopleTeamsPaneState extends State<AdminPeopleTeamsPane> {
     if (types.isEmpty) return const SizedBox(height: 4);
     return SizedBox(
       height: 56,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        itemCount: types.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _TypeChip(
+        child: Row(
+          children: [
+            _TypeChip(
               icon: Icons.apps_outlined,
               label: 'الكل',
               selected: _typeId == null,
               onTap: () => setState(() => _typeId = null),
-            );
-          }
-          final type = types[index - 1];
-          final selected = _typeId == type.id;
-          return _TypeChip(
-            icon: _typeIcon(type.teamTypeKind, type.teamTypePermissions),
-            label: type.name,
-            selected: selected,
-            onTap: () => setState(() => _typeId = selected ? null : type.id),
-          );
-        },
+            ),
+            for (final type in types) ...[
+              const SizedBox(width: 8),
+              _TypeChip(
+                icon: _typeIcon(type.teamTypeKind, type.teamTypePermissions),
+                label: type.name,
+                selected: _typeId == type.id,
+                onTap: () => setState(
+                  () => _typeId = _typeId == type.id ? null : type.id,
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

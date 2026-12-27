@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
 
 /// A text field whose default value is a «ghost»: shown in muted style until
 /// the user starts editing, at which point it disappears so they can type
@@ -63,7 +65,15 @@ class _GhostTextFieldState extends State<GhostTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final radius = BorderRadius.circular(RaqimRadii.lg);
+    final border = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: const BorderSide(color: AppColors.greenDeep, width: 2),
+    );
     return TextField(
       controller: _controller,
       focusNode: _focus,
@@ -71,10 +81,17 @@ class _GhostTextFieldState extends State<GhostTextField> {
       inputFormatters: widget.inputFormatters,
       textDirection: widget.textDirection,
       textAlign: widget.align,
+      style: RaqimType.styleOf(RaqimType.body, color: AppColors.textPrimary),
+      cursorColor: AppColors.greenDeep,
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: _touched ? null : widget.ghost,
-        hintStyle: TextStyle(color: tokens.textMuted.withValues(alpha: 0.7)),
+        hintStyle: RaqimType.styleOf(RaqimType.body, color: AppColors.textMuted),
+        filled: true,
+        fillColor: AppColors.paper,
+        border: border,
+        enabledBorder: border,
+        focusedBorder: focusedBorder,
       ),
     );
   }

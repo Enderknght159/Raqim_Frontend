@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_motion.dart';
 
-/// Static skeleton placeholder (loading). Matches `ui-ux-foundations.md`
-/// flat style — no gradients/shimmer.
-class Skeleton extends StatelessWidget {
+/// Flat skeleton placeholder (loading): soft base with a gentle opacity pulse
+/// between [AppColors.soft] and [AppColors.line2] — no gradient shimmer.
+class Skeleton extends StatefulWidget {
   const Skeleton({super.key, this.height = 16, this.width, this.radius});
 
   final double height;
@@ -12,15 +13,51 @@ class Skeleton extends StatelessWidget {
   final double? radius;
 
   @override
+  State<Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<Skeleton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: RaqimMotion.t4,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (RaqimMotion.reduced(context)) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(radius ?? 8),
-      ),
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        return Opacity(
+          opacity: 1.0 - 0.45 * t,
+          child: Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: Color.lerp(AppColors.soft, AppColors.line2, t),
+              borderRadius: BorderRadius.circular(widget.radius ?? 8),
+            ),
+          ),
+        );
+      },
     );
   }
 }

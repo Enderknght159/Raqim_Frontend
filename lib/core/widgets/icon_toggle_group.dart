@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
 
 /// One option of an [IconToggleGroup].
 class IconToggleOption<T> {
@@ -35,7 +37,6 @@ class IconToggleGroup<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -61,10 +62,7 @@ class IconToggleGroup<T> extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.info,
-                fontWeight: FontWeight.w700,
-              ),
+              style: RaqimType.styleOf(RaqimType.bodySm, color: AppColors.teal),
             ),
           ),
         ),
@@ -95,26 +93,29 @@ class _OptionChip<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = option.color ?? tokens.brand;
+    final content = selected
+        ? (option.color ?? AppColors.greenDeep)
+        : AppColors.textSecondary;
+    final border = selected ? AppColors.brandBorder : AppColors.line2;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      borderRadius: BorderRadius.circular(RaqimRadii.sm),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
+        constraints: const BoxConstraints(minHeight: 44),
+        alignment: Alignment.center,
         padding: EdgeInsets.symmetric(vertical: dense ? 8 : 12),
-        decoration: BoxDecoration(
-          color: selected ? accent : tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(
-            color: selected ? accent : tokens.borderStructural,
-            width: selected ? 2 : 1,
+        decoration: ShapeDecoration(
+          color: selected ? AppColors.greenTint : AppColors.paper,
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(RaqimRadii.sm),
+            side: BorderSide(color: border, width: 1.5),
           ),
         ),
         child: Icon(
           option.icon,
-          size: dense ? 20 : 22,
-          color: selected ? Colors.white : accent,
+          size: dense ? RaqimType.iconMd : 22,
+          color: content,
         ),
       ),
     );

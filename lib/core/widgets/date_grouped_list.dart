@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
+import '../theme/raqim_radii.dart';
 
 /// Groups a (sorted, newest-first) list by calendar day with friendly day
 /// headers (اليوم · أمس · يوم/شهر). Used by the audit log and notifications.
@@ -38,7 +39,6 @@ class DateGroupedList<T> extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 8),
       itemCount: groups.length,
       itemBuilder: (context, i) => _DayGroup<T>(
-        day: groups[i].day,
         label: (dayLabelBuilder ?? defaultDayLabel)(groups[i].day),
         items: groups[i].items,
         itemBuilder: itemBuilder,
@@ -73,13 +73,11 @@ String defaultDayLabel(DateTime day) {
 
 class _DayGroup<T> extends StatelessWidget {
   const _DayGroup({
-    required this.day,
     required this.label,
     required this.items,
     required this.itemBuilder,
   });
 
-  final DateTime day;
   final String label;
   final List<T> items;
   final Widget Function(BuildContext context, T item) itemBuilder;
@@ -91,26 +89,42 @@ class _DayGroup<T> extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(4, 12, 4, 4),
-          child: Row(
-            children: [
-              Container(
-                width: 4,
-                height: 16,
-                decoration: BoxDecoration(
-                  color: tokens.brand,
-                  borderRadius: BorderRadius.circular(2),
+          padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: ShapeDecoration(
+                color: tokens.surfaceSubtle,
+                shape: RaqimRadii.squircle(
+                  RaqimRadii.sm,
+                  side: BorderSide(color: tokens.borderStructural),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: tokens.textPrimary,
-                ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 4,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: tokens.brandText,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: tokens.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
         for (final item in items) itemBuilder(context, item),

@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../network/api_exception.dart';
+import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/raqim_motion.dart';
 import 'app_button.dart';
 import 'app_card.dart';
 
@@ -30,7 +32,18 @@ class _AppLoadingDotsState extends State<AppLoadingDots>
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 900),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (RaqimMotion.reduced(context)) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -40,10 +53,8 @@ class _AppLoadingDotsState extends State<AppLoadingDots>
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final colors = [tokens.brand, tokens.info, tokens.reward];
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final colors = [AppColors.greenDeep, AppColors.tealLight];
+    final reduceMotion = RaqimMotion.reduced(context);
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -162,10 +173,8 @@ class AppErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = _isOffline ? tokens.rewardText : tokens.dangerText;
-    final tint = _isOffline
-        ? tokens.reward.withValues(alpha: 0.12)
-        : tokens.danger.withValues(alpha: 0.08);
+    final accent = _isOffline ? AppColors.rewardText : AppColors.danger;
+    final tint = _isOffline ? AppColors.amberTint : AppColors.dangerTint;
     return ColoredBox(
       color: tokens.surfacePage,
       child: _centeredScrollable(
@@ -192,7 +201,7 @@ class AppErrorView extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: tokens.info,
+                  color: AppColors.textPrimary,
                 ),
               ),
               const SizedBox(height: 6),

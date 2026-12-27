@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 
 /// Compact 44px search input for bottom sheets: RTL-friendly, themed and with
 /// a clear button when the field has text. Autofocus is off by default so it
@@ -69,8 +69,12 @@ class _SheetSearchFieldState extends State<SheetSearchField> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final textTheme = Theme.of(context).textTheme;
     final hasText = _controller.text.isNotEmpty;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(18),
+      borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
+    );
 
     return SizedBox(
       height: 44,
@@ -80,31 +84,50 @@ class _SheetSearchFieldState extends State<SheetSearchField> {
         autofocus: widget.autofocus,
         onChanged: widget.onChanged,
         textInputAction: TextInputAction.search,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: tokens.textPrimary),
+        cursorColor: AppColors.greenDeep,
+        style: textTheme.bodyMedium?.copyWith(color: AppColors.ink),
         decoration: InputDecoration(
           hintText: widget.hint,
+          hintStyle: textTheme.bodyMedium?.copyWith(color: AppColors.textMuted),
+          filled: true,
+          fillColor: AppColors.paper,
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 10,
             vertical: 8,
           ),
-          prefixIcon: const Icon(Icons.search, size: 20),
+          enabledBorder: border,
+          disabledBorder: border,
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(18),
+            borderSide: const BorderSide(color: AppColors.greenDeep, width: 2),
+          ),
+          prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textSecondary),
           prefixIconConstraints: const BoxConstraints(
             minWidth: 38,
             minHeight: 38,
           ),
           suffixIcon: hasText
-              ? IconButton(
-                  onPressed: widget.enabled ? _clear : null,
-                  icon: const Icon(Icons.clear, size: 18),
-                  tooltip: 'مسح البحث',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(
-                    minWidth: 38,
-                    minHeight: 38,
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 4),
+                  child: Center(
+                    child: InkWell(
+                      onTap: widget.enabled ? _clear : null,
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: const BoxDecoration(
+                          color: AppColors.soft,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.clear,
+                          size: 16,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
                   ),
                 )
               : null,

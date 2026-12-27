@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 
-/// Subtle one-shot entrance animation (fade + scale-up).
+import '../theme/raqim_motion.dart';
+
+/// Subtle one-shot entrance animation (fade + small rise).
 ///
-/// Follows `motion-and-interaction.md`: entries use `easeOutCubic` and short
-/// durations. When the OS requests reduced motion, the child is shown
-/// immediately (no animation).
+/// Follows identity «و»: entries use [RaqimMotion.out] and short durations.
+/// When reduced motion is requested, the child is returned directly and no
+/// controller or ticker is created.
 class AnimatedEntrance extends StatefulWidget {
   const AnimatedEntrance({
     super.key,
     required this.child,
-    this.duration = const Duration(milliseconds: 300),
+    this.duration = RaqimMotion.t4,
     this.delay = Duration.zero,
     this.fromScale = 0.94,
   });
@@ -25,81 +27,100 @@ class AnimatedEntrance extends StatefulWidget {
 
 class _AnimatedEntranceState extends State<AnimatedEntrance>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _opacity;
-  late final Animation<double> _scale;
-  bool _disableAnimations = false;
+  AnimationController? _controller;
+  Animation<double>? _progress;
+  bool _reduced = false;
+  bool _started = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration);
-    final curve = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
+  /// Rise distance in logical pixels (identity «و» allows 8–16px).
+  static const double _rise = 12;
+
+  void _ensureController() {
+    if (_controller != null) return;
+    final controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
     );
-    _opacity = Tween<double>(begin: 0, end: 1).animate(curve);
-    _scale = Tween<double>(begin: widget.fromScale, end: 1).animate(curve);
+    _progress = CurvedAnimation(parent: controller, curve: RaqimMotion.out);
+    _controller = controller;
+  }
+
+  void _disposeController() {
+    _progress = null;
+    _controller?.dispose();
+    _controller = null;
+    _started = false;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disable = MediaQuery.disableAnimationsOf(context);
-    if (disable != _disableAnimations) {
-      _disableAnimations = disable;
-      if (disable) {
-        _controller.stop();
-        _controller.value = 1;
-      } else {
-        _play();
-      }
-    } else if (!_started) {
-      _play();
+    if (RaqimMotion.reduced(context)) {
+      _reduced = true;
+      _disposeController();
+      return;
     }
+    _reduced = false;
+    _ensureController();
+    if (!_started) _play();
   }
-
-  bool _started = false;
 
   @override
   void didUpdateWidget(covariant AnimatedEntrance oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.delay != widget.delay ||
-        oldWidget.duration != widget.duration) {
-      _controller.duration = widget.duration;
-      _play();
+    if (oldWidget.duration == widget.duration &&
+        oldWidget.delay == widget.delay) {
+      return;
     }
+    final controller = _controller;
+    if (controller == null) return;
+    controller.duration = widget.duration;
+    _started = false;
+    _play();
   }
 
   void _play() {
-    if (_started) return;
+    final controller = _controller;
+    if (controller == null || _started) return;
     _started = true;
-    if (_disableAnimations) {
-      _controller.value = 1;
+    controller.duration = RaqimMotion.duration(context, widget.duration);
+    controller.value = 0;
+    final delay = RaqimMotion.duration(context, widget.delay);
+    if (delay == Duration.zero) {
+      controller.forward();
       return;
     }
-    _controller.value = 0;
-    if (widget.delay == Duration.zero) {
-      _controller.forward();
-      return;
-    }
-    Future<void>.delayed(widget.delay, () {
-      if (mounted) _controller.forward();
+    Future<void>.delayed(delay, () {
+      if (mounted && _controller == controller) controller.forward();
     });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_disableAnimations) return widget.child;
-    return FadeTransition(
-      opacity: _opacity,
-      child: ScaleTransition(scale: _scale, child: widget.child),
+    final controller = _controller;
+    final progress = _progress;
+    if (_reduced || controller == null || progress == null) {
+      return widget.child;
+    }
+    return AnimatedBuilder(
+      animation: progress,
+      child: widget.child,
+      builder: (context, child) {
+        final t = progress.value;
+        return Opacity(
+          opacity: t.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * _rise),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

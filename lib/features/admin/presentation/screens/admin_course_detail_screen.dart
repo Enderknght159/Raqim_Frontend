@@ -1924,11 +1924,11 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
             ),
             if (chips.isNotEmpty)
               SizedBox(
-                height: 34,
-                child: ListView(
+                height: 40,
+                child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: chips,
+                  child: Row(children: chips),
                 ),
               ),
             Expanded(

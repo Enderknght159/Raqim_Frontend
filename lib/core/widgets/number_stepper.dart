@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_type.dart';
 
 /// Compact, tactile number stepper (− value +): the recommended replacement
 /// for sliders when picking small integers (session points, course
@@ -50,8 +52,7 @@ class NumberStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final valueColor = color ?? tokens.textPrimary;
+    final valueColor = color ?? AppColors.textPrimary;
     final canDec = value > min;
     final maxValue = max;
     final canInc = maxValue == null || value < maxValue;
@@ -65,9 +66,10 @@ class NumberStepper extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textMuted,
+            ),
           ),
           const SizedBox(height: 4),
         ],
@@ -97,10 +99,7 @@ class NumberStepper extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: valueColor,
-                  ),
+                  style: RaqimType.styleOf(RaqimType.stat, color: valueColor),
                 ),
               ),
             _StepButton(
@@ -137,7 +136,6 @@ class _EditableValue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final field = _NumericField(
       value: value,
       min: min,
@@ -158,9 +156,10 @@ class _EditableValue extends StatelessWidget {
             suffix!,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textMuted,
+            ),
           ),
         ),
       ],
@@ -278,7 +277,7 @@ class _NumericFieldState extends State<_NumericField> {
   }
 
   /// Widens the field with the number so large values are never clipped:
-  /// measured from the text style, between 64px and 168px.
+  /// measured from the text style, between 64px and 240px.
   double _fieldWidth(BuildContext context, TextStyle? style) {
     final text = _sizedText.isEmpty ? '${widget.value}' : _sizedText;
     final painter = TextPainter(
@@ -289,17 +288,13 @@ class _NumericFieldState extends State<_NumericField> {
     )..layout();
     final wanted = painter.width + 12 + 4; // content padding + caret slack
     painter.dispose();
-    return wanted.clamp(64.0, 168.0).toDouble();
+    return wanted.clamp(64.0, 240.0).toDouble();
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final radius = BorderRadius.circular(10);
-    final style = Theme.of(context).textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w900,
-      color: widget.color,
-    );
+    final radius = BorderRadius.circular(RaqimRadii.xs);
+    final style = RaqimType.styleOf(RaqimType.stat, color: widget.color);
     final width = _fieldWidth(context, style);
     return Semantics(
       label: widget.semanticLabel,
@@ -328,22 +323,22 @@ class _NumericFieldState extends State<_NumericField> {
           decoration: InputDecoration(
             isDense: true,
             filled: true,
-            fillColor: tokens.surfaceSubtle,
+            fillColor: AppColors.paper,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 6,
               vertical: 10,
             ),
             border: OutlineInputBorder(
               borderRadius: radius,
-              borderSide: BorderSide(color: tokens.borderStructural),
+              borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: radius,
-              borderSide: BorderSide(color: tokens.borderStructural),
+              borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: radius,
-              borderSide: BorderSide(color: widget.color, width: 1.5),
+              borderSide: BorderSide(color: widget.color, width: 2),
             ),
           ),
         ),
@@ -365,21 +360,18 @@ class _StepButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final enabled = onPressed != null;
     return IconButton(
       onPressed: onPressed,
       tooltip: tooltip,
-      icon: Icon(icon, size: 18),
-      color: enabled ? tokens.brandText : tokens.textMuted,
+      icon: Icon(icon, size: RaqimType.iconSm),
+      color: enabled ? AppColors.teal : AppColors.textMuted,
       style: IconButton.styleFrom(
-        backgroundColor: enabled ? tokens.brandTint : tokens.surfaceSubtle,
+        backgroundColor: enabled ? AppColors.paper : AppColors.soft,
         minimumSize: const Size(44, 44),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(
-            color: enabled ? tokens.brandBorder : tokens.borderStructural,
-          ),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(RaqimRadii.sm),
+          side: const BorderSide(color: AppColors.line2, width: 1.5),
         ),
       ),
     );

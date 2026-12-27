@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../shared/no_access_screen.dart';
 import '../network/api_exception.dart';
 import '../storage/screen_cache.dart';
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
 import 'app_loading.dart';
 
 /// Generic async-content view with stale-while-revalidate support.
@@ -200,7 +200,6 @@ class _AsyncViewState<T> extends State<AsyncView<T>> {
     final showLine = _revalidating || _staleError != null;
     if (!showLine) return content;
 
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Stack(
       children: [
         content,
@@ -209,12 +208,12 @@ class _AsyncViewState<T> extends State<AsyncView<T>> {
           left: 0,
           right: 0,
           child: _revalidating
-              ? LinearProgressIndicator(
+              ? const LinearProgressIndicator(
                   minHeight: 2,
-                  color: tokens.brand,
-                  backgroundColor: tokens.surfaceSubtle,
+                  color: AppColors.greenDeep,
+                  backgroundColor: AppColors.soft,
                 )
-              : Container(height: 2, color: tokens.reward),
+              : Container(height: 2, color: AppColors.amber),
         ),
       ],
     );

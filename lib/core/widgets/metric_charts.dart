@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_theme.dart';
+import '../theme/app_colors.dart';
+import '../theme/raqim_type.dart';
 
 /// Circular percentage gauge used on summary cards.
 ///
@@ -29,8 +30,7 @@ class PercentDonut extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brand;
+    final accent = color ?? AppColors.greenDeep;
     final value = percent.isFinite ? percent.clamp(0, 100) : 0.0;
     return SizedBox(
       width: size,
@@ -39,7 +39,7 @@ class PercentDonut extends StatelessWidget {
         painter: _DonutPainter(
           value: value / 100,
           color: accent,
-          trackColor: accent.withValues(alpha: 0.13),
+          trackColor: AppColors.line2,
           strokeWidth: strokeWidth,
         ),
         child: Center(
@@ -55,19 +55,16 @@ class PercentDonut extends StatelessWidget {
                       children: [
                         TextSpan(
                           text: value.round().toString(),
-                          style: TextStyle(
-                            fontSize: size * 0.27,
-                            fontWeight: FontWeight.w900,
-                            color: tokens.textPrimary,
-                            height: 1,
-                          ),
+                          style: RaqimType.styleOf(
+                            RaqimType.h2,
+                            color: AppColors.textPrimary,
+                          ).copyWith(height: 1),
                         ),
                         TextSpan(
                           text: '%',
-                          style: TextStyle(
-                            fontSize: size * 0.13,
-                            fontWeight: FontWeight.w700,
-                            color: tokens.textMuted,
+                          style: RaqimType.styleOf(
+                            RaqimType.caption,
+                            color: AppColors.textMuted,
                           ),
                         ),
                       ],
@@ -79,11 +76,10 @@ class PercentDonut extends StatelessWidget {
                       label!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: tokens.textMuted,
-                        height: 1.1,
-                      ),
+                      style: RaqimType.styleOf(
+                        RaqimType.micro,
+                        color: AppColors.textMuted,
+                      ).copyWith(height: 1.1),
                     ),
                 ],
               ),
@@ -127,8 +123,7 @@ class DistributionBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brand;
+    final accent = color ?? AppColors.greenDeep;
     if (values.isEmpty) return SizedBox(height: height);
     final maxV = values.reduce(math.max);
     return SizedBox(
@@ -145,9 +140,7 @@ class DistributionBars extends StatelessWidget {
                     ? 4
                     : math.max(4, (value / maxV) * (height - 4)),
                 decoration: BoxDecoration(
-                  color: value <= 0
-                      ? accent.withValues(alpha: 0.12)
-                      : accent.withValues(alpha: 0.75),
+                  color: value <= 0 ? AppColors.line2 : accent,
                   borderRadius: BorderRadius.circular(5),
                 ),
               ),
@@ -307,8 +300,7 @@ class AttendanceTrendChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brand;
+    final accent = color ?? AppColors.greenDeep;
     final points = downsampleSeries(values, maxPoints);
     return SizedBox(
       height: height,
@@ -317,8 +309,8 @@ class AttendanceTrendChart extends StatelessWidget {
         painter: _TrendPainter(
           values: points,
           color: accent,
-          gridColor: tokens.borderStructural,
-          emptyColor: tokens.textMuted.withValues(alpha: 0.35),
+          gridColor: AppColors.line2,
+          emptyColor: AppColors.line3,
         ),
       ),
     );
@@ -385,7 +377,7 @@ class _TrendPainter extends CustomPainter {
 
     // Two faint horizontal guides keep the chart readable without noise.
     final grid = Paint()
-      ..color = gridColor.withValues(alpha: 0.65)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (var i = 0; i <= 2; i++) {
       final y = chart.top + chart.height * (i / 2);
@@ -427,15 +419,7 @@ class _TrendPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color;
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          color.withValues(alpha: 0.22),
-          color.withValues(alpha: 0.01),
-        ],
-      ).createShader(chart);
+    final fillPaint = Paint()..color = color.withValues(alpha: 0.12);
 
     for (final points in runs) {
       if (points.length < 2) continue;
