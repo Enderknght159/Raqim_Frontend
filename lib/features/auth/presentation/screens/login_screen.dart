@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/network/api_exception.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/raqim_logo.dart';
+import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../domain/auth_failures.dart';
 import '../../domain/models/username_lookup.dart';
@@ -19,6 +23,10 @@ import '../cubits/auth_state.dart';
 /// is looked up (`POST /auth/lookup`) when not already passed by the welcome
 /// screen, its real mosque/account card is shown, and the field focus is on
 /// the password.
+///
+/// Visual identity «و»: a flat deep-cover (`cta`) with the step badge, title
+/// and reader character, overlapped by a cream (`surfacePage`) sheet carrying
+/// the account card, the password field and the submit action.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.username = '', this.initialLookup});
 
@@ -119,123 +127,194 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 24,
-            right: 24,
-            top: 8,
-            bottom: 24 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: BlocBuilder<AuthCubit, AuthState>(
-                builder: (context, state) {
-                  final loading = state is AuthLoginLoading;
-                  final error = state is AuthLoginFailure ? state.error : null;
-                  final lookup = _lookup;
-                  final lookupPending =
-                      lookup == null &&
-                      _lookupError == null &&
-                      (_lookupLoading || _hasUsername);
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: IconButton(
-                          tooltip: 'رجوع',
-                          onPressed: _changeUsername,
-                          icon: const Icon(Icons.arrow_back),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Center(child: RaqimLogo(size: 120)),
-                      const SizedBox(height: 16),
-                      if (lookup != null)
-                        _identityCard(tokens, lookup)
-                      else if (lookupPending)
-                        _lookupSkeleton(tokens)
-                      else
-                        _lookupFailure(tokens),
-                      if (lookup != null) ...[
-                        const SizedBox(height: 24),
-                        Text(
-                          'تسجيل الدخول',
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                color: tokens.info,
+      backgroundColor: AppColors.surfacePage,
+      body: SingleChildScrollView(
+        physics: const ClampingScrollPhysics(),
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _cover(context),
+            Transform.translate(
+              offset: const Offset(0, -24),
+              child: Container(
+                decoration: const ShapeDecoration(
+                  color: AppColors.surfacePage,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(36),
+                    ),
+                  ),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  30,
+                  20,
+                  32 + viewInsetsBottom,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: BlocBuilder<AuthCubit, AuthState>(
+                      builder: (context, state) {
+                        final loading = state is AuthLoginLoading;
+                        final error = state is AuthLoginFailure
+                            ? state.error
+                            : null;
+                        final lookup = _lookup;
+                        final lookupPending =
+                            lookup == null &&
+                            _lookupError == null &&
+                            (_lookupLoading || _hasUsername);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (lookup != null) ...[
+                              _identityCard(lookup),
+                              const SizedBox(height: 22),
+                              Text(
+                                'تسجيل الدخول',
+                                style: RaqimType.styleOf(
+                                  RaqimType.h2,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'أدخل كلمة المرور للمتابعة',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: tokens.textMuted),
-                        ),
-                        const SizedBox(height: 20),
-                        TextField(
-                          controller: _passwordController,
-                          autofocus: true,
-                          obscureText: _obscure,
-                          onChanged: (_) {
-                            if (_submitted) setState(() => _submitted = false);
-                          },
-                          onSubmitted: (_) => _submit(),
-                          decoration: InputDecoration(
-                            labelText: 'كلمة المرور',
-                            prefixIcon: const Icon(Icons.lock_outline),
-                            suffixIcon: IconButton(
-                              tooltip: _obscure ? 'إظهار' : 'إخفاء',
-                              icon: Icon(
-                                _obscure
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
+                              const SizedBox(height: 4),
+                              Text(
+                                'أدخل كلمة المرور للمتابعة',
+                                style: RaqimType.styleOf(
+                                  RaqimType.bodySm,
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
-                              onPressed: () =>
-                                  setState(() => _obscure = !_obscure),
-                            ),
-                            errorText:
-                                _submitted &&
-                                    _passwordController.text.isEmpty
-                                ? 'أدخل كلمة المرور'
-                                : null,
-                          ),
-                        ),
-                        if (error != null) ...[
-                          const SizedBox(height: 16),
-                          _errorBanner(tokens, error),
-                        ],
-                        const SizedBox(height: 24),
-                        AppButton(
-                          label: 'دخول',
-                          trailingIcon: Icons.arrow_forward,
-                          loading: loading,
-                          onPressed: _submit,
-                        ),
-                      ],
-                    ],
-                  );
-                },
+                              const SizedBox(height: 16),
+                              _passwordField(),
+                              if (error != null) ...[
+                                const SizedBox(height: 14),
+                                _errorBanner(error),
+                              ],
+                              const SizedBox(height: 20),
+                              AppButton(
+                                label: 'دخول',
+                                trailingIcon: Icons.arrow_forward,
+                                variant: AppButtonVariant.success,
+                                loading: loading,
+                                onPressed: _submit,
+                              ),
+                            ] else if (lookupPending)
+                              _lookupSkeleton()
+                            else
+                              _lookupFailure(),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _cover(BuildContext context) {
+    return Container(
+      color: AppColors.cta,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _backControl(),
+                  const Spacer(),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: ShapeDecoration(
+                      color: AppColors.paper,
+                      shape: RaqimRadii.squircle(999),
+                    ),
+                    child: Text(
+                      'خطوة 2 من 2',
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: AppColors.cta,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'تسجيل الدخول',
+                          style: RaqimType.styleOf(
+                            RaqimType.h1,
+                            color: AppColors.paper,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'أدخل بياناتك للمتابعة إلى مسجدك',
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.paper,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  RaqimCharacter(pose: RaqimPose.readStand, size: 96),
+                ],
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _lookupSkeleton(AppTokens tokens) {
+  Widget _backControl() {
+    return IconButton(
+      tooltip: 'رجوع',
+      onPressed: _changeUsername,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: AppColors.paper,
+      ),
+      icon: RaqimIcon(RaqimIcons.arrowRight, size: 24, color: AppColors.paper),
+    );
+  }
+
+  Widget _lookupSkeleton() {
     return Semantics(
       label: 'جارٍ التعرف على المسجد',
-      child: AppCard(
-        color: tokens.brandTint,
-        borderColor: tokens.brandBorder,
-        borderWidth: 2,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: ShapeDecoration(
+          color: AppColors.paper,
+          shape: RaqimRadii.squircle(
+            22,
+            side: const BorderSide(color: AppColors.line2),
+          ),
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -262,9 +341,10 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 12),
             Text(
               'جارٍ التعرف على المسجد…',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -272,26 +352,31 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _lookupFailure(AppTokens tokens) {
+  Widget _lookupFailure() {
     final message = _lookupError ?? 'لم يتم تحديد اسم المستخدم.';
-    return AppCard(
-      color: tokens.danger.withValues(alpha: 0.06),
-      borderColor: tokens.danger.withValues(alpha: 0.3),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: AppColors.dangerTint,
+        shape: RaqimRadii.squircle(22),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, color: tokens.danger, size: 22),
+              const Icon(Icons.error_outline, color: AppColors.danger, size: 22),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  _hasUsername ? message : 'لم يتم تحديد اسم المستخدم. ابدأ من شاشة البداية.',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: tokens.dangerText,
-                    height: 1.5,
-                  ),
+                  _hasUsername
+                      ? message
+                      : 'لم يتم تحديد اسم المستخدم. ابدأ من شاشة البداية.',
+                  style: RaqimType.styleOf(
+                    RaqimType.body,
+                    color: AppColors.danger,
+                  ).copyWith(height: 1.5),
                 ),
               ),
             ],
@@ -325,13 +410,15 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _identityCard(AppTokens tokens, UsernameLookup lookup) {
+  Widget _identityCard(UsernameLookup lookup) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tokens.brandTint,
-        borderRadius: BorderRadius.circular(tokens.radiusMedium),
-        border: Border.all(color: tokens.brandBorder, width: 2),
+      decoration: ShapeDecoration(
+        color: AppColors.paper,
+        shape: RaqimRadii.squircle(
+          22,
+          side: const BorderSide(color: AppColors.line2),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -339,7 +426,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _mosqueLogo(tokens, lookup),
+              _mosqueLogo(lookup),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -348,26 +435,28 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       lookup.mosqueName,
                       key: const Key('login-mosque-name'),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: tokens.info,
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                     if (lookup.hasCity) ...[
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.location_on_outlined,
                             size: 16,
-                            color: tokens.textMuted,
+                            color: AppColors.textMuted,
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
                               lookup.mosqueCity!,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.textSecondary),
+                              style: RaqimType.styleOf(
+                                RaqimType.bodySm,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ],
@@ -376,19 +465,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 8),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                        horizontal: 10,
+                        vertical: 5,
                       ),
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceCard,
-                        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                        border: Border.all(color: tokens.borderStructural),
+                      decoration: ShapeDecoration(
+                        color: AppColors.tealTint,
+                        shape: RaqimRadii.squircle(999),
                       ),
                       child: Text(
                         'رمز المسجد: ${lookup.mosqueCode}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.textSecondary,
-                          fontWeight: FontWeight.w700,
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.teal,
                         ),
                       ),
                     ),
@@ -397,32 +485,49 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: tokens.brandBorder),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Container(height: 1, color: AppColors.line2),
+          const SizedBox(height: 14),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.person_outline, size: 22, color: tokens.brandText),
-              const SizedBox(width: 8),
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: AppColors.tealTint,
+                  shape: RaqimRadii.squircle(999),
+                ),
+                child: RaqimIcon(RaqimIcons.user, size: 20, color: AppColors.cta),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      lookup.displayName.isEmpty ? widget.username : lookup.displayName,
+                      lookup.displayName.isEmpty
+                          ? widget.username
+                          : lookup.displayName,
                       key: const Key('login-display-name'),
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: tokens.textPrimary,
+                      style: RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${lookup.roleLabelAr} · ${widget.username}',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                    ),
+                    if (lookup.displayName.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.username,
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    AppChip(label: lookup.roleLabelAr),
                   ],
                 ),
               ),
@@ -433,20 +538,20 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _mosqueLogo(AppTokens tokens, UsernameLookup lookup) {
+  Widget _mosqueLogo(UsernameLookup lookup) {
     final fallback = Container(
       width: 56,
       height: 56,
-      decoration: BoxDecoration(
-        color: tokens.surfaceCard,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.brandBorder),
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: AppColors.tealTint,
+        shape: RaqimRadii.squircle(16),
       ),
-      child: Icon(Icons.mosque_outlined, size: 30, color: tokens.brandText),
+      child: RaqimIcon(RaqimIcons.mosque, size: 28, color: AppColors.cta),
     );
     if (!lookup.hasLogo) return fallback;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      borderRadius: BorderRadius.circular(16),
       child: Image.network(
         lookup.mosqueLogoUrl!,
         width: 56,
@@ -458,24 +563,101 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Widget _errorBanner(AppTokens tokens, ApiException error) {
+  Widget _passwordField() {
+    final errorText = _submitted && _passwordController.text.isEmpty
+        ? 'أدخل كلمة المرور'
+        : null;
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: const BorderSide(color: AppColors.line2),
+    );
+    return TextField(
+      controller: _passwordController,
+      autofocus: true,
+      obscureText: _obscure,
+      style: RaqimType.styleOf(RaqimType.body, color: AppColors.textPrimary),
+      onChanged: (_) {
+        if (_submitted) setState(() => _submitted = false);
+      },
+      onSubmitted: (_) => _submit(),
+      decoration: InputDecoration(
+        labelText: 'كلمة المرور',
+        labelStyle: RaqimType.styleOf(
+          RaqimType.body,
+          color: AppColors.textSecondary,
+        ),
+        floatingLabelStyle: RaqimType.styleOf(
+          RaqimType.bodySm,
+          color: AppColors.cta,
+        ),
+        floatingLabelBehavior: FloatingLabelBehavior.always,
+        filled: true,
+        fillColor: AppColors.paper,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 18,
+        ),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.all(14),
+          child: RaqimIcon(RaqimIcons.lock, size: 20, color: AppColors.textMuted),
+        ),
+        suffixIcon: IconButton(
+          tooltip: _obscure ? 'إظهار' : 'إخفاء',
+          icon: RaqimIcon(
+            _obscure ? RaqimIcons.eye : RaqimIcons.eyeOff,
+            size: 20,
+            color: AppColors.textMuted,
+          ),
+          onPressed: () => setState(() => _obscure = !_obscure),
+        ),
+        errorText: errorText,
+        errorStyle: RaqimType.styleOf(RaqimType.caption, color: AppColors.danger),
+        border: border,
+        enabledBorder: border,
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.cta, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.danger),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
+        ),
+      ),
+    );
+  }
+
+  Widget _errorBanner(ApiException error) {
+    final code = (error.code ?? '').toUpperCase();
+    final throttled =
+        error.statusCode == 429 ||
+        code.contains('THROTTLE') ||
+        code.contains('RATE') ||
+        code.contains('429');
+    final background = throttled ? AppColors.amberTint : AppColors.dangerTint;
+    final foreground = throttled ? AppColors.rewardText : AppColors.danger;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: tokens.danger.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.danger.withValues(alpha: 0.3)),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: ShapeDecoration(
+        color: background,
+        shape: RaqimRadii.squircle(16),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.error_outline, color: tokens.danger, size: 20),
+          Icon(
+            throttled ? Icons.hourglass_bottom_rounded : Icons.error_outline,
+            color: foreground,
+            size: 20,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               error.message(arabic: true),
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: tokens.dangerText),
+              style: RaqimType.styleOf(RaqimType.bodySm, color: foreground),
             ),
           ),
         ],

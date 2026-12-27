@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/info_banner.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../data/mosque_application_repository.dart';
 import '../../domain/auth_failures.dart';
 import '../../domain/models/mosque_application.dart';
@@ -160,148 +167,70 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final bottomInset =
+        MediaQuery.viewInsetsOf(context).bottom +
+        MediaQuery.paddingOf(context).bottom;
     return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'رجوع',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: _goBack,
-        ),
-        title: const Text('متابعة حالة الطلب'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 16,
-            bottom: 24 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'متابعة حالة طلب تسجيل المسجد',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: tokens.info,
+      backgroundColor: AppColors.surfacePage,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _cover(),
+          Expanded(
+            child: Transform.translate(
+              offset: const Offset(0, -24),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: const ShapeDecoration(
+                  color: AppColors.surfacePage,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(36),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'أدخل رقم الطلب والبريد الإلكتروني الذي استخدمته عند التسجيل '
-                    'لمعرفة حالة الطلب.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: tokens.textMuted,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                  Form(
-                    key: _formKey,
-                    child: AppCard(
+                ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(18, 12, 18, 52 + bottomInset),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 520),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          TextFormField(
-                            key: const Key('status-applicationId'),
-                            controller: _idController,
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.next,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.right,
-                            decoration: const InputDecoration(
-                              labelText: 'رقم الطلب',
-                              hintText: '12',
-                              prefixIcon: Icon(Icons.tag),
+                          Center(
+                            child: Container(
+                              width: 36,
+                              height: 5,
+                              decoration: ShapeDecoration(
+                                color: AppColors.line3,
+                                shape: RaqimRadii.squircle(RaqimRadii.pill),
+                              ),
                             ),
-                            validator: (v) {
-                              final value = v?.trim() ?? '';
-                              if (value.isEmpty) return 'أدخل رقم الطلب';
-                              final id = int.tryParse(value);
-                              if (id == null || id <= 0) {
-                                return 'رقم الطلب يجب أن يكون رقمًا صحيحًا';
-                              }
-                              return null;
-                            },
                           ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            key: const Key('status-email'),
-                            controller: _emailController,
-                            keyboardType: TextInputType.emailAddress,
-                            textInputAction: TextInputAction.go,
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.right,
-                            onFieldSubmitted: (_) => _query(),
-                            decoration: const InputDecoration(
-                              labelText: 'البريد الإلكتروني',
-                              hintText: 'owner@example.com',
-                              prefixIcon: Icon(Icons.mail_outline),
+                          const SizedBox(height: 18),
+                          _buildForm(),
+                          if (_error != null) ...[
+                            const SizedBox(height: 14),
+                            InfoBanner(
+                              key: const Key('status-error'),
+                              message: _error!,
+                              iconName: RaqimIcons.error,
+                              color: AppColors.danger,
+                              dismissible: false,
+                              margin: EdgeInsets.zero,
                             ),
-                            validator: (v) {
-                              final value = v?.trim() ?? '';
-                              if (value.isEmpty) {
-                                return 'أدخل البريد الإلكتروني';
-                              }
-                              return _emailPattern.hasMatch(value)
-                                  ? null
-                                  : 'أدخل بريدًا إلكترونيًا صحيحًا';
-                            },
-                          ),
-                          const SizedBox(height: 16),
-                          AppButton(
-                            key: const Key('status-submit'),
-                            label: 'استعلام عن الحالة',
-                            icon: Icons.search,
-                            loading: _querying,
-                            onPressed: _querying ? null : _query,
-                          ),
+                          ],
+                          if (_result != null) ...[
+                            const SizedBox(height: 14),
+                            _buildResult(_result!),
+                          ],
                         ],
                       ),
                     ),
                   ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 14),
-                    _errorBanner(tokens, _error!),
-                  ],
-                  if (_result != null) ...[
-                    const SizedBox(height: 14),
-                    _resultCard(tokens, _result!),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _errorBanner(AppTokens tokens, String message) {
-    return Container(
-      key: const Key('status-error'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: tokens.danger.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.danger.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.error_outline, color: tokens.danger, size: 20),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tokens.dangerText,
-                height: 1.5,
+                ),
               ),
             ),
           ),
@@ -310,156 +239,376 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
     );
   }
 
-  Widget _resultCard(AppTokens tokens, ApplicationStatus result) {
-    final (accent, tint, icon) = switch (result.status) {
-      'approved' => (
-        tokens.rewardText,
-        tokens.reward.withValues(alpha: 0.12),
-        Icons.verified_outlined,
+  Widget _cover() {
+    final result = _result;
+    final String subtitle;
+    if (_querying) {
+      subtitle = 'جارٍ التحقق من حالة طلبك...';
+    } else if (result != null && result.isApproved) {
+      subtitle = 'اكتملت مراجعة طلبك، وبيانات مسجدك جاهزة أدناه.';
+    } else if (result != null && result.isRejected) {
+      subtitle = 'راجع سبب الرفض أدناه، ويمكنك تصحيح البيانات وإعادة التقديم.';
+    } else {
+      subtitle =
+          'أدخل رقم الطلب والبريد الإلكتروني الذي استخدمته عند التسجيل '
+          'لمعرفة حالة الطلب.';
+    }
+    final RaqimPose pose;
+    if (!_querying && result != null && result.isApproved) {
+      pose = RaqimPose.thumbsUp;
+    } else if (!_querying && result != null && result.isRejected) {
+      pose = RaqimPose.sad;
+    } else {
+      pose = RaqimPose.readStand;
+    }
+    return ColoredBox(
+      color: AppColors.teal,
+      child: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'رجوع',
+                        onPressed: _goBack,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.teal,
+                          minimumSize: const Size(44, 44),
+                          padding: EdgeInsets.zero,
+                          shape: const RoundedSuperellipseBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(RaqimRadii.md),
+                            ),
+                          ),
+                        ),
+                        icon: const RaqimIcon(
+                          RaqimIcons.arrowRight,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: Colors.white,
+                          shape: RaqimRadii.squircle(RaqimRadii.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            'متابعة حالة الطلب',
+                            style: RaqimType.styleOf(
+                              RaqimType.buttonSm,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 96),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'حالة طلب تسجيل المسجد',
+                          style: RaqimType.styleOf(
+                            RaqimType.h2,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          subtitle,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 18,
+              bottom: 34,
+              child: RaqimCharacter(pose: pose, size: 96),
+            ),
+          ],
+        ),
       ),
-      'rejected' => (tokens.dangerText, tokens.danger.withValues(alpha: 0.1), Icons.cancel_outlined),
-      _ => (tokens.brandText, tokens.brandTint, Icons.hourglass_top_outlined),
+    );
+  }
+
+  Widget _buildForm() {
+    return Form(
+      key: _formKey,
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const Key('status-applicationId'),
+              controller: _idController,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.right,
+              decoration: const InputDecoration(
+                labelText: 'رقم الطلب',
+                hintText: '12',
+                prefixIcon: RaqimIcon(RaqimIcons.clipboard, size: 20),
+                errorMaxLines: 2,
+              ),
+              validator: (v) {
+                final value = v?.trim() ?? '';
+                if (value.isEmpty) return 'أدخل رقم الطلب';
+                final id = int.tryParse(value);
+                if (id == null || id <= 0) {
+                  return 'رقم الطلب يجب أن يكون رقمًا صحيحًا';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const Key('status-email'),
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.go,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.right,
+              onFieldSubmitted: (_) => _query(),
+              decoration: const InputDecoration(
+                labelText: 'البريد الإلكتروني',
+                hintText: 'owner@example.com',
+                prefixIcon: RaqimIcon(RaqimIcons.user, size: 20),
+                errorMaxLines: 2,
+              ),
+              validator: (v) {
+                final value = v?.trim() ?? '';
+                if (value.isEmpty) {
+                  return 'أدخل البريد الإلكتروني';
+                }
+                return _emailPattern.hasMatch(value)
+                    ? null
+                    : 'أدخل بريدًا إلكترونيًا صحيحًا';
+              },
+            ),
+            const SizedBox(height: 16),
+            AppButton(
+              key: const Key('status-submit'),
+              label: 'استعلام عن الحالة',
+              iconName: RaqimIcons.search,
+              loading: _querying,
+              onPressed: _querying ? null : _query,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResult(ApplicationStatus result) {
+    final (
+      Color accent,
+      Color tileInk,
+      String iconName,
+      String badgeLabel,
+      StatusBadgeTone badgeTone,
+      String title,
+    ) = switch (result.status) {
+      'approved' => (
+        AppColors.greenDeep,
+        Colors.white,
+        RaqimIcons.checkCircle,
+        'معتمد',
+        StatusBadgeTone.green,
+        result.statusLabelAr,
+      ),
+      'rejected' => (
+        AppColors.danger,
+        Colors.white,
+        RaqimIcons.close,
+        'مرفوض',
+        StatusBadgeTone.danger,
+        'تم رفض طلب تسجيل المسجد',
+      ),
+      _ => (
+        AppColors.amber,
+        AppColors.textPrimary,
+        RaqimIcons.hourglass,
+        'معلّق',
+        StatusBadgeTone.amber,
+        result.statusLabelAr,
+      ),
     };
     return AppCard(
       key: const Key('status-result'),
-      borderColor: accent.withValues(alpha: 0.4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-                child: Icon(icon, color: accent, size: 26),
-              ),
+              _StatusTile(color: accent, iconName: iconName, ink: tileInk),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      result.statusLabelAr,
+                      title,
                       key: const Key('status-label'),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: accent,
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'رقم الطلب: ${result.applicationId}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: tokens.textMuted,
-                      ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusBadge(
+                          label: badgeLabel,
+                          color: accent,
+                          tone: badgeTone,
+                        ),
+                        Text(
+                          'رقم الطلب: ${result.applicationId}',
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
           if (result.isPending) ...[
-            Text(
-              'طلبك بانتظار مراجعة إدارة المنصة. يمكنك العودة لاحقًا والاستعلام '
-              'بنفس رقم الطلب والبريد الإلكتروني.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-                height: 1.5,
-              ),
+            const SizedBox(height: 14),
+            const InfoBanner(
+              message:
+                  'طلبك بانتظار مراجعة إدارة المنصة. يمكنك العودة لاحقًا '
+                  'والاستعلام بنفس رقم الطلب والبريد الإلكتروني.',
+              iconName: RaqimIcons.hourglass,
+              color: AppColors.amber,
+              dismissible: false,
+              margin: EdgeInsets.zero,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               'لم تُنشأ بيانات الدخول بعد، ولا يمكن تسجيل الدخول حتى تتم الموافقة.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.textMuted,
-                height: 1.5,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
               ),
             ),
           ] else if (result.isApproved) ...[
+            const SizedBox(height: 14),
             Text(
-              'تمت الموافقة على طلبك وإنشاء المسجد. يمكنك الآن تسجيل الدخول '
+              'اكتملت مراجعة طلبك وأنشئ المسجد. يمكنك الآن تسجيل الدخول '
               'بحساب مدير المسجد.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-                height: 1.5,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
               ),
             ),
             const SizedBox(height: 12),
-            _detailRow(
-              tokens,
+            _detailTile(
               label: 'رمز المسجد',
               value: result.mosqueCode ?? '—',
               valueKey: const Key('status-mosque-code'),
             ),
             const SizedBox(height: 8),
-            _detailRow(
-              tokens,
+            _detailTile(
               label: 'اسم مستخدم المدير',
               value: result.adminUsername ?? '—',
               valueKey: const Key('status-admin-username'),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             AppButton(
               key: const Key('status-go-login'),
               label: 'الذهاب لتسجيل الدخول',
-              icon: Icons.login,
+              iconName: RaqimIcons.arrowLeft,
+              variant: AppButtonVariant.success,
               onPressed: () => _goLogin(result.adminUsername),
             ),
           ] else if (result.isRejected) ...[
-            Text(
-              'تم رفض طلب تسجيل المسجد.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: tokens.textSecondary,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: tokens.surfaceSubtle,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                border: Border.all(color: tokens.borderStructural),
+              padding: const EdgeInsets.all(14),
+              decoration: ShapeDecoration(
+                color: AppColors.dangerTint,
+                shape: RaqimRadii.squircle(RaqimRadii.md),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'سبب الرفض',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: tokens.textMuted,
-                    ),
+                  Row(
+                    children: [
+                      const RaqimIcon(
+                        RaqimIcons.warning,
+                        size: 18,
+                        color: AppColors.danger,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'سبب الرفض',
+                        style: RaqimType.styleOf(
+                          RaqimType.label,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     result.rejectionReason?.trim().isNotEmpty == true
                         ? result.rejectionReason!
                         : 'لم يذكر فريق المنصة سببًا للرفض. تواصل معهم لمزيد من التفاصيل.',
                     key: const Key('status-rejection-reason'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: tokens.textPrimary,
-                      height: 1.5,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.danger,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Text(
               'يمكنك تصحيح البيانات وإرسال طلب تسجيل جديد.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.textMuted,
-                height: 1.5,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             AppButton(
               key: const Key('status-new-application'),
               label: 'تسجيل طلب جديد',
-              icon: Icons.add_business_outlined,
-              variant: AppButtonVariant.secondary,
+              iconName: RaqimIcons.plus,
               onPressed: _goRegister,
             ),
           ],
@@ -468,36 +617,65 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
     );
   }
 
-  Widget _detailRow(
-    AppTokens tokens, {
+  Widget _detailTile({
     required String label,
     required String value,
     Key? valueKey,
   }) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 130,
-          child: Text(
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: ShapeDecoration(
+        color: AppColors.greenTint,
+        shape: RaqimRadii.squircle(RaqimRadii.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.greenDeep,
+            ),
           ),
-        ),
-        Expanded(
-          child: Text(
+          const SizedBox(height: 2),
+          Text(
             value,
             key: valueKey,
             textDirection: TextDirection.ltr,
-            textAlign: TextAlign.right,
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: tokens.textPrimary,
+            style: RaqimType.styleOf(
+              RaqimType.title,
+              color: AppColors.greenDeep,
             ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusTile extends StatelessWidget {
+  const _StatusTile({
+    required this.color,
+    required this.iconName,
+    required this.ink,
+  });
+
+  final Color color;
+  final String iconName;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      height: 56,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: color,
+        shape: RaqimRadii.squircle(RaqimRadii.md),
+      ),
+      child: RaqimIcon(iconName, size: 28, color: ink),
     );
   }
 }

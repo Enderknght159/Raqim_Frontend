@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/config/app_breakpoints.dart';
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/network/api_exception.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/character_art.dart';
-import '../../../../core/widgets/raqim_logo.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import '../../domain/auth_failures.dart';
 import '../cubits/auth_cubit.dart';
@@ -131,56 +136,158 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final wide = constraints.maxWidth >= AppBreakpoints.expandedMin;
-            final form = _buildForm(tokens);
-            final art = const CharacterArt(
-              state: CharacterState.welcome,
-              size: 200,
-            );
-            return SingleChildScrollView(
-              padding: EdgeInsets.only(
-                left: 24,
-                right: 24,
-                top: 24,
-                bottom: 24 + MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 24,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1000),
-                    child: wide
-                        ? Row(
-                            children: [
-                              Expanded(child: Center(child: art)),
-                              const SizedBox(width: 48),
-                              Expanded(child: Center(child: form)),
-                            ],
-                          )
-                        : Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 420),
-                              child: form,
-                            ),
-                          ),
-                  ),
-                ),
-              ),
-            );
-          },
+      backgroundColor: AppColors.surfacePage,
+      body: SingleChildScrollView(
+        padding: EdgeInsets.only(
+          bottom: 24 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildCover(context),
+            // The cream sheet rides 24px up over the green cover so the
+            // character peeks out behind its rounded top edge.
+            Transform.translate(
+              offset: const Offset(0, -24),
+              child: _buildSheet(context),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildForm(AppTokens tokens) {
+  /// Green cover: white mark + paper badge, headline with the sun «رقيم»
+  /// word, and the waving character anchored at the bottom-start corner.
+  Widget _buildCover(BuildContext context) {
+    final onGreen = RaqimSurface.greenDeep.on;
+    return ColoredBox(
+      color: AppColors.greenDeep,
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Padding(
+                  // Bottom reserve = 30 (character dip) + 24 (sheet overlap)
+                  // + 80 (visible character) keeps text clear of the art.
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 134),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          SvgPicture.asset(
+                            'assets/logo/Raqim_Character_White.svg',
+                            width: 44,
+                            height: 44,
+                            excludeFromSemantics: true,
+                          ),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              decoration: ShapeDecoration(
+                                color: AppColors.paper,
+                                shape: RaqimRadii.squircle(RaqimRadii.pill),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const RaqimIcon(
+                                    RaqimIcons.mosque,
+                                    size: 14,
+                                    color: AppColors.greenDeep,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'منصة إدارة الحلقات',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: RaqimType.styleOf(
+                                        RaqimType.caption,
+                                        color: AppColors.greenDeep,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      Text.rich(
+                        TextSpan(
+                          style: RaqimType.styleOf(RaqimType.h1, color: onGreen),
+                          children: [
+                            const TextSpan(text: 'أهلًا بك في '),
+                            TextSpan(
+                              text: 'رقيم',
+                              style: RaqimType.styleOf(
+                                RaqimType.h1,
+                                color: AppColors.sun,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'منصة إدارة الحلقات والمدارس القرآنية',
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: onGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const PositionedDirectional(
+                  bottom: 30,
+                  start: 18,
+                  child: RaqimCharacter(pose: RaqimPose.waveHi, size: 140),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Cream sheet with the welcome form.
+  Widget _buildSheet(BuildContext context) {
+    return Container(
+      decoration: const ShapeDecoration(
+        color: AppColors.surfacePage,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 30, 20, 24),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: _buildForm(context),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
     final fieldError = _submitted && _usernameController.text.trim().isEmpty
         ? 'أدخل اسم المستخدم'
         : _lookupError;
@@ -188,16 +295,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Center(child: RaqimLogo(size: 160)),
-        const SizedBox(height: 16),
-        Text(
-          'منصة إدارة الحلقات والمدارس القرآنية',
-          textAlign: TextAlign.center,
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
-        ),
-        const SizedBox(height: 28),
         TextField(
           controller: _usernameController,
           autofocus: true,
@@ -237,7 +334,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           variant: AppButtonVariant.secondary,
           onPressed: _loading ? null : () => context.push('/application-status'),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         // Wrap so the secondary links stack instead of being squeezed
         // into two narrow halves on a 390px phone.
         Wrap(
@@ -253,7 +350,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               child: Text(
                 'من أين آتي باسم المستخدم؟',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: tokens.brandText),
+                style: RaqimType.styleOf(
+                  RaqimType.buttonSm,
+                  color: AppColors.greenDeep,
+                ),
               ),
             ),
             TextButton(
@@ -265,7 +365,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               onPressed: () => context.push('/register-mosque'),
               child: Text(
                 'إضافة مسجدي',
-                style: TextStyle(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.buttonSm,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ],
