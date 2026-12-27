@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/quran_units.dart';
@@ -110,7 +114,6 @@ class _QuranMapState extends State<QuranMap> {
   /// Tap on a page cell → its tasmi' details: each unit with the reciter,
   /// date and rating.
   void _showPageTasmi(BuildContext context, int page) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final pageMems = widget.memorizations.where((m) => m.page == page).toList();
     // Latest record per unit (page may hold 1–3 units).
     final latest = <int, Memorization>{};
@@ -137,20 +140,31 @@ class _QuranMapState extends State<QuranMap> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.auto_stories_outlined, color: tokens.brand),
+                  const RaqimIcon(
+                    RaqimIcons.book,
+                    size: 22,
+                    color: AppColors.greenDeep,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'صفحة $page',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontFeatures: RaqimType.tabularFigures,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
                   StatusBadge(
                     label: '${units.length} وحدة مسجّلة',
-                    color: units.isEmpty ? tokens.textMuted : tokens.brand,
+                    color: units.isEmpty
+                        ? AppColors.textMuted
+                        : AppColors.greenDeep,
+                    tone: units.isEmpty
+                        ? StatusBadgeTone.neutral
+                        : StatusBadgeTone.green,
                   ),
                 ],
               ),
@@ -161,9 +175,9 @@ class _QuranMapState extends State<QuranMap> {
                           ? '—'
                           : quranSurahOf(page, units.first.partIndex))
                     : surahs.join(' · '),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 8),
               if (units.isEmpty)
@@ -179,16 +193,24 @@ class _QuranMapState extends State<QuranMap> {
                   ListTile(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      Icons.menu_book,
-                      color: RatingStars.colorFor(m.rating, tokens),
+                    leading: RaqimIcon(
+                      RaqimIcons.book,
+                      size: 20,
+                      color: switch (m.rating) {
+                        1 => AppColors.rewardText,
+                        2 => AppColors.teal,
+                        _ => AppColors.greenDeep,
+                      },
                     ),
                     title: Text(
                       'الوحدة ${m.partIndex} — ${quranSurahOf(page, m.partIndex)}',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                     subtitle: Text(
                       'المسمِّع: ${m.reciterName} · ${formatDate(m.date)}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     trailing: RatingStars(rating: m.rating),
                   ),
@@ -271,25 +293,40 @@ class _JuzHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Row(
       children: [
         Flexible(
-          child: Text(
-            'الجزء $juz',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: tokens.info,
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              color: AppColors.tealTint,
+              shape: RaqimRadii.squircle(10),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'الجزء $juz',
+                  maxLines: 1,
+                  style:
+                      RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.teal,
+                      ).copyWith(
+                        fontFeatures: RaqimType.tabularFigures,
+                      ),
+                ),
+              ),
             ),
           ),
         ),
         const Spacer(),
         StatusBadge(
           label: tested ? 'مختبر' : 'غير مختبَر بعد',
-          color: tested ? tokens.brand : tokens.textMuted,
-          icon: tested ? Icons.check_circle : null,
+          color: tested ? AppColors.greenDeep : AppColors.textMuted,
+          tone: tested ? StatusBadgeTone.green : StatusBadgeTone.neutral,
+          iconName: tested ? RaqimIcons.checkCircle : null,
         ),
       ],
     );

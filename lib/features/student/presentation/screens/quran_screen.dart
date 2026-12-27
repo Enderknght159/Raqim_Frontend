@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/progress_bar.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -158,6 +159,34 @@ class _QuranScreenState extends State<QuranScreen> {
   }
 }
 
+// ── Shared paper surfaces ─────────────────────────────────────────────────
+
+Widget _paperCard({required Widget child, double padding = 16}) {
+  return DecoratedBox(
+    decoration: ShapeDecoration(
+      color: AppColors.surfaceCard,
+      shape: RaqimRadii.squircle(
+        20,
+        side: const BorderSide(color: AppColors.borderStructural),
+      ),
+    ),
+    child: Padding(padding: EdgeInsets.all(padding), child: child),
+  );
+}
+
+Widget _iconTile(IconData icon, Color foreground, Color background) {
+  return Container(
+    width: 36,
+    height: 36,
+    alignment: Alignment.center,
+    decoration: ShapeDecoration(
+      color: background,
+      shape: RaqimRadii.squircle(12),
+    ),
+    child: Icon(icon, size: 18, color: foreground),
+  );
+}
+
 // ── Stats (motivational) ──────────────────────────────────────────────────
 
 class _StatsSection extends StatelessWidget {
@@ -167,27 +196,30 @@ class _StatsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Column(
       children: [
         // Two adjacent cards: khitmah (date is the hero) + monthly rate.
         Row(
           children: [
-            Expanded(child: _khatmCard(context, tokens)),
+            Expanded(child: _khatmCard()),
             const SizedBox(width: 10),
-            Expanded(child: _rateCard(context, tokens)),
+            Expanded(child: _rateCard()),
           ],
         ),
         const SizedBox(height: 10),
         // Full-Quran progress bar (the only card about overall completion).
-        AppCard(
+        _paperCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  Icon(Icons.hourglass_top, size: 16, color: tokens.info),
-                  const SizedBox(width: 6),
+                  _iconTile(
+                    Icons.hourglass_top,
+                    AppColors.teal,
+                    AppColors.tealTint,
+                  ),
+                  const SizedBox(width: 8),
                   // Expanded (not Flexible + Spacer): the label takes all the
                   // leftover width instead of half of it, so it is never
                   // ellipsised early on a 390px phone.
@@ -196,33 +228,36 @@ class _StatsSection extends StatelessWidget {
                       'نسبة إتمام الحفظ للقرآن كاملًا',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '${stats.percent}%',
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: tokens.brandText,
+                    textDirection: TextDirection.ltr,
+                    style: RaqimType.styleOf(
+                      RaqimType.title,
+                      color: AppColors.greenDeep,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               ProgressBar(
                 value: stats.percent / 100,
-                color: tokens.brand,
+                color: AppColors.greenDeep,
                 height: 10,
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Text(
                 '${stats.pagesMemorized} من 604 صفحة',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -231,29 +266,37 @@ class _StatsSection extends StatelessWidget {
     );
   }
 
-  Widget _khatmCard(BuildContext context, AppTokens tokens) {
-    return AppCard(
-      color: tokens.infoTint,
-      borderColor: tokens.infoLight.withValues(alpha: 0.4),
+  Widget _khatmCard() {
+    return _paperCard(
+      padding: 14,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.flag, size: 22, color: Color(0xFF004C69)),
-          const SizedBox(height: 6),
+          _iconTile(Icons.flag_outlined, AppColors.teal, AppColors.tealTint),
+          const SizedBox(height: 8),
           Text(
             'الختم المتوقع',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 2),
-          Text(
-            stats.expectedCompletion == null
-                ? '—'
-                : _fmtDate(stats.expectedCompletion!),
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              color: tokens.info,
-              fontWeight: FontWeight.w900,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              stats.expectedCompletion == null
+                  ? '—'
+                  : _fmtDate(stats.expectedCompletion!),
+              maxLines: 1,
+              textDirection: TextDirection.ltr,
+              style: RaqimType.styleOf(
+                RaqimType.stat,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
         ],
@@ -261,45 +304,54 @@ class _StatsSection extends StatelessWidget {
     );
   }
 
-  Widget _rateCard(BuildContext context, AppTokens tokens) {
-    return AppCard(
+  Widget _rateCard() {
+    return _paperCard(
+      padding: 14,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.trending_up, size: 22, color: Color(0xFF00A572)),
-          const SizedBox(height: 6),
+          _iconTile(Icons.trending_up, AppColors.greenDeep, AppColors.greenTint),
+          const SizedBox(height: 8),
           Text(
             'معدل الحفظ',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 2),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${stats.monthlyRate}',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: tokens.textPrimary,
-                  fontWeight: FontWeight.w900,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${stats.monthlyRate}',
+                  maxLines: 1,
+                  textDirection: TextDirection.ltr,
+                  style: RaqimType.styleOf(
+                    RaqimType.stat,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Padding(
+                const SizedBox(width: 4),
+                Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
                     'صفحة/شهر',
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    style: RaqimType.styleOf(
+                      RaqimType.buttonSm,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -338,7 +390,6 @@ class _CertificatesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final entries = <CertificateEntry>[
       for (final c in certs)
         (
@@ -349,7 +400,7 @@ class _CertificatesCard extends StatelessWidget {
           date: c.date,
         ),
     ];
-    return AppCard(
+    return _paperCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -358,7 +409,10 @@ class _CertificatesCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 'لا شهادات بعد — ركز على الاختبار القادم',
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: RaqimType.styleOf(
+                  RaqimType.body,
+                  color: AppColors.textSecondary,
+                ),
               ),
             )
           else
@@ -368,7 +422,11 @@ class _CertificatesCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
-                    Icon(Icons.school_outlined, color: tokens.reward),
+                    _iconTile(
+                      Icons.school_outlined,
+                      AppColors.rewardText,
+                      AppColors.amberTint,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -376,20 +434,32 @@ class _CertificatesCard extends StatelessWidget {
                         children: [
                           Text(
                             'الجزء ${c.startJuz} – ${c.endJuz}',
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RaqimType.styleOf(
+                              RaqimType.bodySm,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             'الدرجة: ${c.mark}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textMuted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RaqimType.styleOf(
+                              RaqimType.caption,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(width: 8),
                     StatusBadge(
                       label: c.byHeart ? 'عن ظهر قلب' : 'عن حاضر',
-                      color: c.byHeart ? tokens.brand : tokens.textMuted,
+                      color: c.byHeart
+                          ? AppColors.greenDeep
+                          : AppColors.textSecondary,
                     ),
                   ],
                 ),
@@ -398,18 +468,25 @@ class _CertificatesCard extends StatelessWidget {
             Center(
               child: TextButton(
                 onPressed: () => showCertificatesSheet(context, entries),
+                style: TextButton.styleFrom(
+                  foregroundColor: AppColors.greenDeep,
+                ),
                 child: Text(
                   'عرض الكل (${certs.length})',
-                  style: TextStyle(color: tokens.brandText),
+                  style: RaqimType.styleOf(
+                    RaqimType.buttonSm,
+                    color: AppColors.greenDeep,
+                  ),
                 ),
               ),
             ),
           const SizedBox(height: 4),
           Text(
             'الأجزاء المختبرة: ${testedJuz.length} من 30',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
@@ -426,12 +503,11 @@ class _TasmiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final mems = memorizations;
     final rows = mems
         .map(
           (m) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               children: [
                 // Icon + number: «صفحة» is not repeated on every row.
@@ -440,16 +516,19 @@ class _TasmiCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(
+                      _iconTile(
                         Icons.auto_stories_outlined,
-                        size: 14,
-                        color: tokens.textMuted,
+                        AppColors.greenDeep,
+                        AppColors.greenTint,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 6),
                       Text(
                         '${m.page}',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        maxLines: 1,
+                        textDirection: TextDirection.ltr,
+                        style: RaqimType.styleOf(
+                          RaqimType.label,
+                          color: AppColors.textPrimary,
                         ),
                       ),
                     ],
@@ -462,9 +541,10 @@ class _TasmiCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.end,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -474,7 +554,7 @@ class _TasmiCard extends StatelessWidget {
           ),
         )
         .toList();
-    return AppCard(
+    return _paperCard(
       child: Column(
         children: [
           if (rows.isEmpty)
@@ -482,7 +562,10 @@ class _TasmiCard extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
                 'لم تسجّل أي صفحات بعد',
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: RaqimType.styleOf(
+                  RaqimType.body,
+                  color: AppColors.textSecondary,
+                ),
               ),
             )
           else
@@ -490,9 +573,15 @@ class _TasmiCard extends StatelessWidget {
           if (rows.length > 3)
             TextButton(
               onPressed: () => showTasmiLogSheet(context, mems),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.greenDeep,
+              ),
               child: Text(
                 'عرض المزيد (${rows.length})',
-                style: TextStyle(color: tokens.brandText),
+                style: RaqimType.styleOf(
+                  RaqimType.buttonSm,
+                  color: AppColors.greenDeep,
+                ),
               ),
             ),
         ],

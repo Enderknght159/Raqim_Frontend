@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 
 /// Rating display (1–3 for memorization) as colored stars.
 /// Used in the tasmi' logs (Quran + course detail).
@@ -19,18 +21,24 @@ class RatingStars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final filled = rating.clamp(0, 3);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           '$rating',
-          style: TextStyle(
-            fontWeight: FontWeight.w800,
+          style: RaqimType.styleOf(
+            RaqimType.label,
             color: colorFor(rating, tokens),
           ),
         ),
-        const SizedBox(width: 2),
-        Icon(Icons.star, size: iconSize, color: colorFor(rating, tokens)),
+        const SizedBox(width: 4),
+        for (var i = 0; i < 3; i++)
+          Icon(
+            Icons.star_rounded,
+            size: iconSize,
+            color: i < filled ? AppColors.amber : AppColors.line3,
+          ),
       ],
     );
   }

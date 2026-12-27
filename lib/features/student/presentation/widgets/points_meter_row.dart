@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_type.dart';
 
 /// A label/value row used in the points breakdown sheet (per source).
+///
+/// Identity «و»: flat row, readable label (`ink2`) and a tabular value in a
+/// contrast-safe accent (negative values use `danger`).
 class PointsMeterRow extends StatelessWidget {
   const PointsMeterRow({
     super.key,
@@ -15,23 +19,46 @@ class PointsMeterRow extends StatelessWidget {
   final int value;
   final Color? color;
 
+  Color get _accent {
+    if (value < 0) return AppColors.danger;
+    final c = color;
+    if (c == null || c == AppColors.brand) {
+      return AppColors.greenDeep;
+    }
+    if (c == AppColors.tealLight || c == AppColors.infoLight) {
+      return AppColors.teal;
+    }
+    if (c == AppColors.reward || c == AppColors.amber) {
+      return AppColors.rewardText;
+    }
+    return c;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final accent = color ?? tokens.brandText;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ),
+          const SizedBox(width: 8),
           Text(
             value.toString(),
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              color: value < 0 ? tokens.danger : accent,
-            ),
+            textDirection: TextDirection.ltr,
+            style: RaqimType.styleOf(
+              RaqimType.buttonSm,
+              color: _accent,
+            ).copyWith(fontFeatures: RaqimType.tabularFigures),
           ),
         ],
       ),

@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/date_grouped_list.dart';
@@ -47,7 +49,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         onRetry: () => setState(() => _future = _load()),
         builder: (context, items) {
           if (items.isEmpty) {
-            return const Center(child: Text('لا إشعارات بعد'));
+            return Center(
+              child: Text(
+                'لا إشعارات بعد',
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            );
           }
           return ResponsivePage(
             maxWidth: 800,
@@ -112,7 +122,13 @@ class _NotificationRow extends StatelessWidget {
     final tx = notification.transactionType;
     final points = notification.pointsValue;
     return ListRow(
-      leading: IconTile(icon: icon, color: color, size: 40, iconSize: 20),
+      leading: IconTile(
+        icon: icon,
+        color: color,
+        size: 40,
+        iconSize: 20,
+        borderRadius: 14,
+      ),
       title: notification.title,
       subtitle: notification.body,
       trailing: Column(
@@ -121,9 +137,10 @@ class _NotificationRow extends StatelessWidget {
         children: [
           Text(
             formatTime(notification.when),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textMuted,
+            ).copyWith(fontFeatures: RaqimType.tabularFigures),
           ),
           if (tx != null) ...[
             const SizedBox(height: 4),

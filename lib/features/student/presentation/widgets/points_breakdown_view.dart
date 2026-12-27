@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
-import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/student_stats.dart';
 import '../../domain/transaction_type_style.dart';
-import 'transaction_type_badge.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// Full-page «محصلة النقاط» (student + admin student view): two hero
@@ -43,81 +44,102 @@ class PointsBreakdownView extends StatelessWidget {
       TransactionType.collection,
       tokens,
     );
+    final preview = transactions.take(_previewTransactions).toList();
 
     return ResponsivePage(
       maxWidth: 1100,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _hero(context, b),
+          _hero(b),
           const SizedBox(height: 16),
           const SectionHeader(
             icon: Icons.insights_outlined,
             title: 'تفصيل النقاط',
           ),
           const SizedBox(height: 8),
-          GridView.count(
-            crossAxisCount: expanded ? 4 : 3,
+          GridView(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 0.98,
+            padding: EdgeInsets.zero,
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: expanded ? 4 : 3,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              mainAxisExtent: 124,
+            ),
             children: [
               _PointTile(
                 icon: Icons.schedule,
-                color: tokens.infoLight,
+                background: AppColors.tealTint,
+                foreground: AppColors.teal,
+                positiveColor: AppColors.greenDeep,
                 label: 'الحضور',
                 value: b.attendance,
               ),
               _PointTile(
                 icon: Icons.menu_book,
-                color: tokens.brand,
+                background: AppColors.greenTint,
+                foreground: AppColors.greenDeep,
+                positiveColor: AppColors.greenDeep,
                 label: 'القرآن الكريم',
                 value: b.memorization,
               ),
               _PointTile(
                 icon: Icons.school_outlined,
-                color: tokens.reward,
+                background: AppColors.amberTint,
+                foreground: AppColors.rewardText,
+                positiveColor: AppColors.rewardText,
                 label: 'شهادات القرآن',
                 value: b.certificates,
               ),
               _PointTile(
                 icon: Icons.assignment_turned_in_outlined,
-                color: tokens.accentMatn,
+                background: AppColors.tealTint,
+                foreground: AppColors.teal,
+                positiveColor: AppColors.greenDeep,
                 label: 'الاختبارات العلمية',
                 value: b.exams,
               ),
               _PointTile(
                 icon: Icons.format_quote_outlined,
-                color: tokens.accentMatn,
+                background: AppColors.soft,
+                foreground: AppColors.textSecondary,
+                positiveColor: AppColors.greenDeep,
                 label: 'المتون',
                 value: b.matn,
               ),
               _PointTile(
                 icon: rewardStyle.icon,
-                color: rewardStyle.color,
+                background: AppColors.greenTint,
+                foreground: AppColors.greenDeep,
+                positiveColor: AppColors.greenDeep,
                 label: 'المكافآت',
                 // دخل/صرف يُجمع هنا (لا يظهر بندًا منفصلًا).
                 value: b.reward + b.incomeExpense,
               ),
               _PointTile(
                 icon: penaltyStyle.icon,
-                color: penaltyStyle.color,
+                background: AppColors.dangerTint,
+                foreground: AppColors.danger,
+                positiveColor: AppColors.greenDeep,
                 label: 'العقوبات',
                 value: -b.penalty,
               ),
               _PointTile(
                 icon: purchaseStyle.icon,
-                color: purchaseStyle.color,
+                background: AppColors.dangerTint,
+                foreground: AppColors.danger,
+                positiveColor: AppColors.greenDeep,
                 label: 'الشراء',
                 // دخل/صرف يُجمع هنا أيضًا (لا يظهر بندًا منفصلًا).
                 value: -(b.purchase + b.incomeExpense),
-                valueColor: purchaseStyle.textColor,
               ),
               _PointTile(
                 icon: collectionStyle.icon,
-                color: collectionStyle.color,
+                background: AppColors.amberTint,
+                foreground: AppColors.rewardText,
+                positiveColor: AppColors.rewardText,
                 label: 'التحصيل',
                 value: b.collection,
               ),
@@ -136,51 +158,63 @@ class PointsBreakdownView extends StatelessWidget {
                 : null,
           ),
           const SizedBox(height: 4),
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: transactions.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      'لا توجد معاملات',
-                      style: Theme.of(context).textTheme.bodyMedium,
+          if (preview.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'لا توجد معاملات',
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            )
+          else
+            Column(
+              children: [
+                for (var i = 0; i < preview.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.borderStructural,
                     ),
-                  )
-                : Column(
-                    children: [
-                      for (final t in transactions.take(_previewTransactions))
-                        _transactionRow(context, t),
-                    ],
-                  ),
-          ),
+                  _transactionRow(context, preview[i]),
+                ],
+              ],
+            ),
           const SizedBox(height: 24),
         ],
       ),
     );
   }
 
-  Widget _hero(BuildContext context, PointsBreakdown b) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppCard(
+  Widget _hero(PointsBreakdown b) {
+    return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      decoration: ShapeDecoration(
+        color: AppColors.surfaceCard,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.lg,
+          side: const BorderSide(color: AppColors.borderStructural),
+        ),
+      ),
       child: Row(
         children: [
           Expanded(
             child: _balance(
-              context,
               label: 'المحصلة',
               value: b.total,
-              color: b.total < 0 ? tokens.dangerText : tokens.rewardText,
+              color: b.total < 0 ? AppColors.danger : AppColors.rewardText,
               icon: Icons.emoji_events,
             ),
           ),
-          Container(width: 1, height: 56, color: tokens.borderStructural),
+          Container(width: 1, height: 56, color: AppColors.borderStructural),
           Expanded(
             child: _balance(
-              context,
               label: 'المتاح للشراء',
               value: b.purchaseBalance,
-              color: tokens.info,
+              color: AppColors.teal,
               icon: Icons.account_balance_wallet_outlined,
             ),
           ),
@@ -189,14 +223,12 @@ class PointsBreakdownView extends StatelessWidget {
     );
   }
 
-  Widget _balance(
-    BuildContext context, {
+  Widget _balance({
     required String label,
     required int value,
     required Color color,
     required IconData icon,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return Column(
       children: [
         Row(
@@ -209,26 +241,30 @@ class PointsBreakdownView extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        Text(
-          '$value',
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.w900,
-            color: color,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$value',
+            maxLines: 1,
+            textDirection: TextDirection.ltr,
+            style: RaqimType.styleOf(RaqimType.stat, color: color),
           ),
         ),
         Text(
           'نقطة',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+          style: RaqimType.styleOf(
+            RaqimType.caption,
+            color: AppColors.textSecondary,
+          ),
         ),
       ],
     );
@@ -237,18 +273,79 @@ class PointsBreakdownView extends StatelessWidget {
   Widget _transactionRow(BuildContext context, StudentTransaction t) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final style = TransactionTypeStyle.of(t.type, tokens);
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: TransactionTypeIcon(type: t.type, size: 20),
-      title: Text(style.label),
-      subtitle: Text(
-        '${t.description == null || t.description!.isEmpty ? formatDate(t.date) : t.description!} · ${formatDate(t.date)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: tokens.textMuted, fontSize: 13),
+    final amount = style.signed(t.pointsValue);
+    final trimmed = amount.trimLeft();
+    final negative = trimmed.startsWith('-') || trimmed.startsWith('−');
+    final neutral = t.pointsValue == 0;
+    final tileColor = neutral
+        ? AppColors.soft
+        : (negative ? AppColors.dangerTint : AppColors.greenTint);
+    final hueColor = neutral
+        ? AppColors.textSecondary
+        : (negative ? AppColors.danger : AppColors.greenDeep);
+    final amountColor = neutral
+        ? AppColors.ink
+        : (negative ? AppColors.danger : AppColors.greenDeep);
+    final semantics = '${style.label}: $amount نقطة';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: ShapeDecoration(
+              color: tileColor,
+              shape: RaqimRadii.squircle(RaqimRadii.sm),
+            ),
+            child: Icon(style.icon, size: 20, color: hueColor),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  style.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.ink,
+                  ).copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${t.description == null || t.description!.isEmpty ? formatDate(t.date) : t.description!} · ${formatDate(t.date)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: semantics,
+            triggerMode: TooltipTriggerMode.longPress,
+            child: Semantics(
+              label: semantics,
+              excludeSemantics: true,
+              child: Text(
+                amount,
+                textDirection: TextDirection.ltr,
+                style: RaqimType.styleOf(
+                  RaqimType.buttonSm,
+                  color: amountColor,
+                ).copyWith(fontFeatures: RaqimType.tabularFigures),
+              ),
+            ),
+          ),
+        ],
       ),
-      trailing: PointsValue(type: t.type, value: t.pointsValue, fontSize: 15),
     );
   }
 
@@ -256,7 +353,6 @@ class PointsBreakdownView extends StatelessWidget {
     BuildContext context,
     List<StudentTransaction> transactions,
   ) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     showAppSheet<void>(
       context: context,
       maxWidth: 720,
@@ -278,21 +374,35 @@ class PointsBreakdownView extends StatelessWidget {
                   children: [
                     Text(
                       'كل المعاملات',
-                      style: Theme.of(context).textTheme.titleLarge,
+                      style: RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.ink,
+                      ),
                     ),
                     const Spacer(),
                     Text(
                       '${transactions.length}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: tokens.info,
-                      ),
+                      textDirection: TextDirection.ltr,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.teal,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ],
                 ),
               );
             }
-            return _transactionRow(context, transactions[i - 1]);
+            return Column(
+              children: [
+                if (i > 1)
+                  const Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: AppColors.borderStructural,
+                  ),
+                _transactionRow(context, transactions[i - 1]),
+              ],
+            );
           },
         ),
       ),
@@ -303,62 +413,80 @@ class PointsBreakdownView extends StatelessWidget {
 class _PointTile extends StatelessWidget {
   const _PointTile({
     required this.icon,
-    required this.color,
+    required this.background,
+    required this.foreground,
+    required this.positiveColor,
     required this.label,
     required this.value,
-    this.valueColor,
   });
 
   final IconData icon;
-  final Color color;
+  final Color background;
+  final Color foreground;
+  final Color positiveColor;
   final String label;
   final int value;
 
-  /// Overrides the default number color (negatives are red by default).
-  final Color? valueColor;
-
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final negative = value < 0;
-    return AppCard(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(tokens.radiusSmall),
+    final valueColor = value < 0
+        ? AppColors.danger
+        : (value > 0 ? positiveColor : AppColors.textPrimary);
+    final valueStyle = RaqimType.styleOf(RaqimType.stat, color: valueColor);
+    final labelStyle = RaqimType.styleOf(
+      RaqimType.caption,
+      color: AppColors.textSecondary,
+    );
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      decoration: ShapeDecoration(
+        color: AppColors.surfaceCard,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.lg,
+          side: const BorderSide(color: AppColors.borderStructural),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: constraints.maxWidth,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: ShapeDecoration(
+                      color: background,
+                      shape: RaqimRadii.squircle(RaqimRadii.sm),
+                    ),
+                    child: Icon(icon, size: 20, color: foreground),
+                  ),
+                  const SizedBox(height: 6),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      value > 0 ? '+$value' : '$value',
+                      maxLines: 1,
+                      textDirection: TextDirection.ltr,
+                      style: valueStyle,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: labelStyle,
+                  ),
+                ],
+              ),
             ),
-            child: Icon(icon, size: 18, color: color),
           ),
-          const SizedBox(height: 6),
-          Text(
-            value > 0 ? '+$value' : '$value',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w900,
-              color:
-                  valueColor ??
-                  (negative ? tokens.dangerText : tokens.textPrimary),
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: tokens.textMuted,
-              fontSize: 12,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

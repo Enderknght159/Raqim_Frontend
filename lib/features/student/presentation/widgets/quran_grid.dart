@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../domain/quran_units.dart';
 
 /// Horizontal juz selector (B2 quran map).
@@ -12,7 +14,6 @@ class JuzSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return SizedBox(
       height: 44,
       child: ListView.separated(
@@ -28,20 +29,25 @@ class JuzSlider extends StatelessWidget {
             child: Container(
               width: 44,
               alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isSelected ? tokens.brand : tokens.surfaceCard,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                border: Border.all(
-                  color: isSelected ? tokens.brand : tokens.borderStructural,
-                  width: isSelected ? 2 : 1,
+              decoration: ShapeDecoration(
+                color: isSelected ? AppColors.teal : AppColors.soft,
+                shape: RaqimRadii.squircle(
+                  10,
+                  side: BorderSide(
+                    color: isSelected
+                        ? AppColors.teal
+                        : AppColors.borderStructural,
+                    width: isSelected ? 2 : 1,
+                  ),
                 ),
               ),
               child: Text(
                 '$juz',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: isSelected ? Colors.white : tokens.textMuted,
-                ),
+                textDirection: TextDirection.ltr,
+                style: RaqimType.styleOf(
+                  RaqimType.label,
+                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                ).copyWith(fontFeatures: RaqimType.tabularFigures),
               ),
             ),
           );
@@ -51,8 +57,8 @@ class JuzSlider extends StatelessWidget {
   }
 }
 
-/// One Quran page cell (square, R12): colored by rating, filled as a battery
-/// for partial unit mastery (B2).
+/// One Quran page cell (square, R10 squircle): filled by state — memorized,
+/// in progress, or not started — with a battery bar for partial unit mastery.
 class PageGridCell extends StatelessWidget {
   const PageGridCell({
     super.key,
@@ -69,21 +75,40 @@ class PageGridCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final rated = rating != null;
-    final color = _colorForRating(rating, tokens);
-    final tint = color.withValues(alpha: 0.18);
     final p = progress.clamp(0.0, 1.0);
+    final partial = !rated && p > 0;
+
+    final Color fill;
+    final Color content;
+    final Color accent;
+    if (rating != null && rating! >= 3) {
+      fill = AppColors.greenDeep;
+      content = Colors.white;
+      accent = Colors.white;
+    } else if (rating == 2) {
+      fill = AppColors.greenTint;
+      content = AppColors.greenDeep;
+      accent = AppColors.greenDeep;
+    } else if (rating == 1 || partial) {
+      fill = AppColors.amberTint;
+      content = AppColors.rewardText;
+      accent = AppColors.rewardText;
+    } else {
+      fill = AppColors.soft;
+      content = AppColors.textSecondary;
+      accent = AppColors.borderStructural;
+    }
+    final border = rated || partial ? fill : AppColors.borderStructural;
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        decoration: BoxDecoration(
-          color: rated ? tint : tokens.surfaceCard,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: rated ? color : tokens.borderStructural,
-            width: rated ? 2 : 1,
+        decoration: ShapeDecoration(
+          color: fill,
+          shape: RaqimRadii.squircle(
+            10,
+            side: BorderSide(color: border, width: 1),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -98,10 +123,7 @@ class PageGridCell extends StatelessWidget {
               child: FractionallySizedBox(
                 alignment: AlignmentDirectional.centerStart,
                 widthFactor: p,
-                child: Container(
-                  height: 4,
-                  color: rated ? color : tokens.borderStructural,
-                ),
+                child: Container(height: 4, color: accent),
               ),
             ),
             Center(
@@ -113,15 +135,14 @@ class PageGridCell extends StatelessWidget {
                     Text(
                       '$page',
                       maxLines: 1,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: rated
-                            ? _textColor(color, tokens)
-                            : tokens.textMuted,
-                      ),
+                      textDirection: TextDirection.ltr,
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
+                        color: content,
+                      ).copyWith(fontFeatures: RaqimType.tabularFigures),
                     ),
                     if (rated && rating! >= 3)
-                      Icon(Icons.star, size: 10, color: color),
+                      const Icon(Icons.star, size: 10, color: Colors.white),
                   ],
                 ),
               ),
@@ -131,17 +152,6 @@ class PageGridCell extends StatelessWidget {
       ),
     );
   }
-
-  static Color _colorForRating(int? rating, AppTokens tokens) {
-    return switch (rating) {
-      1 => tokens.reward,
-      2 => tokens.infoLight,
-      _ => tokens.brand,
-    };
-  }
-
-  static Color _textColor(Color c, AppTokens tokens) =>
-      c.computeLuminance() > 0.5 ? tokens.textPrimary : c;
 }
 
 /// Quran grid: always 7 columns; cells stay square and the grid height grows

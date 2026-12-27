@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../auth/presentation/cubits/auth_state.dart';
 import '../../domain/models/student_models.dart';
@@ -49,28 +51,47 @@ class _StudentWelcomeTitleState extends State<StudentWelcomeTitle> {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
-              radius: 15,
-              backgroundColor: tokens.brandTint,
+            Container(
+              width: 34,
+              height: 34,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: tokens.brandTint,
+                shape: RaqimRadii.squircle(RaqimRadii.pill),
+              ),
               child: Text(
                 profile.name.characters.first,
-                style: TextStyle(
+                style: RaqimType.styleOf(
+                  RaqimType.title,
                   color: tokens.brandText,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Flexible(
-              child: Text(
-                profile.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: tokens.textPrimary,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'أهلًا بك',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: tokens.textMuted,
+                    ),
+                  ),
+                  Text(
+                    profile.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.title,
+                      color: tokens.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

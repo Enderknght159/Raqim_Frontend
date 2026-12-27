@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/student_stats.dart';
 import '../student_shell.dart';
 import '../widgets/course_card.dart';
 
 /// B1 — دوراتي (landing tab). Smart-watch course cards.
+///
+/// The shell already carries the student identity (avatar + name) in the
+/// AppBar, so the page opens straight on the identity-styled section header
+/// and a lazily built responsive grid of [CourseCard]s.
 class MyCoursesScreen extends StatefulWidget {
   const MyCoursesScreen({super.key});
 
@@ -17,6 +21,11 @@ class MyCoursesScreen extends StatefulWidget {
 }
 
 class _MyCoursesScreenState extends State<MyCoursesScreen> {
+  static const double _spacing = 12;
+  static const double _pagePadding = 16;
+  static const double _minItemWidth = 280;
+  static const int _maxColumns = 3;
+
   late Future<List<CourseOverview>> _future;
   Future<List<CourseOverview>?>? _cached;
 
@@ -55,24 +64,57 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
           }
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                const SectionHeader(
-                  icon: Icons.auto_stories,
-                  title: 'متابعة الدورات',
-                ),
-                const SizedBox(height: 12),
-                ResponsiveGrid(
-                  minItemWidth: 280,
-                  maxColumns: 3,
-                  children: [
-                    for (final overview in overviews)
-                      CourseCard(overview: overview),
-                  ],
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Same column rule as ResponsiveGrid (min 280, max 3, gap 12)
+                // applied row by row so cards are built lazily.
+                final pageWidth = constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : MediaQuery.sizeOf(context).width;
+                final gridWidth = pageWidth - _pagePadding * 2;
+                final columns = ((gridWidth + _spacing) /
+                            (_minItemWidth + _spacing))
+                        .floor()
+                        .clamp(1, _maxColumns)
+                        .toInt();
+                final rows = (overviews.length / columns).ceil();
+                return ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(_pagePadding),
+                  itemCount: rows + 1,
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return const Padding(
+                        padding: EdgeInsets.only(bottom: _spacing),
+                        child: SectionHeader(
+                          icon: Icons.auto_stories,
+                          color: AppColors.greenDeep,
+                          title: 'متابعة الدورات',
+                        ),
+                      );
+                    }
+                    final rowIndex = index - 1;
+                    final start = rowIndex * columns;
+                    final end = start + columns < overviews.length
+                        ? start + columns
+                        : overviews.length;
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: rowIndex == rows - 1 ? 0 : _spacing,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = start; i < end; i++) ...[
+                            if (i > start) const SizedBox(width: _spacing),
+                            Expanded(child: CourseCard(overview: overviews[i])),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
             ),
           );
         },

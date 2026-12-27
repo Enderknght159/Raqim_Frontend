@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/theme/app_theme.dart';
+import '../../../core/icons/raqim_icons.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/raqim_type.dart';
 import '../../../core/widgets/responsive_scope.dart';
 import '../../../core/widgets/connectivity_banner.dart';
 import '../../../core/widgets/responsive_shell.dart';
@@ -48,30 +50,40 @@ class StudentShell extends StatelessWidget {
     (
       icon: Icons.auto_stories_outlined,
       selectedIcon: Icons.auto_stories,
+      iconName: RaqimIcons.book,
+      selectedIconName: RaqimIcons.book,
       label: 'دوراتي',
       path: '/my-progress',
     ),
     (
       icon: Icons.menu_book_outlined,
       selectedIcon: Icons.menu_book,
+      iconName: RaqimIcons.scroll,
+      selectedIconName: RaqimIcons.scroll,
       label: 'القرآن',
       path: '/my-progress/quran',
     ),
     (
       icon: Icons.emoji_events_outlined,
       selectedIcon: Icons.emoji_events,
+      iconName: RaqimIcons.medal,
+      selectedIconName: RaqimIcons.medal,
       label: 'التحصيل',
       path: '/my-progress/achievement',
     ),
     (
       icon: Icons.groups_outlined,
       selectedIcon: Icons.groups,
+      iconName: RaqimIcons.team,
+      selectedIconName: RaqimIcons.team,
       label: 'حلقاتي',
       path: '/my-progress/teams',
     ),
     (
       icon: Icons.person_outline,
       selectedIcon: Icons.person,
+      iconName: RaqimIcons.user,
+      selectedIconName: RaqimIcons.user,
       label: 'الملف',
       path: '/my-progress/profile',
     ),
@@ -134,13 +146,10 @@ class StudentShell extends StatelessWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: Text(
                       _titleFor(path),
-                      style: Theme.of(context).textTheme.headlineSmall
-                          ?.copyWith(
-                            fontWeight: FontWeight.w900,
-                            color: Theme.of(
-                              context,
-                            ).extension<AppTokens>()!.info,
-                          ),
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -158,6 +167,8 @@ class StudentShell extends StatelessWidget {
       ResponsiveDestination(
         icon: t.icon,
         selectedIcon: t.selectedIcon,
+        iconName: t.iconName,
+        selectedIconName: t.selectedIconName,
         label: t.label,
         path: t.path,
       ),

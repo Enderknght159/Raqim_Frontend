@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/progress_bar.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../domain/models/student_models.dart';
 import '../student_shell.dart';
 import '../widgets/section_memo.dart';
@@ -16,6 +18,9 @@ import 'package:raqim/core/widgets/adaptive_sheet.dart';
 typedef _ExamRow = ({Exam exam, ExamSubmission? submission});
 typedef _ExamRows = List<_ExamRow>;
 typedef _MatnData = ({List<Matn> matns, Map<int, MatnRecitation> latest});
+
+/// Tabular figures for scores and the average so digits stay aligned.
+const List<FontFeature> _tabularFigures = [FontFeature.tabularFigures()];
 
 /// B3 — التحصيل: general average + subjects + matn + recent exams.
 ///
@@ -118,55 +123,91 @@ class _SummarySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final subjects = _subjectResults(rows);
     final average = _average(subjects);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Hero — general average.
+        // Hero — general average on a flat solid teal card.
         AppCard(
-          color: tokens.infoTint,
-          borderColor: tokens.infoLight.withValues(alpha: 0.4),
-          child: Row(
+          color: AppColors.teal,
+          borderColor: AppColors.teal,
+          radius: 26,
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const IconTile(
-                icon: Icons.workspace_premium,
-                color: Color(0xFF004C69),
-                size: 48,
-                iconSize: 26,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      average == null ? '—' : '$average%',
-                      style: Theme.of(context).textTheme.displayMedium
-                          ?.copyWith(
-                            color: average == null || average < 50
-                                ? tokens.textMuted
-                                : tokens.info,
-                            fontWeight: FontWeight.w900,
-                          ),
-                    ),
-                    Text(
+              Row(
+                children: [
+                  const Icon(
+                    Icons.workspace_premium,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
                       'المعدل العام',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: tokens.info,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: Colors.white,
                       ),
                     ),
-                    Text(
-                      'من المواد المختبرة في هذا الدورة',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        average == null ? '—' : '$average',
+                        style: RaqimType.styleOf(
+                          RaqimType.display,
+                          color: Colors.white,
+                        ).copyWith(fontFeatures: _tabularFigures),
+                      ),
+                      if (average != null) ...[
+                        const SizedBox(width: 2),
+                        Text(
+                          '%',
+                          style: RaqimType.styleOf(
+                            RaqimType.title,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'من المواد المختبرة في هذا الدورة',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Decorative track only — every label above stays solid white.
+              ProgressBar(
+                value: (average ?? 0) / 100,
+                color: Colors.white,
+                trackColor: Colors.white24,
+                height: 6,
               ),
             ],
           ),
@@ -174,57 +215,140 @@ class _SummarySection extends StatelessWidget {
         const SizedBox(height: 16),
         const SectionHeader(icon: Icons.menu_book, title: 'المواد العلمية'),
         const SizedBox(height: 8),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (subjects.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    'لم تشارك في اختبارات بعد',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              else
-                for (final s in subjects)
-                  InkWell(
-                    onTap: () => _showSubject(context, s.name, rows),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+        if (subjects.isEmpty)
+          AppCard(
+            radius: 20,
+            child: Text(
+              'لم تشارك في اختبارات بعد',
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < subjects.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _SubjectCard(
+              subject: subjects[i],
+              onTap: () => _showSubject(context, subjects[i].name, rows),
+            ),
+          ],
+      ],
+    );
+  }
+}
+
+/// One flat subject card: tinted icon tile, title, score and a thin bar.
+class _SubjectCard extends StatelessWidget {
+  const _SubjectCard({required this.subject, required this.onTap});
+
+  final ({String name, int? result}) subject;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final result = subject.result;
+    final failed = result != null && result < 50;
+    final tileColor = result == null
+        ? AppColors.teal
+        : failed
+        ? AppColors.danger
+        : AppColors.greenDeep;
+    final hue = result == null
+        ? AppColors.textMuted
+        : failed
+        ? AppColors.danger
+        : AppColors.textPrimary;
+    final barColor = result == null
+        ? AppColors.tealLight
+        : failed
+        ? AppColors.danger
+        : AppColors.greenDeep;
+    final trackColor = result == null
+        ? AppColors.soft
+        : failed
+        ? AppColors.dangerTint
+        : AppColors.greenTint;
+
+    return AppCard(
+      radius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: onTap,
+      child: Row(
+        children: [
+          IconTile(
+            icon: Icons.menu_book_outlined,
+            color: tileColor,
+            size: 44,
+            iconSize: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        subject.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.title,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Expanded(
-                            child: Text(
-                              s.name,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
-                          ),
                           Text(
-                            s.result == null ? '—' : '${s.result}%',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: s.result == null
-                                  ? tokens.textMuted
-                                  : (s.result! >= 50
-                                        ? tokens.brandText
-                                        : tokens.danger),
+                            result == null ? '—' : '$result',
+                            style: RaqimType.styleOf(
+                              RaqimType.stat,
+                              color: hue,
+                            ).copyWith(fontFeatures: _tabularFigures),
+                          ),
+                          if (result != null) ...[
+                            const SizedBox(width: 1),
+                            Text(
+                              '%',
+                              style: RaqimType.styleOf(
+                                RaqimType.bodySm,
+                                color: hue,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.chevron_left,
-                            color: tokens.borderStructural,
-                          ),
+                          ],
                         ],
                       ),
                     ),
-                  ),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ProgressBar(
+                  value: (result ?? 0) / 100,
+                  color: barColor,
+                  trackColor: trackColor,
+                  height: 6,
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+          const SizedBox(width: 6),
+          const Icon(
+            Icons.chevron_left,
+            size: 20,
+            color: AppColors.textMuted,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -284,19 +408,25 @@ class _ExamsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final recent = rows.take(3).toList();
     return AppCard(
+      radius: 20,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final row in rows.take(3))
-            _ExamRowTile(row: row, tokens: tokens),
+          for (var i = 0; i < recent.length; i++) ...[
+            if (i > 0) const Divider(height: 1, color: AppColors.line3),
+            _ExamRowTile(row: recent[i]),
+          ],
           if (rows.length > 3)
             TextButton(
               onPressed: () => _showAllExams(context, rows),
               child: Text(
                 'عرض المزيد (${rows.length})',
-                style: TextStyle(color: tokens.brandText),
+                style: RaqimType.styleOf(
+                  RaqimType.label,
+                  color: AppColors.greenDeep,
+                ),
               ),
             ),
         ],
@@ -338,7 +468,6 @@ int? _average(List<({String name, int? result})> subjects) {
 }
 
 void _showSubject(BuildContext context, String name, _ExamRows rows) {
-  final tokens = Theme.of(context).extension<AppTokens>()!;
   final subjectRows = rows.where((r) => r.exam.subjectName == name).toList();
   showAppSheet<void>(
     context: context,
@@ -355,25 +484,45 @@ void _showSubject(BuildContext context, String name, _ExamRows rows) {
             '$name — كل التقديمات',
             style: Theme.of(context).textTheme.titleLarge,
           ),
+          const SizedBox(height: 8),
           for (final row in subjectRows)
             ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                Icons.edit_note,
+              horizontalTitleGap: 10,
+              minLeadingWidth: 0,
+              leading: IconTile(
+                icon: Icons.edit_note,
                 color: row.exam.type == ExamType.finalExam
-                    ? tokens.brand
-                    : tokens.infoLight,
+                    ? AppColors.reward
+                    : AppColors.teal,
+                size: 40,
+                iconSize: 20,
               ),
-              title: Text(row.exam.type.arabic),
-              subtitle: Text(formatDate(row.exam.date)),
+              title: Text(
+                row.exam.type.arabic,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(RaqimType.title, color: AppColors.ink),
+              ),
+              subtitle: Text(
+                formatDate(row.exam.date),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
+                ),
+              ),
               trailing: Text(
                 row.submission == null ? '—' : '${row.submission!.mark}',
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
+                style: RaqimType.styleOf(
+                  RaqimType.stat,
                   color: row.submission == null
-                      ? tokens.textMuted
-                      : tokens.info,
+                      ? AppColors.textMuted
+                      : (row.submission!.mark >= 50
+                            ? AppColors.textPrimary
+                            : AppColors.danger),
                 ),
               ),
             ),
@@ -384,7 +533,6 @@ void _showSubject(BuildContext context, String name, _ExamRows rows) {
 }
 
 void _showAllExams(BuildContext context, _ExamRows rows) {
-  final tokens = Theme.of(context).extension<AppTokens>()!;
   showAppSheet<void>(
     context: context,
     showDragHandle: true,
@@ -396,8 +544,12 @@ void _showAllExams(BuildContext context, _ExamRows rows) {
         controller: controller,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          Text('كل الاختبارات', style: Theme.of(context).textTheme.titleLarge),
-          for (final row in rows) _ExamRowTile(row: row, tokens: tokens),
+          Text(
+            'كل الاختبارات',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          for (final row in rows) _ExamRowTile(row: row),
         ],
       ),
     ),
@@ -412,32 +564,56 @@ class _MatnRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final reached = latest?.lastVerse ?? 0;
     final percent = matn.totalVerses == 0 ? 0.0 : reached / matn.totalVerses;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  matn.name,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ),
-              Text(
-                '$reached / ${matn.totalVerses}',
-                style: TextStyle(color: tokens.textMuted, fontSize: 13),
-              ),
-            ],
+          const IconTile(
+            icon: Icons.auto_stories_outlined,
+            color: AppColors.teal,
+            size: 40,
+            iconSize: 20,
           ),
-          const SizedBox(height: 6),
-          ProgressBar(value: percent, color: tokens.accentMatn, height: 6),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        matn.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.title,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$reached / ${matn.totalVerses}',
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ProgressBar(
+                  value: percent,
+                  color: AppColors.tealLight,
+                  trackColor: AppColors.tealTint,
+                  height: 6,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -445,32 +621,94 @@ class _MatnRow extends StatelessWidget {
 }
 
 class _ExamRowTile extends StatelessWidget {
-  const _ExamRowTile({required this.row, required this.tokens});
+  const _ExamRowTile({required this.row});
 
   final _ExamRow row;
-  final AppTokens tokens;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        row.exam.type == ExamType.finalExam
-            ? Icons.workspace_premium_outlined
-            : Icons.edit_note,
-        color: row.exam.type == ExamType.finalExam
-            ? tokens.brand
-            : tokens.infoLight,
-      ),
-      title: Text(row.exam.subjectName),
-      subtitle: Text('${row.exam.type.arabic} · ${formatDate(row.exam.date)}'),
-      trailing: Text(
-        row.submission == null ? '—' : '${row.submission!.mark}',
-        style: TextStyle(
-          fontWeight: FontWeight.w800,
-          color: row.submission == null ? tokens.textMuted : tokens.info,
-        ),
+    final isFinal = row.exam.type == ExamType.finalExam;
+    final mark = row.submission?.mark;
+    final passed = mark != null && mark >= 50;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          IconTile(
+            icon: isFinal
+                ? Icons.workspace_premium_outlined
+                : Icons.edit_note,
+            color: isFinal ? AppColors.reward : AppColors.teal,
+            size: 40,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  row.exam.subjectName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${row.exam.type.arabic} · ${formatDate(row.exam.date)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Text(
+                  mark == null ? '—' : '$mark',
+                  style: RaqimType.styleOf(
+                    RaqimType.stat,
+                    color: mark == null
+                        ? AppColors.textMuted
+                        : passed
+                        ? AppColors.textPrimary
+                        : AppColors.danger,
+                  ).copyWith(fontFeatures: _tabularFigures),
+                ),
+              ),
+              const SizedBox(height: 4),
+              StatusBadge(
+                label: mark == null
+                    ? 'لم يُسلَّم'
+                    : passed
+                    ? 'ناجح'
+                    : 'دون النجاح',
+                color: mark == null
+                    ? AppColors.textMuted
+                    : passed
+                    ? AppColors.greenDeep
+                    : AppColors.danger,
+                tone: mark == null
+                    ? StatusBadgeTone.neutral
+                    : passed
+                    ? StatusBadgeTone.green
+                    : StatusBadgeTone.danger,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

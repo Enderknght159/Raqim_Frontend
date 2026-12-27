@@ -1,23 +1,42 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../domain/models/student_models.dart';
 
-/// Small colored day cell in the course-attendance grid. Color derives from
-/// the attendance category (early/on-time/late/absent).
+/// Small colored day cell in the course-attendance grid. Color and glyph
+/// derive from the attendance category (early/on-time/late/absent): solid
+/// green with a white glyph for early, tints with dark-hue content otherwise.
 class AttendanceDayCell extends StatelessWidget {
   const AttendanceDayCell({super.key, required this.category, this.size = 22});
 
   final AttendanceCategory category;
   final double size;
 
+  /// Fill color of the cell for [category].
   static Color colorFor(AttendanceCategory category, AppTokens tokens) =>
       switch (category) {
-        AttendanceCategory.early => tokens.brand,
-        AttendanceCategory.onTime => tokens.infoLight,
-        AttendanceCategory.late => tokens.danger,
-        AttendanceCategory.absent => tokens.borderStructural,
+        AttendanceCategory.early => AppColors.greenDeep,
+        AttendanceCategory.onTime => AppColors.tealTint,
+        AttendanceCategory.late => AppColors.amberTint,
+        AttendanceCategory.absent => AppColors.dangerTint,
       };
+
+  /// Content color (glyph) that sits on [colorFor]; never white on a tint.
+  static Color contentFor(AttendanceCategory category) => switch (category) {
+    AttendanceCategory.early => Colors.white,
+    AttendanceCategory.onTime => AppColors.teal,
+    AttendanceCategory.late => AppColors.rewardText,
+    AttendanceCategory.absent => AppColors.danger,
+  };
+
+  static IconData _iconFor(AttendanceCategory category) => switch (category) {
+    AttendanceCategory.early => Icons.done_rounded,
+    AttendanceCategory.onTime => Icons.check_rounded,
+    AttendanceCategory.late => Icons.schedule_rounded,
+    AttendanceCategory.absent => Icons.close_rounded,
+  };
 
   /// Category name — the cell is color-only, so it must never rely on color
   /// alone to carry meaning.
@@ -36,9 +55,15 @@ class AttendanceDayCell extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
+        alignment: Alignment.center,
+        decoration: ShapeDecoration(
           color: colorFor(category, tokens),
-          borderRadius: BorderRadius.circular(6),
+          shape: RaqimRadii.squircle(RaqimRadii.xs),
+        ),
+        child: Icon(
+          _iconFor(category),
+          size: size * 0.6,
+          color: contentFor(category),
         ),
       ),
     );

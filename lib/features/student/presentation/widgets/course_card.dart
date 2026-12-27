@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/student_stats.dart';
 import 'attendance_ring.dart';
 
 /// B1 "smart watch" course card.
 ///
-/// Layout: course name on one line, a compact meta line (sessions count +
-/// short dates) below it, then a divider and a row with the attendance ring
-/// (with an explicit "حضور" caption) and the points block (المحصلة + الترتيب)
-/// on a subtle tinted surface. Tap → course detail (Hero-free push).
+/// Flat paper squircle (radius 24, hairline `#E9F0EC`): a header row with the
+/// course tile, the name + meta line (sessions count · short dates) and the
+/// status badge; below it the attendance ring beside a tinted stat panel
+/// (المحصلة with tabular stat digits + الترتيب). Tap → course detail
+/// (Hero-free push).
 class CourseCard extends StatelessWidget {
   const CourseCard({super.key, required this.overview});
 
@@ -21,136 +27,200 @@ class CourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final course = overview.course;
     final isActive = course.isActive;
-    final points = overview.totalPoints;
+    final attendance = overview.attendance;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusMedium),
+    return AppCard(
       onTap: () => context.push('/my-progress/courses/${course.id}'),
-      child: AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    course.name,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: tokens.info,
+      radius: 24,
+      padding: const EdgeInsets.all(14),
+      color: AppColors.surfaceCard,
+      borderColor: AppColors.borderStructural,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconTile(
+                iconName: RaqimIcons.book,
+                color: isActive ? AppColors.greenDeep : AppColors.tealLight,
+                size: 46,
+                iconSize: 22,
+                borderRadius: 18,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      course.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${attendance.totalSessions} جلسة · '
+                      '${formatShortDate(course.startDate)} – ${formatShortDate(course.endDate)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(
+                label: isActive ? 'نشطة' : 'منتهية',
+                color: isActive ? AppColors.brand : AppColors.textMuted,
+                tone: isActive
+                    ? StatusBadgeTone.green
+                    : StatusBadgeTone.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              // Attendance ring: attended arcs over the course-length track.
+              AttendanceRing(
+                early: attendance.early,
+                onTime: attendance.onTime,
+                late: attendance.late,
+                totalSessions: attendance.totalSessions,
+                radius: 28,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: isActive ? AppColors.greenTint : AppColors.soft,
+                    shape: RaqimRadii.squircle(RaqimRadii.md),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _PointsCell(points: overview.totalPoints)),
+                      const SizedBox(width: 10),
+                      Expanded(child: _RankCell(rank: overview.rank)),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                StatusBadge(
-                  label: isActive ? 'نشطة' : 'منتهية',
-                  color: isActive ? tokens.brand : tokens.textMuted,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// المحصلة — points total in tabular stat figures with its "نقطة" unit.
+class _PointsCell extends StatelessWidget {
+  const _PointsCell({required this.points});
+
+  final int points;
+
+  @override
+  Widget build(BuildContext context) {
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const RaqimIcon(
+                RaqimIcons.award,
+                size: 13,
+                color: AppColors.rewardText,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'المحصلة',
+                maxLines: 1,
+                style: RaqimType.styleOf(
+                  RaqimType.label,
+                  color: AppColors.rewardText,
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '${overview.attendance.totalSessions} جلسة · '
-              '${formatShortDate(course.startDate)} – ${formatShortDate(course.endDate)}',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-            ),
-            const SizedBox(height: 12),
-            Divider(color: tokens.borderStructural, height: 1),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                // Attendance ring (open arc; the gap = absence).
-                AttendanceRing(
-                  early: overview.attendance.early,
-                  onTime: overview.attendance.onTime,
-                  late: overview.attendance.late,
-                  totalSessions: overview.attendance.totalSessions,
-                  radius: 30,
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                '$points',
+                maxLines: 1,
+                style: RaqimType.styleOf(
+                  RaqimType.stat,
+                  color: points < 0 ? AppColors.danger : AppColors.textPrimary,
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: tokens.brandTint,
-                      borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.emoji_events,
-                              size: 14,
-                              color: tokens.rewardText,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'المحصلة',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.rewardText),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              '$points',
-                              style: Theme.of(context).textTheme.headlineLarge
-                                  ?.copyWith(
-                                    color: points < 0
-                                        ? tokens.danger
-                                        : tokens.rewardText,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                            ),
-                            const SizedBox(width: 4),
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: Text(
-                                'نقطة',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: tokens.rewardText),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.leaderboard_outlined,
-                              size: 14,
-                              color: tokens.textMuted,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              overview.rank == null
-                                  ? 'بلا ترتيب'
-                                  : 'الترتيب #${overview.rank}',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.textMuted),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'نقطة',
+                maxLines: 1,
+                style: RaqimType.styleOf(
+                  RaqimType.label,
+                  color: AppColors.textSecondary,
                 ),
-              ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// الترتيب — rank line, or "بلا ترتيب" when the student is not ranked yet.
+class _RankCell extends StatelessWidget {
+  const _RankCell({required this.rank});
+
+  final int? rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRank = rank != null;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RaqimIcon(
+            RaqimIcons.trophy,
+            size: 15,
+            color: hasRank ? AppColors.rewardText : AppColors.textSecondary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            hasRank ? 'الترتيب #$rank' : 'بلا ترتيب',
+            maxLines: 1,
+            style: RaqimType.styleOf(
+              hasRank ? RaqimType.title : RaqimType.bodySm,
+              color: hasRank ? AppColors.textPrimary : AppColors.textSecondary,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

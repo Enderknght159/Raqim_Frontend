@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/transaction_type_style.dart';
 
-/// Coloured icon + Arabic label for a transaction type, with an accessible
-/// tooltip that also states whether the type adds or deducts points.
+/// Opaque identity tone pair (fill, content) for each transaction type.
+(Color, Color) _toneFor(TransactionType type) => switch (type) {
+  TransactionType.reward => (AppColors.amberTint, AppColors.rewardText),
+  TransactionType.penalty => (AppColors.dangerTint, AppColors.danger),
+  TransactionType.purchase => (AppColors.soft, AppColors.textSecondary),
+  TransactionType.collection => (AppColors.greenTint, AppColors.greenDeep),
+  TransactionType.incomeExpense => (AppColors.tealTint, AppColors.teal),
+};
+
+/// Tinted squircle chip with the Arabic label for a transaction type, and an
+/// accessible tooltip that also states whether the type adds or deducts points.
 class TransactionTypeBadge extends StatelessWidget {
   const TransactionTypeBadge({
     super.key,
@@ -20,6 +32,7 @@ class TransactionTypeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final style = TransactionTypeStyle.of(type, tokens);
+    final (bg, fg) = _toneFor(type);
     final semantics = '${style.label} · ${style.isAddition ? 'إضافة' : 'خصم'}';
     return Tooltip(
       message: semantics,
@@ -27,20 +40,35 @@ class TransactionTypeBadge extends StatelessWidget {
       child: Semantics(
         label: semantics,
         excludeSemantics: true,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(style.icon, size: compact ? 14 : 18, color: style.color),
-            const SizedBox(width: 4),
-            Text(
-              style.label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: tokens.textSecondary,
-                fontWeight: FontWeight.w700,
-                height: 1.1,
-              ),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: bg,
+            shape: RaqimRadii.squircle(compact ? 10 : 12),
+          ),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 8 : 10,
+              vertical: compact ? 3 : 5,
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(style.icon, size: compact ? 14 : 16, color: fg),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    style.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      compact ? RaqimType.label : RaqimType.buttonSm,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -99,12 +127,10 @@ class PointsValue extends StatelessWidget {
         child: Text(
           text,
           textDirection: TextDirection.ltr,
-          style: TextStyle(
-            fontSize: fontSize,
-            fontWeight: FontWeight.w800,
+          style: RaqimType.styleOf(
+            fontSize <= 12 ? RaqimType.buttonSm : RaqimType.button,
             color: style.textColor,
-            height: 1.1,
-          ),
+          ).copyWith(height: 1.1),
         ),
       ),
     );

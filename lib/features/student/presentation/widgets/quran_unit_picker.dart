@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/quran_units.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
@@ -47,41 +52,45 @@ class _QuranUnitPickerState extends State<QuranUnitPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+    final empty = widget.selected.isEmpty;
+    return AppCard(
       onTap: _open,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
-        ),
+      color: AppColors.surfaceCard,
+      borderColor: AppColors.line2,
+      radius: RaqimRadii.md,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 32),
         child: Row(
           children: [
-            Icon(
-              Icons.auto_stories_outlined,
+            const RaqimIcon(
+              RaqimIcons.book,
               size: 20,
-              color: tokens.brandText,
+              color: AppColors.greenDeep,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 _summary,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: widget.selected.isEmpty
-                      ? tokens.textMuted
-                      : tokens.textPrimary,
-                  fontWeight: widget.selected.isEmpty
-                      ? FontWeight.w400
-                      : FontWeight.w700,
+                style: RaqimType.styleOf(
+                  RaqimType.bodyLg,
+                  color: empty
+                      ? AppColors.textSecondary
+                      : AppColors.textPrimary,
+                ).copyWith(
+                  fontWeight: empty ? FontWeight.w600 : FontWeight.w800,
+                  fontFeatures: RaqimType.tabularFigures,
                 ),
               ),
             ),
-            Icon(Icons.grid_view_outlined, size: 18, color: tokens.textMuted),
+            const SizedBox(width: 8),
+            const RaqimIcon(
+              RaqimIcons.grid,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
           ],
         ),
       ),
@@ -182,7 +191,6 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final count = _keys.length;
     return DraggableScrollableSheet(
       expand: false,
@@ -193,21 +201,41 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Row(
               children: [
-                Text(
-                  'خريطة الحفظ',
-                  style: Theme.of(context).textTheme.titleLarge,
+                Expanded(
+                  child: Text(
+                    'خريطة الحفظ',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 StatusBadge(
                   label: '$count وحدة',
-                  color: count == 0 ? tokens.textMuted : tokens.brand,
+                  color: count == 0
+                      ? AppColors.textMuted
+                      : AppColors.greenDeep,
+                  tone: count == 0
+                      ? StatusBadgeTone.neutral
+                      : StatusBadgeTone.green,
                 ),
-                const Spacer(),
-                if (count > 0)
+                if (count > 0) ...[
+                  const SizedBox(width: 4),
                   TextButton(
                     onPressed: () => setState(_keys.clear),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.greenDeep,
+                      textStyle: RaqimType.styleOf(RaqimType.buttonSm),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      minimumSize: const Size(40, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     child: const Text('مسح'),
                   ),
+                ],
               ],
             ),
           ),
@@ -227,22 +255,31 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                   child: Container(
                     width: 44,
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: isSelected ? tokens.brand : tokens.surfaceCard,
-                      borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                      border: Border.all(
-                        color: isSelected
-                            ? tokens.brand
-                            : tokens.borderStructural,
-                        width: isSelected ? 2 : 1,
+                    decoration: ShapeDecoration(
+                      color: isSelected
+                          ? AppColors.teal
+                          : AppColors.surfaceCard,
+                      shape: RaqimRadii.squircle(
+                        10,
+                        side: BorderSide(
+                          color: isSelected ? AppColors.teal : AppColors.line2,
+                          width: isSelected ? 2 : 1,
+                        ),
                       ),
                     ),
                     child: Text(
                       '${i + 1}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: isSelected ? Colors.white : tokens.textMuted,
-                      ),
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      style:
+                          RaqimType.styleOf(
+                            RaqimType.label,
+                            color: isSelected
+                                ? Colors.white
+                                : AppColors.textSecondary,
+                          ).copyWith(
+                            fontFeatures: RaqimType.tabularFigures,
+                          ),
                     ),
                   ),
                 );
@@ -281,7 +318,6 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
   /// Page cell shaped like the student map cell (B2): square, page number,
   /// small surah hint and a battery bar showing the selection fraction.
   Widget _cell(BuildContext context, int page) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final units = quranUnitsOfPage(page);
     final total = units.length;
     final selected = _pageSelectedCount(page);
@@ -289,27 +325,29 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
     final partial = !full && selected > 0;
     final progress = total == 0 ? 0.0 : selected / total;
 
+    // Flat identity states: memorized = greenDeep (+white), in-progress =
+    // amberTint (+rewardText), remaining = soft (+ink2).
+    final bg = full
+        ? AppColors.greenDeep
+        : (partial ? AppColors.amberTint : AppColors.soft);
     final fg = full
         ? Colors.white
-        : (partial ? tokens.brandText : tokens.textMuted);
+        : (partial ? AppColors.rewardText : AppColors.textSecondary);
+    final border = full
+        ? AppColors.greenDeep
+        : (partial ? AppColors.reward : AppColors.line2);
+    final shape = RaqimRadii.squircle(
+      10,
+      side: BorderSide(color: border, width: full ? 2 : (partial ? 1.5 : 1)),
+    );
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => total > 1 ? _openUnits(page) : _togglePage(page),
-      child: Container(
-        decoration: BoxDecoration(
-          color: full
-              ? tokens.brand
-              : (partial ? tokens.brandTint : tokens.surfaceCard),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: full
-                ? tokens.brand
-                : (partial ? tokens.brandBorder : tokens.borderStructural),
-            width: full ? 2 : (partial ? 1.5 : 1),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
+    return Material(
+      color: bg,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => total > 1 ? _openUnits(page) : _togglePage(page),
+        customBorder: shape,
         child: Stack(
           children: [
             // Battery-style fill: selected units fraction.
@@ -322,7 +360,7 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                 child: FractionallySizedBox(
                   alignment: AlignmentDirectional.centerStart,
                   widthFactor: progress,
-                  child: Container(height: 4, color: tokens.brandBorder),
+                  child: Container(height: 4, color: AppColors.reward),
                 ),
               ),
             Center(
@@ -333,23 +371,27 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                   children: [
                     Text(
                       '$page',
+                      textDirection: TextDirection.ltr,
                       maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: fg,
-                      ),
+                      style:
+                          RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: fg,
+                          ).copyWith(
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: RaqimType.tabularFigures,
+                          ),
                     ),
                     if (total > 1)
                       Text(
                         '$total سور',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: full
-                              ? Colors.white.withValues(alpha: 0.85)
-                              : tokens.textMuted,
+                        style: RaqimType.styleOf(
+                          RaqimType.micro,
+                          color: partial
+                              ? AppColors.rewardText
+                              : fg,
                         ),
                       ),
                   ],
@@ -380,7 +422,6 @@ class _ViewGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final count = last - first + 1;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -389,9 +430,11 @@ class _ViewGrid extends StatelessWidget {
         children: [
           Text(
             title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: tokens.info,
+              color: AppColors.teal,
+              fontFeatures: RaqimType.tabularFigures,
             ),
           ),
           const SizedBox(height: 8),
@@ -447,9 +490,76 @@ class _UnitChecklistState extends State<_UnitChecklist> {
     _keys.addAll(widget.selectedKeys);
   }
 
+  void _setChecked(QuranUnit u, bool checked) {
+    setState(() {
+      if (checked) {
+        _keys.add(_key(u));
+      } else {
+        _keys.remove(_key(u));
+      }
+    });
+  }
+
+  void _setAll(bool checked) {
+    setState(() {
+      for (final u in widget.units) {
+        if (checked) {
+          _keys.add(_key(u));
+        } else {
+          _keys.remove(_key(u));
+        }
+      }
+    });
+  }
+
+  Widget _row({
+    required String label,
+    required bool checked,
+    required VoidCallback onTap,
+  }) {
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.lg,
+      side: BorderSide(
+        color: checked ? AppColors.brandBorder : AppColors.line2,
+      ),
+    );
+    return Material(
+      color: checked ? AppColors.greenTint : AppColors.surfaceCard,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: shape,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodyLg,
+                    color: checked
+                        ? AppColors.greenDeep
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              RaqimIcon(
+                checked ? RaqimIcons.checkCircle : RaqimIcons.ring,
+                size: 22,
+                color: checked ? AppColors.greenDeep : AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final allChecked = widget.units.every((u) => _keys.contains(_key(u)));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -459,48 +569,37 @@ class _UnitChecklistState extends State<_UnitChecklist> {
         children: [
           Text(
             'صفحة ${widget.page} — ${widget.units.length} وحدات',
-            style: Theme.of(context).textTheme.titleMedium,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontFeatures: RaqimType.tabularFigures,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             'هذه الصفحة تضم أكثر من سورة. اختر الوحدات المطلوبة.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
-          const SizedBox(height: 8),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('تحديد الكل'),
-            value: allChecked,
-            onChanged: (v) => setState(() {
-              if (v == true) {
-                for (final u in widget.units) {
-                  _keys.add(_key(u));
-                }
-              } else {
-                for (final u in widget.units) {
-                  _keys.remove(_key(u));
-                }
-              }
-            }),
-          ),
-          const Divider(),
-          for (final u in widget.units)
-            CheckboxListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text('${u.surah} — الوحدة ${u.partIndex}'),
-              value: _keys.contains(_key(u)),
-              onChanged: (v) => setState(() {
-                if (v == true) {
-                  _keys.add(_key(u));
-                } else {
-                  _keys.remove(_key(u));
-                }
-              }),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: AppColors.textSecondary,
             ),
+          ),
+          const SizedBox(height: 12),
+          _row(
+            label: 'تحديد الكل',
+            checked: allChecked,
+            onTap: () => _setAll(!allChecked),
+          ),
           const SizedBox(height: 8),
+          for (var i = 0; i < widget.units.length; i++) ...[
+            _row(
+              label:
+                  '${widget.units[i].surah} — الوحدة ${widget.units[i].partIndex}',
+              checked: _keys.contains(_key(widget.units[i])),
+              onTap: () => _setChecked(
+                widget.units[i],
+                !_keys.contains(_key(widget.units[i])),
+              ),
+            ),
+            if (i < widget.units.length - 1) const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 12),
           AppButton(
             label: 'تم',
             onPressed: () => Navigator.of(context).pop(_keys),

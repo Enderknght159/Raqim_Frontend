@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../domain/models/student_models.dart';
 
-/// Student header used on the profile (B5): photo placeholder, name, id,
-/// mosque name and relative "آخر ظهور".
+/// Student header used on the profile (B5): flat identity card with avatar
+/// placeholder, name, id, mosque name and relative "آخر ظهور".
 class StudentHeader extends StatelessWidget {
   const StudentHeader({super.key, required this.profile, this.mosqueName});
 
@@ -15,64 +19,86 @@ class StudentHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 32,
-          backgroundColor: tokens.brandTint,
-          child: Icon(Icons.face, size: 36, color: tokens.brand),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                profile.name,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: tokens.textPrimary,
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: ShapeDecoration(
+        color: AppColors.greenTint,
+        shape: RaqimRadii.squircle(RaqimRadii.lg),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: AppColors.greenDeep,
+              shape: RaqimRadii.squircle(RaqimRadii.pill),
+            ),
+            child: const RaqimIcon(
+              RaqimIcons.user,
+              size: 32,
+              color: AppColors.surfaceCard,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.name,
+                  style: RaqimType.styleOf(
+                    RaqimType.h2,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '#${profile.barcode}',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-              ),
-              if (mosqueName != null && mosqueName!.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Icon(Icons.mosque_outlined, size: 13, color: tokens.info),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        mosqueName!,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: tokens.info),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (profile.lastSeenAt != null) ...[
                 const SizedBox(height: 2),
                 Text(
-                  'آخر ظهور: ${_relative(profile.lastSeenAt!)}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.brandText),
+                  '#${profile.barcode}',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
+                  ).copyWith(fontFeatures: RaqimType.tabularFigures),
                 ),
+                if (mosqueName != null && mosqueName!.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const RaqimIcon(
+                        RaqimIcons.mosque,
+                        size: 16,
+                        color: AppColors.teal,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          mosqueName!,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: AppColors.teal,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (profile.lastSeenAt != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'آخر ظهور: ${_relative(profile.lastSeenAt!)}',
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

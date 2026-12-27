@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/progress_bar.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -51,17 +55,15 @@ class CourseAchievementView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final course = bundle.course;
 
     final children = <Widget>[
       // Header
       Text(
         course.name,
-        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-          fontWeight: FontWeight.w900,
-          color: tokens.info,
-        ),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: RaqimType.styleOf(RaqimType.h2, color: AppColors.teal),
       ),
       const SizedBox(height: 4),
       Row(
@@ -71,15 +73,16 @@ class CourseAchievementView extends StatelessWidget {
               '${formatDate(course.startDate)} – ${formatDate(course.endDate)}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textMuted,
+              ),
             ),
           ),
           const SizedBox(width: 8),
           StatusBadge(
             label: course.isActive ? 'نشطة' : 'منتهية',
-            color: course.isActive ? tokens.brand : tokens.textMuted,
+            color: course.isActive ? AppColors.brand : AppColors.textMuted,
           ),
         ],
       ),
@@ -132,11 +135,13 @@ class _PointsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final b = bundle.breakdown;
     final series = bundle.cumulativeSeries();
     return AppCard(
       onTap: onTap,
+      color: AppColors.amberTint,
+      borderColor: AppColors.amber,
+      borderWidth: 1.5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -150,49 +155,58 @@ class _PointsCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Flexible(
-                          child: Text(
-                            '${b.total}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.displayMedium
-                                ?.copyWith(
-                                  color: b.total < 0
-                                      ? tokens.danger
-                                      : tokens.rewardText,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              '${b.total}',
+                              maxLines: 1,
+                              textDirection: TextDirection.ltr,
+                              style: RaqimType.styleOf(
+                                RaqimType.stat,
+                                color: b.total < 0
+                                    ? AppColors.danger
+                                    : AppColors.rewardText,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
+                            padding: const EdgeInsets.only(bottom: 3),
                             child: Text(
                               'نقطة',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(color: tokens.rewardText),
+                              style: RaqimType.styleOf(
+                                RaqimType.bodySm,
+                                color: AppColors.rewardText,
+                              ),
                             ),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       'متاح للشراء: ${b.purchaseBalance}',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.rewardText,
+                      ),
                     ),
                   ],
                 ),
               ),
-              if (series.length >= 2)
+              if (series.length >= 2) ...[
+                const SizedBox(width: 8),
                 SizedBox(
                   width: 120,
                   height: 48,
-                  child: Sparkline(values: series, color: tokens.reward),
+                  child: Sparkline(values: series, color: AppColors.rewardText),
                 ),
+              ],
             ],
           ),
         ],
@@ -208,7 +222,6 @@ class _AttendanceCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final summary = bundle.attendanceSummary;
     final attBySession = {for (final a in bundle.attendance) a.sessionId: a};
     return AppCard(
@@ -221,10 +234,15 @@ class _AttendanceCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'الحضور ${summary.percentage}%',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
-              Icon(Icons.chevron_left, color: tokens.textMuted),
+              const Icon(Icons.chevron_left, color: AppColors.textMuted),
             ],
           ),
           const SizedBox(height: 10),
@@ -232,15 +250,21 @@ class _AttendanceCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 6,
             children: [
-              StatusBadge(label: 'مبكر ${summary.early}', color: tokens.brand),
+              StatusBadge(
+                label: 'مبكر ${summary.early}',
+                color: AppColors.brand,
+              ),
               StatusBadge(
                 label: 'في الوقت ${summary.onTime}',
-                color: tokens.infoLight,
+                color: AppColors.tealLight,
               ),
-              StatusBadge(label: 'متأخر ${summary.late}', color: tokens.danger),
+              StatusBadge(
+                label: 'متأخر ${summary.late}',
+                color: AppColors.danger,
+              ),
               StatusBadge(
                 label: 'غياب ${summary.absent}',
-                color: tokens.textMuted,
+                color: AppColors.textMuted,
               ),
             ],
           ),
@@ -265,7 +289,6 @@ class _AttendanceCard extends StatelessWidget {
   }
 
   void _showDays(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final attBySession = {for (final a in bundle.attendance) a.sessionId: a};
     showAppSheet<void>(
       context: context,
@@ -280,7 +303,10 @@ class _AttendanceCard extends StatelessWidget {
           children: [
             Text(
               'سجل الحضور اليومي',
-              style: Theme.of(context).textTheme.titleLarge,
+              style: RaqimType.styleOf(
+                RaqimType.h2,
+                color: AppColors.textPrimary,
+              ),
             ),
             for (final s in bundle.sessions)
               ListTile(
@@ -294,21 +320,29 @@ class _AttendanceCard extends StatelessWidget {
                     AttendanceCategory.absent => Icons.remove_circle_outline,
                   },
                   color: switch (_categoryOf(s, attBySession)) {
-                    AttendanceCategory.early => tokens.brand,
-                    AttendanceCategory.onTime => tokens.infoLight,
-                    AttendanceCategory.late => tokens.danger,
-                    AttendanceCategory.absent => tokens.textMuted,
+                    AttendanceCategory.early => AppColors.brand,
+                    AttendanceCategory.onTime => AppColors.tealLight,
+                    AttendanceCategory.late => AppColors.danger,
+                    AttendanceCategory.absent => AppColors.textMuted,
                   },
                 ),
                 title: Text(formatDate(s.date)),
-                trailing: Text(
-                  _labelFor(s, attBySession),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: switch (_categoryOf(s, attBySession)) {
-                      AttendanceCategory.absent => tokens.textMuted,
-                      _ => tokens.textPrimary,
-                    },
+                trailing: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 132),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      _labelFor(s, attBySession),
+                      maxLines: 1,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: switch (_categoryOf(s, attBySession)) {
+                          AttendanceCategory.absent => AppColors.textMuted,
+                          _ => AppColors.textPrimary,
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -337,29 +371,40 @@ class _TasmiCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final mems = bundle.memorizations;
     return AppCard(
       onTap: () => _showLog(context),
       child: Row(
         children: [
-          Icon(Icons.record_voice_over_outlined, color: tokens.brand, size: 28),
+          const IconTile(
+            icon: Icons.record_voice_over_outlined,
+            color: AppColors.brand,
+            size: 44,
+            iconSize: 24,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('التسميع', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'التسميع',
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 Text(
                   '${mems.length} تسجيلة حفظ',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textMuted,
+                  ),
                 ),
               ],
             ),
           ),
-          Icon(Icons.chevron_left, color: tokens.textMuted),
+          const Icon(Icons.chevron_left, color: AppColors.textMuted),
         ],
       ),
     );
@@ -415,7 +460,6 @@ class _MatnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final latest = <int, MatnRecitation>{
       for (final r in bundle.matnRecitations) r.matnId: r,
     };
@@ -426,30 +470,31 @@ class _MatnCard extends StatelessWidget {
           const SectionHeader(
             icon: Icons.menu_book,
             title: 'المتون',
-            color: Color(0xFF7C3AED),
+            color: AppColors.accentMatn,
           ),
           const SizedBox(height: 10),
           if (bundle.matns.isEmpty)
-            Text('لا توجد متون', style: Theme.of(context).textTheme.bodyMedium)
+            Text(
+              'لا توجد متون',
+              style: RaqimType.styleOf(
+                RaqimType.body,
+                color: AppColors.textMuted,
+              ),
+            )
           else
             for (final matn in bundle.matns)
-              _matnRow(context, tokens, matn, latest[matn.id]),
+              _matnRow(context, matn, latest[matn.id]),
         ],
       ),
     );
   }
 
-  Widget _matnRow(
-    BuildContext context,
-    AppTokens tokens,
-    Matn matn,
-    MatnRecitation? latest,
-  ) {
+  Widget _matnRow(BuildContext context, Matn matn, MatnRecitation? latest) {
     final reached = latest?.lastVerse ?? 0;
     final percent = matn.totalVerses == 0 ? 0.0 : reached / matn.totalVerses;
     return InkWell(
       onTap: () => _showMatnRecitations(context, matn),
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.sm),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Column(
@@ -460,30 +505,42 @@ class _MatnCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     matn.name,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodyLg,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
                   ),
                 ),
+                const SizedBox(width: 8),
                 Tooltip(
                   message: 'الأبيات المحفوظة / إجمالي الأبيات',
                   child: Text(
                     '$reached / ${matn.totalVerses}',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    maxLines: 1,
+                    textDirection: TextDirection.ltr,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textMuted,
+                    ).copyWith(fontFeatures: RaqimType.tabularFigures),
                   ),
                 ),
                 const SizedBox(width: 6),
-                Icon(
+                const Icon(
                   Icons.chevron_left,
                   size: 16,
-                  color: tokens.borderStructural,
+                  color: AppColors.mutedDecorative,
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            ProgressBar(value: percent, color: tokens.accentMatn, height: 6),
+            ProgressBar(
+              value: percent,
+              color: AppColors.accentMatn,
+              trackColor: AppColors.tealTint,
+              height: 6,
+            ),
           ],
         ),
       ),
@@ -492,7 +549,6 @@ class _MatnCard extends StatelessWidget {
 
   /// Latest tasmi' records of this matn within this course.
   void _showMatnRecitations(BuildContext context, Matn matn) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final sessionById = {for (final s in bundle.sessions) s.id: s};
     final records = bundle.matnRecitations
         .where((r) => r.matnId == matn.id)
@@ -510,20 +566,29 @@ class _MatnCard extends StatelessWidget {
           children: [
             Text(
               '${matn.name} — التسميعات في هذه الدورة',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: RaqimType.styleOf(
+                RaqimType.title,
+                color: AppColors.textPrimary,
+              ),
             ),
             const SizedBox(height: 8),
             if (records.isEmpty)
               Text(
                 'لا توجد تسميعات لهذا المتن في هذه الدورة',
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: RaqimType.styleOf(
+                  RaqimType.body,
+                  color: AppColors.textMuted,
+                ),
               )
             else
               for (final r in records)
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.menu_book, color: tokens.accentMatn),
+                  leading: const Icon(
+                    Icons.menu_book,
+                    color: AppColors.accentMatn,
+                  ),
                   title: Text('البيت الأخير: ${r.lastVerse}'),
                   subtitle: Text(
                     '${r.teacherName} · '
@@ -553,7 +618,6 @@ class StudentLeaderboardCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final top = entries.take(5).toList();
     return AppCard(
       child: Column(
@@ -563,9 +627,10 @@ class StudentLeaderboardCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             'ترتيب الطلاب على هذه الدورة',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textMuted,
+            ),
           ),
           const SizedBox(height: 8),
           if (loading)
@@ -575,19 +640,28 @@ class StudentLeaderboardCard extends StatelessWidget {
                 child: SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.greenDeep,
+                  ),
                 ),
               ),
             )
           else if (failed)
             Text(
               'تعذّر تحميل الترتيب. اسحب لتحديث الصفحة.',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: RaqimType.styleOf(
+                RaqimType.body,
+                color: AppColors.textPrimary,
+              ),
             )
           else if (entries.isEmpty)
             Text(
               'لا يوجد طلاب بعد',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: RaqimType.styleOf(
+                RaqimType.body,
+                color: AppColors.textMuted,
+              ),
             )
           else ...[
             for (final e in top) _LeaderboardRow(entry: e),
@@ -596,8 +670,15 @@ class StudentLeaderboardCard extends StatelessWidget {
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   onPressed: () => _showAll(context),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.cta),
                   icon: const Icon(Icons.list_alt, size: 18),
-                  label: Text('عرض الكل (${entries.length})'),
+                  label: Text(
+                    'عرض الكل (${entries.length})',
+                    style: RaqimType.styleOf(
+                      RaqimType.buttonSm,
+                      color: AppColors.cta,
+                    ),
+                  ),
                 ),
               ),
           ],
@@ -620,7 +701,12 @@ class StudentLeaderboardCard extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text(
                   'كل الطلاب في ترتيب الدورة',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
               Expanded(
@@ -643,59 +729,63 @@ class _LeaderboardRow extends StatelessWidget {
 
   final StudentLeaderboardEntry entry;
 
-  /// 1st gold → 2nd lighter gold → 3rd near-gray; the rest plain.
-  (Color? color, Color? border) _highlight(AppTokens tokens) {
+  /// 1st amber tint → 2nd soft with a stronger outline → 3rd soft; the rest
+  /// plain paper. All fills are opaque identity pairs (no alpha).
+  (Color, Color?) _highlight() {
     switch (entry.rank) {
       case 1:
-        return (
-          tokens.reward.withValues(alpha: 0.18),
-          tokens.reward.withValues(alpha: 0.7),
-        );
+        return (AppColors.amberTint, AppColors.amber);
       case 2:
-        return (
-          tokens.reward.withValues(alpha: 0.10),
-          tokens.reward.withValues(alpha: 0.4),
-        );
+        return (AppColors.soft, AppColors.line3);
       case 3:
-        return (tokens.surfaceSubtle, tokens.borderStructural);
+        return (AppColors.soft, AppColors.borderStructural);
       default:
-        return (null, null);
+        return (AppColors.surfaceCard, null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final (tint, border) = _highlight(tokens);
+    final (tint, border) = _highlight();
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: tint ?? tokens.surfaceCard,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: border == null ? null : Border.all(color: border, width: 1.5),
+      decoration: ShapeDecoration(
+        color: tint,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.md,
+          side: border == null
+              ? BorderSide.none
+              : BorderSide(color: border, width: 1.5),
+        ),
       ),
       child: Row(
         children: [
           SizedBox(
-            width: 28,
-            child: Text(
-              '${entry.rank}',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w900,
-                color: entry.rank <= 3 ? tokens.rewardText : tokens.textMuted,
+            width: 34,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${entry.rank}',
+                textDirection: TextDirection.ltr,
+                style: RaqimType.styleOf(
+                  RaqimType.stat,
+                  color: entry.rank <= 3
+                      ? AppColors.rewardText
+                      : AppColors.textMuted,
+                ),
               ),
             ),
           ),
+          const SizedBox(width: 4),
           CircleAvatar(
             radius: 18,
-            backgroundColor: tokens.brandTint,
+            backgroundColor: AppColors.greenTint,
             child: Text(
               entry.student.name.characters.first,
-              style: TextStyle(
-                color: tokens.brandText,
-                fontWeight: FontWeight.w800,
+              style: RaqimType.styleOf(
+                RaqimType.buttonSm,
+                color: AppColors.greenDeep,
               ),
             ),
           ),
@@ -703,25 +793,40 @@ class _LeaderboardRow extends StatelessWidget {
           Expanded(
             child: Text(
               entry.student.name,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+              style: RaqimType.styleOf(
+                RaqimType.bodyLg,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
+          const SizedBox(width: 8),
           // Icon + number: «نقطة» is not repeated on every row.
           Tooltip(
             message: 'النقاط',
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.emoji_events, size: 14, color: tokens.rewardText),
+                const Icon(
+                  Icons.emoji_events,
+                  size: 14,
+                  color: AppColors.rewardText,
+                ),
                 const SizedBox(width: 3),
-                Text(
-                  '${entry.points}',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: tokens.rewardText,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 76),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Text(
+                      '${entry.points}',
+                      textDirection: TextDirection.ltr,
+                      style: RaqimType.styleOf(
+                        RaqimType.stat,
+                        color: AppColors.rewardText,
+                      ),
+                    ),
                   ),
                 ),
               ],

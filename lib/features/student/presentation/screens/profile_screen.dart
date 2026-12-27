@@ -3,10 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/async_view.dart';
+import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -95,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  StudentHeader(profile: profile, mosqueName: data.mosqueName),
+                  _cover(context, profile, data.mosqueName),
                   const SizedBox(height: 16),
                   _barcodeCard(context, profile),
                   const SizedBox(height: 16),
@@ -105,10 +109,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 8),
                   AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
                     child: Column(
                       children: [
                         _infoRow(
                           context,
+                          icon: Icons.person_outline,
+                          tone: AppColors.greenDeep,
                           label: 'الاسم',
                           value: profile.name,
                           onEdit: () => _requestEdit(
@@ -122,6 +132,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _divider(),
                         _infoRow(
                           context,
+                          icon: Icons.family_restroom,
+                          tone: AppColors.teal,
                           label: 'اسم الأب',
                           value: profile.fatherName ?? '—',
                           onEdit: () => _requestEdit(
@@ -135,6 +147,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         _divider(),
                         _infoRow(
                           context,
+                          icon: Icons.cake_outlined,
+                          tone: AppColors.rewardText,
                           label: 'سنة الميلاد',
                           value: profile.yearOfBirth?.toString() ?? '—',
                           onEdit: () => _requestEdit(
@@ -153,46 +167,88 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     icon: Icons.phone_outlined,
                     title: 'أرقام الهاتف',
                     trailing: _iconAction(
-                      context,
                       tooltip: 'إضافة رقم',
                       icon: Icons.add,
                       onPressed: () => _addOrEditPhone(context),
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
                     child: Column(
                       children: [
                         if (profile.phones.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             child: Text(
                               'لا أرقام مسجلة',
-                              style: Theme.of(context).textTheme.bodyMedium,
+                              style: RaqimType.styleOf(
+                                RaqimType.bodySm,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           )
                         else
-                          for (final phone in profile.phones)
+                          for (var i = 0; i < profile.phones.length; i++) ...[
+                            if (i > 0) _divider(),
                             _phoneRow(
                               context,
-                              phone,
-                              onEdit: () =>
-                                  _addOrEditPhone(context, editing: phone),
+                              profile.phones[i],
+                              onEdit: () => _addOrEditPhone(
+                                context,
+                                editing: profile.phones[i],
+                              ),
                             ),
+                          ],
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  AppButton(
-                    label: 'تبديل الحساب',
-                    variant: AppButtonVariant.secondary,
-                    icon: Icons.swap_horiz,
-                    onPressed: () => _switchAccount(context),
+                  const SizedBox(height: 16),
+                  const SectionHeader(
+                    icon: Icons.manage_accounts_outlined,
+                    title: 'الحساب',
                   ),
                   const SizedBox(height: 8),
+                  AppCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    onTap: () => _switchAccount(context),
+                    child: Row(
+                      children: [
+                        const IconTile(
+                          icon: Icons.swap_horiz,
+                          color: AppColors.teal,
+                          size: 38,
+                          iconSize: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'تبديل الحساب',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RaqimType.styleOf(
+                              RaqimType.body,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_left,
+                          color: AppColors.textMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   AppButton(
                     label: 'خروج',
-                    variant: AppButtonVariant.destructive,
+                    variant: AppButtonVariant.dangerOutline,
                     icon: Icons.logout,
                     onPressed: () => _confirmLogout(context),
                   ),
@@ -234,16 +290,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
     context.go(next == null ? '/welcome' : '/');
   }
 
+  /// Flat deep cover with the student identity in white. The existing
+  /// [StudentHeader] is re-tinted through a local token override.
+  Widget _cover(
+    BuildContext context,
+    StudentProfileModel profile,
+    String? mosqueName,
+  ) {
+    final theme = Theme.of(context);
+    final tokens = theme.extension<AppTokens>()!;
+    final coverTokens = tokens.copyWith(
+      textPrimary: AppColors.paper,
+      textSecondary: AppColors.paper,
+      textMuted: AppColors.paper,
+      info: AppColors.paper,
+      brandText: AppColors.paper,
+    );
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: AppColors.cta,
+        shape: RaqimRadii.squircle(26),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Theme(
+          data: theme.copyWith(extensions: [coverTokens]),
+          child: StudentHeader(profile: profile, mosqueName: mosqueName),
+        ),
+      ),
+    );
+  }
+
   Widget _barcodeCard(BuildContext context, StudentProfileModel profile) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppCard(
+      borderColor: AppColors.line2,
       onTap: () => _showBarcode(context, profile),
       child: Row(
         children: [
-          Icon(
-            Icons.qr_code_2,
-            size: 40,
-            color: Theme.of(context).extension<AppTokens>()!.info,
+          const IconTile(
+            icon: Icons.qr_code_2,
+            color: AppColors.teal,
+            size: 44,
+            iconSize: 26,
+            borderRadius: 14,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -253,26 +342,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   profile.barcode,
                   textDirection: TextDirection.ltr,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ).copyWith(letterSpacing: 1.2),
                 ),
+                const SizedBox(height: 2),
                 Text(
                   'اضغط للعرض الكامل',
-                  style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
-          Icon(Icons.chevron_left, color: tokens.borderStructural),
+          const SizedBox(width: 8),
+          const Icon(Icons.chevron_left, color: AppColors.textMuted),
         ],
       ),
     );
   }
 
   void _showBarcode(BuildContext context, StudentProfileModel profile) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     // Scale the QR to the viewport and keep the sheet scrollable so short
     // screens never overflow (the old fixed sheet overflowed by ~81px).
     final size = MediaQuery.sizeOf(context);
@@ -292,10 +389,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(
                 'الباركود الخاص بك',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: tokens.info,
-                ),
+                style: RaqimType.styleOf(RaqimType.title, color: AppColors.teal),
               ),
               const SizedBox(height: 16),
               Center(
@@ -305,9 +399,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(
                 'اعرضه أمام الماسح عند بوابة الحلقة',
                 textAlign: TextAlign.center,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -316,46 +411,70 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _divider() => const Divider(height: 1);
+  Widget _divider() => const Divider(
+    height: 1,
+    thickness: 1,
+    color: AppColors.borderStructural,
+  );
 
-  Widget _iconAction(
-    BuildContext context, {
+  Widget _iconAction({
     required IconData icon,
     required VoidCallback onPressed,
     required String tooltip,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return IconButton(
       tooltip: tooltip,
       onPressed: onPressed,
-      icon: Icon(icon, size: 20, color: tokens.brandText),
+      icon: Icon(icon, size: 20, color: AppColors.teal),
     );
   }
 
   Widget _infoRow(
     BuildContext context, {
+    required IconData icon,
+    required Color tone,
     required String label,
     required String value,
     required VoidCallback onEdit,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        label,
-        style: TextStyle(color: tokens.textMuted, fontSize: 13),
-      ),
-      subtitle: Text(
-        value,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      trailing: _iconAction(
-        context,
-        tooltip: 'تعديل $label',
-        icon: Icons.edit_outlined,
-        onPressed: onEdit,
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          IconTile(icon: icon, color: tone, size: 38, iconSize: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.body,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _iconAction(
+            tooltip: 'تعديل $label',
+            icon: Icons.edit_outlined,
+            onPressed: onEdit,
+          ),
+        ],
       ),
     );
   }
@@ -365,23 +484,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Phone phone, {
     required VoidCallback onEdit,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(Icons.phone_outlined, color: tokens.brandText),
-      title: Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
         children: [
-          Expanded(child: Text(phone.phone, textDirection: TextDirection.ltr)),
-          const SizedBox(width: 8),
-          StatusBadge(label: phone.typeLabel, color: tokens.infoLight),
+          const IconTile(
+            icon: Icons.phone_outlined,
+            color: AppColors.teal,
+            size: 38,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    phone.phone,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.body,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: StatusBadge(
+                    label: phone.typeLabel,
+                    color: AppColors.info,
+                    tone: StatusBadgeTone.teal,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _iconAction(
+            tooltip: 'تعديل الرقم',
+            icon: Icons.edit_outlined,
+            onPressed: onEdit,
+          ),
         ],
-      ),
-      trailing: _iconAction(
-        context,
-        tooltip: 'تعديل الرقم',
-        icon: Icons.edit_outlined,
-        onPressed: onEdit,
       ),
     );
   }
@@ -393,7 +538,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required EditKind kind,
     required String field,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final controller = TextEditingController(text: currentValue);
     var error = '';
     showAppSheet<void>(
@@ -419,7 +563,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
               Text(
                 'يُرسل الطلب للموافقة من الإدارة',
-                style: TextStyle(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -471,7 +618,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _addOrEditPhone(BuildContext context, {Phone? editing}) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final numberController = TextEditingController(text: editing?.phone ?? '');
     var type = editing?.type ?? 'parent';
     var error = '';
@@ -498,7 +644,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(height: 8),
               Text(
                 'الأنواع: ولي الأمر · الطالب · أرضي',
-                style: TextStyle(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
