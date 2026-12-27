@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../shared/permissions.dart';
@@ -110,7 +114,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
                 hintText: 'ابحث بالاسم أو المعرّف أو الباركود',
-                prefixIcon: const Icon(Icons.search),
+                prefixIcon: const RaqimIcon(
+                  RaqimIcons.search,
+                  size: 20,
+                  color: AppColors.textSecondary,
+                ),
                 suffixIcon: _search.text.isEmpty
                     ? null
                     : IconButton(
@@ -119,7 +127,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                           _search.clear();
                           setState(() {});
                         },
-                        icon: const Icon(Icons.close),
+                        icon: const RaqimIcon(
+                          RaqimIcons.close,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
               ),
             ),
@@ -154,7 +166,6 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 
   Widget _body(BuildContext context, List<TeacherRosterEntry> roster) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final teams = _teams(roster);
     final visible = _visible(roster);
     final visibleRows = [for (final entry in visible) entry.student];
@@ -169,15 +180,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             children: [
               AppChip(
                 label: 'الكل',
-                color: _teamFilter == null ? tokens.brand : tokens.textMuted,
+                selected: _teamFilter == null,
                 onTap: () => setState(() => _teamFilter = null),
               ),
               for (final team in teams)
                 AppChip(
                   label: team.name,
-                  color: _teamFilter == team.id
-                      ? tokens.brand
-                      : tokens.textMuted,
+                  selected: _teamFilter == team.id,
                   onTap: () => setState(() => _teamFilter = team.id),
                 ),
             ],
@@ -200,16 +209,18 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                   '${visible.length} طالب',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
               if (visible.isNotEmpty)
                 TextButton(
                   key: const Key('teacher-select-toggle'),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
+                    foregroundColor: AppColors.greenDeep,
+                    minimumSize: const Size(0, 44),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -404,12 +415,15 @@ class _StudentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final trimmed = entry.student.name.trim();
+    final initial = trimmed.isEmpty ? '?' : trimmed.characters.first;
+    final (avatarBg, avatarFg) = _avatarTone(entry.student.id);
     return AppCard(
       onTap: onTap,
       onLongPress: onLongPress,
-      color: selected ? tokens.infoTint : null,
-      borderColor: selected ? tokens.infoLight : null,
+      color: selected ? AppColors.greenTint : null,
+      borderColor: selected ? AppColors.brandBorder : AppColors.line2,
+      radius: 20,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
@@ -427,17 +441,18 @@ class _StudentCard extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: tokens.brandTint,
+          Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: avatarBg,
+              shape: RaqimRadii.squircle(RaqimRadii.sm),
+            ),
             child: Text(
-              entry.student.name.trim().isEmpty
-                  ? '?'
-                  : entry.student.name.trim().characters.first,
-              style: TextStyle(
-                color: tokens.brandText,
-                fontWeight: FontWeight.w900,
-              ),
+              initial,
+              maxLines: 1,
+              style: RaqimType.styleOf(RaqimType.title, color: avatarFg),
             ),
           ),
           const SizedBox(width: 10),
@@ -449,9 +464,9 @@ class _StudentCard extends StatelessWidget {
                   entry.student.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: tokens.textPrimary,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -462,9 +477,10 @@ class _StudentCard extends StatelessWidget {
                   ].where((s) => s.trim().isNotEmpty).join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -472,18 +488,34 @@ class _StudentCard extends StatelessWidget {
           const SizedBox(width: 8),
           if (!selecting) ...[
             if (!entry.canWriteAnything)
-              Tooltip(
+              const Tooltip(
                 message: 'قراءة فقط',
-                child: Icon(
-                  Icons.lock_outline,
+                child: RaqimIcon(
+                  RaqimIcons.lock,
                   size: 16,
-                  color: tokens.textMuted,
+                  color: AppColors.textMuted,
                 ),
               ),
-            const Icon(Icons.chevron_left),
+            const RaqimIcon(
+              RaqimIcons.chevLeft,
+              size: 20,
+              color: AppColors.textMuted,
+            ),
           ],
         ],
       ),
     );
   }
+}
+
+/// Deterministic opaque squircle avatar tints — dark-hue initial on a tint
+/// (never white on a tint, never alpha).
+(Color bg, Color fg) _avatarTone(int seed) {
+  const pairs = [
+    (AppColors.greenTint, AppColors.greenDeep),
+    (AppColors.tealTint, AppColors.teal),
+    (AppColors.amberTint, AppColors.rewardText),
+    (AppColors.soft, AppColors.textSecondary),
+  ];
+  return pairs[seed.abs() % pairs.length];
 }

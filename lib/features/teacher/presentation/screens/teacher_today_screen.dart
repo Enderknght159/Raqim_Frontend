@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -448,7 +450,6 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final selection = _selection;
 
     return ResponsivePage(
@@ -458,20 +459,20 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            _sessionCard(context, tokens),
+            _sessionCard(context),
             const SizedBox(height: 12),
             if (selection == null)
               _chooseSessionEmpty(context)
             else ...[
               if (_roster.isNotEmpty || _loadingRoster) ...[
-                _summarySection(context, tokens, selection),
+                _summarySection(context, selection),
                 const SizedBox(height: 12),
               ],
               _actionsRow(context),
               const SizedBox(height: 8),
-              _filters(context, tokens),
+              _filters(context),
               const SizedBox(height: 8),
-              _rosterBody(context, tokens, selection.session.id),
+              _rosterBody(context, selection.session.id),
               const SizedBox(height: 24),
             ],
           ],
@@ -480,29 +481,28 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     );
   }
 
-  /// Records request, rendered above the fold as the session summary chips: the
+  /// Records request, rendered above the fold as the session summary card: the
   /// attendance figure comes from the attendance section (published to state) so
   /// neither request blocks the other. It must stay in the first screenful —
   /// rows, the «متبقّون» filter and the row strips all read its result.
   Widget _summarySection(
     BuildContext context,
-    AppTokens tokens,
     TeacherSessionSelection selection,
   ) {
     return AsyncSection<List<AdminSessionRecord>>(
       cacheKey: _recordsKey(selection.session.id),
       cacheTtl: Duration.zero,
       revision: _recordsRevision,
-      skeleton: _summarySkeleton,
+      skeleton: _summarySkeletonCard(),
       load: () => _loadRecords(selection.session.id),
       builder: (context, records) {
         // Until the roster is known the counts would lie (0 students).
         if (_roster.isEmpty) {
-          return _loadingRoster ? _summarySkeleton : const SizedBox.shrink();
+          return _loadingRoster
+              ? _summarySkeletonCard()
+              : const SizedBox.shrink();
         }
         return _summary(
-          context,
-          tokens,
           records: [
             for (final record in records)
               if (_rosterIds.contains(record.studentId)) record,
@@ -510,23 +510,68 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         );
       },
       errorBuilder: (context, retry) =>
-          _summary(context, tokens, records: const [], retry: retry),
+          _summary(records: const [], retry: retry),
     );
   }
 
-  static const Widget _summarySkeleton = Wrap(
-    spacing: 8,
-    runSpacing: 8,
+  static const Widget _summarySkeleton = Row(
     children: [
-      Skeleton(width: 84, height: 24, radius: 999),
-      Skeleton(width: 72, height: 24, radius: 999),
-      Skeleton(width: 86, height: 24, radius: 999),
+      Expanded(
+        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
+      ),
+      Expanded(
+        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
+      ),
+      Expanded(
+        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
+      ),
     ],
   );
 
-  Widget _summary(
-    BuildContext context,
-    AppTokens tokens, {
+  Widget _summarySkeletonCard() => const AppCard(
+    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+    child: _summarySkeleton,
+  );
+
+  /// One of the three session stats: a tinted icon tile over an ink figure.
+  Widget _statTile({
+    required IconData icon,
+    required String label,
+    required Color tileColor,
+    required Color iconColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: ShapeDecoration(
+              color: tileColor,
+              shape: RaqimRadii.squircle(RaqimRadii.xs),
+            ),
+            child: Icon(icon, size: 18, color: iconColor),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: RaqimType.styleOf(
+                RaqimType.stat,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summary({
     required List<AdminSessionRecord> records,
     VoidCallback? retry,
   }) {
@@ -536,43 +581,62 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     final remaining = _roster
         .where((entry) => !recorded.contains(entry.student.id))
         .length;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        if (_attendanceReady)
-          AppChip(
-            label: 'حاضر $present/$total',
-            icon: Icons.how_to_reg_outlined,
-            color: tokens.brand,
-          )
-        else
-          const Skeleton(width: 84, height: 24, radius: 999),
-        if (retry == null) ...[
-          AppChip(
-            label: 'سجلات ${records.length}',
-            icon: Icons.fact_check_outlined,
-            color: tokens.info,
-          ),
-          AppChip(
-            label: 'متبقّون $remaining',
-            icon: Icons.pending_actions_outlined,
-            color: tokens.reward,
-          ),
-        ] else
-          AppChip(
+    if (retry != null) {
+      return AppCard(
+        padding: const EdgeInsets.all(12),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: AppChip(
             label: 'تعذّرت السجلات · إعادة',
             icon: Icons.refresh,
-            color: tokens.dangerText,
+            tone: ChipTone.danger,
             onTap: retry,
           ),
-      ],
+        ),
+      );
+    }
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_attendanceReady)
+            Expanded(
+              child: _statTile(
+                icon: Icons.how_to_reg_outlined,
+                label: 'حاضر $present/$total',
+                tileColor: AppColors.greenTint,
+                iconColor: AppColors.greenDeep,
+              ),
+            )
+          else
+            const Expanded(
+              child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
+            ),
+          Expanded(
+            child: _statTile(
+              icon: Icons.fact_check_outlined,
+              label: 'سجلات ${records.length}',
+              tileColor: AppColors.tealTint,
+              iconColor: AppColors.teal,
+            ),
+          ),
+          Expanded(
+            child: _statTile(
+              icon: Icons.pending_actions_outlined,
+              label: 'متبقّون $remaining',
+              tileColor: AppColors.amberTint,
+              iconColor: AppColors.rewardText,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   /// Roster shell states (loading / error / no teams) stay page-level; once the
   /// roster is known the rows become the attendance section.
-  Widget _rosterBody(BuildContext context, AppTokens tokens, int sessionId) {
+  Widget _rosterBody(BuildContext context, int sessionId) {
     if (_roster.isEmpty && _loadingRoster) {
       return const Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -584,7 +648,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       );
     }
     if (_roster.isEmpty && _rosterError != null) {
-      return _errorCard(context, tokens);
+      return _errorCard(context);
     }
     if (_roster.isEmpty) {
       return const EmptyState(
@@ -620,11 +684,16 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             icon: Icons.filter_alt_off_outlined,
           );
         }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final entry in visible) ...[
-              TeacherRosterRow(
+        return ListView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          itemCount: visible.length,
+          itemBuilder: (context, index) {
+            final entry = visible[index];
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TeacherRosterRow(
                 entry: entry,
                 attendance: byStudent[entry.student.id],
                 records: _records[entry.student.id] ?? const [],
@@ -634,59 +703,60 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
                 onRecord: (kind) => _openComposer(entry: entry, kind: kind),
                 onShowRecords: () => _showRecords(entry),
               ),
-              const SizedBox(height: 8),
-            ],
-          ],
+            );
+          },
         );
       },
     );
   }
 
-  Widget _sessionCard(BuildContext context, AppTokens tokens) {
+  Widget _sessionCard(BuildContext context) {
     final selection = _selection;
     return AppCard(
       onTap: _selectSession,
-      child: Row(
+      color: AppColors.teal,
+      borderColor: AppColors.teal,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: tokens.brandTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(Icons.event_note_outlined, color: tokens.brandText),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  selection?.courseName ?? 'اختر الدورة والجلسة',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: tokens.textPrimary,
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: ShapeDecoration(
+                  color: AppColors.greenTint,
+                  shape: RaqimRadii.squircle(RaqimRadii.sm),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  selection == null
-                      ? 'الدورة أولًا، ثم الجلسة'
-                      : 'الجلسة ${selection.session.index} · ${selection.dateLabel}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                child: const Icon(
+                  Icons.event_note_outlined,
+                  color: AppColors.greenDeep,
                 ),
-              ],
-            ),
+              ),
+              const Spacer(),
+              AppChip(
+                label: selection == null ? 'اختيار' : 'تبديل',
+                icon: Icons.swap_horiz,
+                tone: ChipTone.neutral,
+                onTap: _selectSession,
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          AppChip(
-            label: selection == null ? 'اختيار' : 'تبديل',
-            icon: Icons.swap_horiz,
-            color: tokens.info,
-            onTap: _selectSession,
+          const SizedBox(height: 12),
+          Text(
+            selection?.courseName ?? 'اختر الدورة والجلسة',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: RaqimType.styleOf(RaqimType.h2, color: Colors.white),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            selection == null
+                ? 'الدورة أولًا، ثم الجلسة'
+                : 'الجلسة ${selection.session.index} · ${selection.dateLabel}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: RaqimType.styleOf(RaqimType.bodySm, color: Colors.white),
           ),
         ],
       ),
@@ -694,31 +764,46 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
   }
 
   Widget _chooseSessionEmpty(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppCard(
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          Icon(Icons.today_outlined, size: 56, color: tokens.brandText),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: ShapeDecoration(
+              color: AppColors.tealTint,
+              shape: RaqimRadii.squircle(RaqimRadii.md),
+            ),
+            child: const Icon(
+              Icons.today_outlined,
+              size: 32,
+              color: AppColors.teal,
+            ),
+          ),
           const SizedBox(height: 12),
           Text(
             'ابدأ باختيار الدورة والجلسة',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.h3,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(height: 6),
           Text(
             'سنعرض بعدها طلابك وأزرار التسجيل المسموحة فقط.',
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textSecondary,
+            ),
           ),
           const SizedBox(height: 16),
           AppButton(
             label: 'اختر الدورة والجلسة',
             icon: Icons.arrow_forward,
+            variant: AppButtonVariant.success,
             expand: false,
             onPressed: _selectSession,
           ),
@@ -728,7 +813,6 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
   }
 
   Widget _actionsRow(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final visible = _visibleRoster;
     // Never offer a bulk write before attendance is known: the targets are
     // derived from the already-present map.
@@ -743,6 +827,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         AppButton(
           label: 'إضافة سجل',
           icon: Icons.add,
+          variant: AppButtonVariant.success,
           expand: false,
           onPressed: () => _openComposer(),
         ),
@@ -757,7 +842,6 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
           AppChip(
             label: 'عرض الكل',
             icon: Icons.filter_alt_off_outlined,
-            color: tokens.textMuted,
             onTap: () => setState(() => _remainingOnly = false),
           ),
       ],
@@ -801,7 +885,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     setState(() => _attendanceRevision++);
   }
 
-  Widget _filters(BuildContext context, AppTokens tokens) {
+  Widget _filters(BuildContext context) {
     final teams = _teams;
     // Wrap (not a horizontal scroller) so the «المتبقّون» filter is never
     // hidden off-screen when the teacher has several teams.
@@ -811,32 +895,42 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       children: [
         AppChip(
           label: 'الكل',
-          color: _teamFilter == null ? tokens.brand : tokens.textMuted,
+          tone: ChipTone.neutral,
+          selected: _teamFilter == null,
           onTap: () => setState(() => _teamFilter = null),
         ),
         for (final team in teams)
           AppChip(
             label: team.name,
-            color: _teamFilter == team.id ? tokens.brand : tokens.textMuted,
+            tone: ChipTone.neutral,
+            selected: _teamFilter == team.id,
             onTap: () => setState(() => _teamFilter = team.id),
           ),
         AppChip(
           label: 'المتبقّون',
           icon: Icons.pending_actions_outlined,
-          color: _remainingOnly ? tokens.reward : tokens.textMuted,
+          tone: _remainingOnly ? ChipTone.amber : ChipTone.neutral,
           onTap: () => setState(() => _remainingOnly = !_remainingOnly),
         ),
       ],
     );
   }
 
-  Widget _errorCard(BuildContext context, AppTokens tokens) {
+  Widget _errorCard(BuildContext context) {
     return AppCard(
       child: Row(
         children: [
-          Icon(Icons.error_outline, color: tokens.dangerText),
+          const Icon(Icons.error_outline, color: AppColors.danger),
           const SizedBox(width: 8),
-          Expanded(child: Text(_rosterError ?? 'تعذّر التحميل')),
+          Expanded(
+            child: Text(
+              _rosterError ?? 'تعذّر التحميل',
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
           TextButton(onPressed: _loadRoster, child: const Text('إعادة')),
         ],
       ),

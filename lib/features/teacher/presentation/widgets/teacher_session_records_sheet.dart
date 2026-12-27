@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../admin/domain/admin_models.dart';
 import '../../../student/presentation/widgets/transaction_type_badge.dart';
@@ -37,7 +42,6 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final summary = TeacherSessionSummary.fromRecords(records);
     final mems = records.where((r) => r.kind == 'memorization').toList();
     final matns = records.where((r) => r.kind == 'matn').toList();
@@ -63,14 +67,14 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 22,
-                backgroundColor: tokens.brandTint,
+                backgroundColor: AppColors.greenTint,
                 child: Text(
                   entry.student.name.trim().isEmpty
                       ? '?'
                       : entry.student.name.trim().characters.first,
-                  style: TextStyle(
-                    color: tokens.brandText,
-                    fontWeight: FontWeight.w900,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.greenDeep,
                   ),
                 ),
               ),
@@ -79,18 +83,35 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'سجلات ${entry.student.name}',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'سجلات ${entry.student.name}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: RaqimType.styleOf(
+                              RaqimType.h3,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        StatusBadge(
+                          label: '${records.length} سجل',
+                          color: AppColors.tealLight,
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'في هذه الجلسة · ${records.length} سجل',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                      'في هذه الجلسة',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -104,22 +125,25 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
               runSpacing: 6,
               children: [
                 if (summary.pages > 0)
-                  _SummaryChip(
-                    icon: Icons.auto_stories_outlined,
+                  AppChip(
                     label: summary.pagesLabel,
-                    color: tokens.brand,
+                    iconName: RaqimIcons.book,
+                    tone: ChipTone.green,
                   ),
                 if (summary.matnLabel != null)
-                  _SummaryChip(
-                    icon: Icons.menu_book_outlined,
-                    label: summary.matnLabel!,
-                    color: tokens.accentMatn,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 230),
+                    child: AppChip(
+                      label: summary.matnLabel!,
+                      iconName: RaqimIcons.scroll,
+                      tone: ChipTone.teal,
+                    ),
                   ),
                 if (summary.pointsLabel != null)
-                  _SummaryChip(
-                    icon: Icons.stars_outlined,
+                  AppChip(
                     label: summary.pointsLabel!,
-                    color: tokens.reward,
+                    iconName: RaqimIcons.star,
+                    tone: ChipTone.amber,
                   ),
               ],
             ),
@@ -127,53 +151,74 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
           const SizedBox(height: 14),
           if (records.isEmpty)
             AppCard(
+              radius: 18,
+              color: AppColors.soft,
+              borderColor: AppColors.borderStructural,
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
               child: Column(
                 children: [
-                  Icon(
-                    Icons.playlist_add_check_circle_outlined,
-                    size: 44,
-                    color: tokens.textMuted,
+                  Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: AppColors.greenTint,
+                      shape: RaqimRadii.squircle(RaqimRadii.md),
+                    ),
+                    child: const Icon(
+                      Icons.playlist_add_check_circle_outlined,
+                      size: 30,
+                      color: AppColors.greenDeep,
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  const Text('لا سجلات لهذا الطالب في هذه الجلسة بعد.'),
+                  const SizedBox(height: 10),
+                  Text(
+                    'لا سجلات لهذا الطالب في هذه الجلسة بعد.',
+                    textAlign: TextAlign.center,
+                    style: RaqimType.styleOf(
+                      RaqimType.body,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
                   const SizedBox(height: 4),
                   Text(
                     'استخدم أزرار الإضافة تحت اسمه في قائمة اليوم.',
                     textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
             )
           else ...[
             _group(
-              context,
               title: 'تسميع القرآن',
-              icon: Icons.auto_stories_outlined,
-              color: tokens.brand,
+              iconName: RaqimIcons.book,
+              color: AppColors.greenDeep,
+              tone: StatusBadgeTone.green,
               items: mems,
             ),
             _group(
-              context,
               title: 'المتون',
-              icon: Icons.menu_book_outlined,
-              color: tokens.accentMatn,
+              iconName: RaqimIcons.scroll,
+              color: AppColors.teal,
+              tone: StatusBadgeTone.teal,
               items: matns,
             ),
             _group(
-              context,
               title: 'النقاط',
-              icon: Icons.stars_outlined,
-              color: tokens.reward,
+              iconName: RaqimIcons.star,
+              color: AppColors.rewardText,
+              tone: StatusBadgeTone.amber,
               items: txs,
             ),
             _group(
-              context,
               title: 'سجلات أخرى',
-              icon: Icons.receipt_long_outlined,
-              color: tokens.info,
+              iconName: RaqimIcons.clipboard,
+              color: AppColors.textSecondary,
+              tone: StatusBadgeTone.neutral,
               items: others,
             ),
           ],
@@ -182,138 +227,167 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
     );
   }
 
-  Widget _group(
-    BuildContext context, {
+  Widget _group({
     required String title,
-    required IconData icon,
+    required String iconName,
     required Color color,
+    required StatusBadgeTone tone,
     required List<AdminSessionRecord> items,
   }) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: AppCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
               children: [
-                Icon(icon, size: 18, color: color),
-                const SizedBox(width: 8),
+                RaqimIcon(iconName, size: 16, color: color),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     title,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-                StatusBadge(label: '${items.length}', color: color),
+                const SizedBox(width: 8),
+                StatusBadge(label: '${items.length}', color: color, tone: tone),
               ],
             ),
-            const SizedBox(height: 4),
-            for (final record in items)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Icon(icon, size: 15, color: color),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (record.transactionType != null)
-                            Row(
-                              children: [
-                                TransactionTypeBadge(
-                                  type: record.transactionType!,
-                                  compact: true,
-                                ),
-                                if (record.pointsValue != null) ...[
-                                  const SizedBox(width: 8),
-                                  PointsValue(
-                                    type: record.transactionType!,
-                                    value: record.pointsValue!,
-                                    fontSize: 12,
-                                  ),
-                                ],
-                              ],
-                            )
-                          else
-                            Text(
-                              record.title,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          if (record.subtitle.isNotEmpty)
-                            Text(
-                              record.subtitle,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: tokens.textSecondary),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatTime(record.when),
-                      textDirection: TextDirection.ltr,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+          ),
+          for (final record in items)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _RecordRow(record: record),
+            ),
+        ],
       ),
     );
   }
 }
 
-class _SummaryChip extends StatelessWidget {
-  const _SummaryChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
+class _RecordRow extends StatelessWidget {
+  const _RecordRow({required this.record});
 
-  final IconData icon;
-  final String label;
-  final Color color;
+  final AdminSessionRecord record;
+
+  /// Tinted tile (fill, content) and icon by record kind.
+  static (String, Color, Color) _toneFor(String kind) {
+    switch (kind) {
+      case 'memorization':
+      case 'recitation':
+        return (RaqimIcons.book, AppColors.greenTint, AppColors.greenDeep);
+      case 'matn':
+        return (RaqimIcons.scroll, AppColors.tealTint, AppColors.teal);
+      case 'transaction':
+        return (RaqimIcons.wallet, AppColors.amberTint, AppColors.rewardText);
+      default:
+        return (RaqimIcons.clipboard, AppColors.soft, AppColors.textSecondary);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-      ),
+    final (iconName, tileBg, tileFg) = _toneFor(record.kind);
+    final pages = record.pages;
+    return AppCard(
+      radius: 16,
+      color: AppColors.surfaceCard,
+      borderColor: AppColors.borderStructural,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 210),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: tileBg,
+              shape: RaqimRadii.squircle(12),
             ),
+            child: RaqimIcon(iconName, size: 18, color: tileFg),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (record.transactionType != null)
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TransactionTypeBadge(
+                        type: record.transactionType!,
+                        compact: true,
+                      ),
+                      if (record.pointsValue != null)
+                        PointsValue(
+                          type: record.transactionType!,
+                          value: record.pointsValue!,
+                          fontSize: 12,
+                        ),
+                    ],
+                  )
+                else
+                  Text(
+                    record.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                if (record.subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    record.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (pages != null && pages > 0) ...[
+                Text(
+                  '$pages صفحة',
+                  maxLines: 1,
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: AppColors.greenDeep,
+                  ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                ),
+                const SizedBox(height: 2),
+              ],
+              Text(
+                formatTime(record.when),
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+                style: RaqimType.styleOf(
+                  RaqimType.label,
+                  color: AppColors.textSecondary,
+                ).copyWith(fontFeatures: RaqimType.tabularFigures),
+              ),
+            ],
           ),
         ],
       ),

@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
+import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../admin/domain/admin_models.dart';
 import '../../../admin/presentation/widgets/course_metrics_panel.dart';
@@ -16,7 +20,7 @@ import '../../domain/teacher_models.dart';
 Future<TeacherSessionSelection?> showTeacherSessionPicker(
   BuildContext context, {
   required AdminRepository repository,
-  TeacherSessionSelection? current,
+  required TeacherSessionSelection? current,
 }) {
   return showAppSheet<TeacherSessionSelection>(
     context: context,
@@ -57,7 +61,6 @@ class _TeacherSessionPickerSheetState
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 24 + bottom),
@@ -76,14 +79,20 @@ class _TeacherSessionPickerSheetState
                       _course = null;
                       _sessionsFuture = null;
                     }),
-                    icon: const Icon(Icons.arrow_forward),
+                    icon: const RaqimIcon(
+                      RaqimIcons.arrowRight,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
                 Expanded(
                   child: Text(
                     _course == null ? 'اختر الدورة' : 'اختر الجلسة',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: tokens.textPrimary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.title,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                 ),
@@ -94,9 +103,12 @@ class _TeacherSessionPickerSheetState
               _course == null
                   ? 'الدورة أولًا، ثم الجلسة — لتجنّب جلسات متشابهة في دورات مختلفة.'
                   : _course!.name,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(
+                _course == null ? RaqimType.bodySm : RaqimType.label,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 12),
             Flexible(
@@ -128,7 +140,7 @@ class _TeacherSessionPickerSheetState
           return const EmptyState(
             title: 'لا دورات متاحة',
             message: 'لم تُنشأ دورات في المسجد بعد.',
-            icon: Icons.menu_book_outlined,
+            iconName: RaqimIcons.book,
           );
         }
         return ListView.separated(
@@ -138,6 +150,9 @@ class _TeacherSessionPickerSheetState
           itemBuilder: (context, index) {
             final course = courses[index];
             return AppCard(
+              radius: 18,
+              color: AppColors.surfaceCard,
+              borderColor: AppColors.borderStructural,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               onTap: () {
                 setState(() {
@@ -153,8 +168,12 @@ class _TeacherSessionPickerSheetState
                       children: [
                         Text(
                           course.name,
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.body,
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         // Icon + number instead of repeating «جلسة»/«طالب» in
@@ -181,12 +200,14 @@ class _TeacherSessionPickerSheetState
                   const SizedBox(width: 8),
                   AppChip(
                     label: course.isActive ? 'نشطة' : 'منتهية',
-                    color: course.isActive
-                        ? Theme.of(context).extension<AppTokens>()!.brand
-                        : Theme.of(context).extension<AppTokens>()!.textMuted,
+                    tone: course.isActive ? ChipTone.green : ChipTone.neutral,
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.chevron_left),
+                  const RaqimIcon(
+                    RaqimIcons.chevLeft,
+                    size: 20,
+                    color: AppColors.textMuted,
+                  ),
                 ],
               ),
             );
@@ -221,7 +242,7 @@ class _TeacherSessionPickerSheetState
           return const EmptyState(
             title: 'لا جلسات في هذه الدورة',
             message: 'اطلب من الإدارة إنشاء جلسة أولًا.',
-            icon: Icons.event_busy_outlined,
+            iconName: RaqimIcons.calendar,
           );
         }
         return ListView.separated(
@@ -232,10 +253,12 @@ class _TeacherSessionPickerSheetState
             final session = sessions[index];
             final selected = widget.current?.session.id == session.id;
             return AppCard(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              radius: 18,
+              color: selected ? AppColors.greenTint : AppColors.surfaceCard,
               borderColor: selected
-                  ? Theme.of(context).extension<AppTokens>()!.brandBorder
-                  : null,
+                  ? AppColors.greenDeep
+                  : AppColors.borderStructural,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               onTap: () => Navigator.of(context).pop(
                 TeacherSessionSelection(course: _course!, session: session),
               ),
@@ -247,28 +270,49 @@ class _TeacherSessionPickerSheetState
                       children: [
                         Text(
                           'الجلسة ${session.index}',
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.body,
+                            color: selected
+                                ? AppColors.greenDeep
+                                : AppColors.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _dateLabel(session.date),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).extension<AppTokens>()!.textMuted,
-                              ),
+                          maxLines: 1,
+                          textDirection: TextDirection.ltr,
+                          style: RaqimType.styleOf(
+                            RaqimType.caption,
+                            color: selected
+                                ? AppColors.greenDeep
+                                : AppColors.textSecondary,
+                          ).copyWith(fontFeatures: RaqimType.tabularFigures),
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   AppChip(
                     label: '${session.present}/${session.total}',
-                    icon: Icons.how_to_reg_outlined,
+                    iconName: RaqimIcons.userCheck,
+                    tone: ChipTone.teal,
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.chevron_left),
+                  if (selected)
+                    const RaqimIcon(
+                      RaqimIcons.checkCircle,
+                      size: 20,
+                      color: AppColors.greenDeep,
+                    )
+                  else
+                    const RaqimIcon(
+                      RaqimIcons.chevLeft,
+                      size: 20,
+                      color: AppColors.textMuted,
+                    ),
                 ],
               ),
             );
@@ -297,12 +341,21 @@ class _ErrorRetry extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(message, textAlign: TextAlign.center),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textSecondary,
+            ),
+          ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          AppButton(
+            label: 'إعادة المحاولة',
+            iconName: RaqimIcons.refresh,
+            variant: AppButtonVariant.secondary,
+            expand: false,
             onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('إعادة المحاولة'),
           ),
         ],
       ),

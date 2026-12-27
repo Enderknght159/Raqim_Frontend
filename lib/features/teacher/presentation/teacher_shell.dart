@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/icons/raqim_icons.dart';
 import '../../../core/widgets/connectivity_banner.dart';
 import '../../../core/widgets/responsive_scope.dart';
 import '../../../core/widgets/responsive_shell.dart';
@@ -16,18 +17,24 @@ class TeacherShell extends StatelessWidget {
     ResponsiveDestination(
       icon: Icons.today_outlined,
       selectedIcon: Icons.today,
+      iconName: RaqimIcons.calendar,
+      selectedIconName: RaqimIcons.calendarCheck,
       label: 'اليوم',
       path: '/teacher/today',
     ),
     ResponsiveDestination(
       icon: Icons.groups_outlined,
       selectedIcon: Icons.groups,
+      iconName: RaqimIcons.users,
+      selectedIconName: RaqimIcons.users,
       label: 'طلابي',
       path: '/teacher/students',
     ),
     ResponsiveDestination(
       icon: Icons.person_outline,
       selectedIcon: Icons.person,
+      iconName: RaqimIcons.user,
+      selectedIconName: RaqimIcons.user,
       label: 'حسابي',
       path: '/teacher/account',
     ),

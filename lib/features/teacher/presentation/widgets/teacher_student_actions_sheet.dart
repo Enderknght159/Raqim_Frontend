@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../admin/domain/admin_models.dart';
 import '../../domain/teacher_models.dart';
 
@@ -73,7 +78,6 @@ class _TeacherStudentActionsSheetState
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final entry = widget.entry;
     final summary = TeacherSessionSummary.fromRecords(widget.records);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
@@ -88,16 +92,15 @@ class _TeacherStudentActionsSheetState
             Row(
               children: [
                 CircleAvatar(
-                  radius: 24,
-                  backgroundColor: tokens.brandTint,
+                  radius: 22,
+                  backgroundColor: AppColors.greenTint,
                   child: Text(
                     entry.student.name.isEmpty
                         ? '?'
                         : entry.student.name.characters.first,
-                    style: TextStyle(
-                      color: tokens.brandText,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 18,
+                    style: RaqimType.styleOf(
+                      RaqimType.title,
+                      color: AppColors.greenDeep,
                     ),
                   ),
                 ),
@@ -108,8 +111,12 @@ class _TeacherStudentActionsSheetState
                     children: [
                       Text(
                         entry.student.name,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.h3,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -117,35 +124,57 @@ class _TeacherStudentActionsSheetState
                           entry.typeNames,
                           entry.teamNames,
                         ].where((s) => s.trim().isNotEmpty).join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.textMuted,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (entry.attendanceAllowed)
-                  StatusBadge(
-                    label: _present
-                        ? (widget.attendance?.arrivalTime == null
-                              ? 'حاضر'
-                              : 'حاضر · ${formatTime(widget.attendance!.arrivalTime!)}')
-                        : 'غائب',
-                    color: _present ? tokens.brand : tokens.textMuted,
+                const SizedBox(width: 4),
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: IconButton(
+                    tooltip: 'إغلاق',
+                    padding: EdgeInsets.zero,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const RaqimIcon(
+                      RaqimIcons.close,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
+                ),
               ],
             ),
             const SizedBox(height: 16),
             if (entry.attendanceAllowed) ...[
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: StatusBadge(
+                  label: _present
+                      ? (widget.attendance?.arrivalTime == null
+                            ? 'حاضر'
+                            : 'حاضر · ${formatTime(widget.attendance!.arrivalTime!)}')
+                      : 'غائب',
+                  color: _present ? AppColors.brand : AppColors.textMuted,
+                  tone: _present
+                      ? StatusBadgeTone.green
+                      : StatusBadgeTone.neutral,
+                ),
+              ),
+              const SizedBox(height: 10),
               AppButton(
                 label: _busy
                     ? 'جارٍ الحفظ…'
                     : _present
                     ? 'إلغاء تسجيل الحضور'
                     : 'تسجيل حاضر',
-                icon: _present
-                    ? Icons.person_remove_alt_1_outlined
-                    : Icons.how_to_reg_outlined,
+                iconName: _present ? RaqimIcons.userX : RaqimIcons.userCheck,
                 variant: _present
                     ? AppButtonVariant.secondary
                     : AppButtonVariant.primary,
@@ -172,7 +201,17 @@ class _TeacherStudentActionsSheetState
                         : () => widget.onAdjustAttendanceTime(
                             widget.attendance?.arrivalTime,
                           ),
-                    icon: const Icon(Icons.schedule, size: 18),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.cta,
+                      textStyle: RaqimType.styleOf(RaqimType.buttonSm),
+                      minimumSize: const Size(48, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    icon: const RaqimIcon(
+                      RaqimIcons.clock,
+                      size: 18,
+                      color: AppColors.cta,
+                    ),
                     label: const Text('تعديل وقت الحضور'),
                   ),
                 ),
@@ -181,41 +220,53 @@ class _TeacherStudentActionsSheetState
             if (entry.recordKinds.isNotEmpty) ...[
               Text(
                 'إضافة سجل',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+                style: RaqimType.styleOf(
+                  RaqimType.title,
+                  color: AppColors.textPrimary,
+                ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              const SizedBox(height: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final kind in entry.recordKinds)
-                    _KindActionChip(
-                      label: 'إضافة ${kind.label}',
-                      icon: _icon(kind),
-                      color: _colorFor(kind, tokens),
+                  for (var i = 0; i < entry.recordKinds.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    _KindActionRow(
+                      label: 'إضافة ${entry.recordKinds[i].label}',
+                      iconName: _icon(entry.recordKinds[i]),
+                      background: _tone(entry.recordKinds[i]).$1,
+                      foreground: _tone(entry.recordKinds[i]).$2,
                       onTap: () {
                         Navigator.of(context).pop();
-                        widget.onRecord(kind);
+                        widget.onRecord(entry.recordKinds[i]);
                       },
                     ),
+                  ],
                 ],
               ),
               const SizedBox(height: 4),
             ],
             if (!entry.canWriteAnything)
               AppCard(
-                color: tokens.surfaceSubtle,
+                color: AppColors.surfaceCard,
+                borderColor: AppColors.borderStructural,
+                padding: const EdgeInsets.all(12),
                 child: Row(
                   children: [
-                    Icon(Icons.lock_outline, color: tokens.textMuted),
-                    const SizedBox(width: 8),
+                    const _IconTile(
+                      iconName: RaqimIcons.lock,
+                      background: AppColors.soft,
+                      foreground: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'قراءة فقط — لا يمنح نوع حلقتك كتابة سجلات لهذا الطالب.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: tokens.textMuted,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -229,48 +280,58 @@ class _TeacherStudentActionsSheetState
                   Expanded(
                     child: Text(
                       'سجلات هذه الجلسة',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.title,
+                        color: AppColors.textPrimary,
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: () {
                       Navigator.of(context).pop();
                       widget.onShowRecords();
                     },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.cta,
+                      textStyle: RaqimType.styleOf(RaqimType.buttonSm),
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
                     child: const Text('عرض الكل'),
                   ),
                 ],
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 8),
               Wrap(
                 spacing: 6,
-                runSpacing: 4,
+                runSpacing: 6,
                 children: [
                   if (summary.pages > 0)
-                    _SummaryChip(
-                      icon: Icons.auto_stories_outlined,
+                    AppChip(
+                      iconName: RaqimIcons.book,
                       label: summary.pagesLabel,
-                      color: tokens.brand,
+                      tone: ChipTone.green,
                     ),
                   if (summary.matnLabel != null)
-                    _SummaryChip(
-                      icon: Icons.menu_book_outlined,
+                    AppChip(
+                      iconName: RaqimIcons.scroll,
                       label: summary.matnLabel!,
-                      color: tokens.accentMatn,
+                      tone: ChipTone.teal,
                     ),
                   if (summary.pointsLabel != null)
-                    _SummaryChip(
-                      icon: Icons.stars_outlined,
+                    AppChip(
+                      iconName: RaqimIcons.star,
                       label: summary.pointsLabel!,
-                      color: tokens.reward,
+                      tone: ChipTone.amber,
                     ),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               for (final record in widget.records.take(6))
-                _RecordLine(record: record, tokens: tokens),
+                _RecordLine(record: record),
               if (widget.records.length > 6)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -279,6 +340,12 @@ class _TeacherStudentActionsSheetState
                       Navigator.of(context).pop();
                       widget.onShowRecords();
                     },
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.cta,
+                      textStyle: RaqimType.styleOf(RaqimType.buttonSm),
+                      minimumSize: const Size(48, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
                     child: Text(
                       'عرض بقية السجلات (${widget.records.length - 6})',
                     ),
@@ -288,7 +355,7 @@ class _TeacherStudentActionsSheetState
             const SizedBox(height: 16),
             AppButton(
               label: 'فتح الملف الكامل',
-              icon: Icons.open_in_new,
+              iconName: RaqimIcons.externalIcon,
               variant: AppButtonVariant.secondary,
               onPressed: () {
                 Navigator.of(context).pop();
@@ -301,104 +368,73 @@ class _TeacherStudentActionsSheetState
     );
   }
 
-  IconData _icon(TeacherRecordKind kind) => switch (kind) {
-    TeacherRecordKind.attendance => Icons.how_to_reg_outlined,
-    TeacherRecordKind.quranTasmi => Icons.auto_stories_outlined,
-    TeacherRecordKind.matn => Icons.menu_book_outlined,
-    TeacherRecordKind.points => Icons.stars_outlined,
+  String _icon(TeacherRecordKind kind) => switch (kind) {
+    TeacherRecordKind.attendance => RaqimIcons.userCheck,
+    TeacherRecordKind.quranTasmi => RaqimIcons.book,
+    TeacherRecordKind.matn => RaqimIcons.scroll,
+    TeacherRecordKind.points => RaqimIcons.star,
   };
 
-  Color _colorFor(TeacherRecordKind kind, AppTokens tokens) => switch (kind) {
-    TeacherRecordKind.attendance => tokens.info,
-    TeacherRecordKind.quranTasmi => tokens.brand,
-    TeacherRecordKind.matn => tokens.accentMatn,
-    TeacherRecordKind.points => tokens.reward,
+  (Color, Color) _tone(TeacherRecordKind kind) => switch (kind) {
+    TeacherRecordKind.attendance => (
+      AppColors.greenTint,
+      AppColors.greenDeep,
+    ),
+    TeacherRecordKind.quranTasmi => (AppColors.greenTint, AppColors.greenDeep),
+    TeacherRecordKind.matn => (AppColors.tealTint, AppColors.teal),
+    TeacherRecordKind.points => (AppColors.amberTint, AppColors.rewardText),
   };
 }
 
-/// Compact tinted action with an explicit plus icon, replacing the old
-/// full-width secondary buttons.
-class _KindActionChip extends StatelessWidget {
-  const _KindActionChip({
+/// Flat tinted action row: leading 40px tone tile, bold label and a trailing
+/// chevron. Replaces the old alpha-tinted action chips.
+class _KindActionRow extends StatelessWidget {
+  const _KindActionRow({
     required this.label,
-    required this.icon,
-    required this.color,
+    required this.iconName,
+    required this.background,
+    required this.foreground,
     required this.onTap,
   });
 
   final String label;
-  final IconData icon;
-  final Color color;
+  final String iconName;
+  final Color background;
+  final Color foreground;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return AppCard(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.32)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.add, size: 16, color: color),
-            const SizedBox(width: 4),
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _SummaryChip extends StatelessWidget {
-  const _SummaryChip({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(999),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      color: AppColors.surfaceCard,
+      borderColor: AppColors.borderStructural,
+      radius: RaqimRadii.md,
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: color),
-          const SizedBox(width: 4),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 190),
+          _IconTile(
+            iconName: iconName,
+            background: background,
+            foreground: foreground,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
             child: Text(
               label,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
+          ),
+          const SizedBox(width: 8),
+          const RaqimIcon(
+            RaqimIcons.chevLeft,
+            size: 18,
+            color: AppColors.textSecondary,
           ),
         ],
       ),
@@ -406,24 +442,54 @@ class _SummaryChip extends StatelessWidget {
   }
 }
 
+/// Tinted squircle tile carrying a single [RaqimIcon].
+class _IconTile extends StatelessWidget {
+  const _IconTile({
+    required this.iconName,
+    required this.background,
+    required this.foreground,
+    this.size = 40,
+    this.radius = 12,
+  });
+
+  final String iconName;
+  final Color background;
+  final Color foreground;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: ShapeDecoration(
+        color: background,
+        shape: RaqimRadii.squircle(radius),
+      ),
+      child: RaqimIcon(iconName, size: size * 0.5, color: foreground),
+    );
+  }
+}
+
 class _RecordLine extends StatelessWidget {
-  const _RecordLine({required this.record, required this.tokens});
+  const _RecordLine({required this.record});
 
   final AdminSessionRecord record;
-  final AppTokens tokens;
 
-  IconData get _icon => switch (record.kind) {
-    'memorization' => Icons.auto_stories_outlined,
-    'matn' => Icons.menu_book_outlined,
-    'transaction' => Icons.stars_outlined,
-    _ => Icons.receipt_long_outlined,
+  String get _icon => switch (record.kind) {
+    'memorization' => RaqimIcons.book,
+    'matn' => RaqimIcons.scroll,
+    'transaction' => RaqimIcons.wallet,
+    _ => RaqimIcons.clipboard,
   };
 
-  Color get _color => switch (record.kind) {
-    'memorization' => tokens.brand,
-    'matn' => tokens.accentMatn,
-    'transaction' => tokens.reward,
-    _ => tokens.info,
+  (Color, Color) get _tone => switch (record.kind) {
+    'memorization' => (AppColors.greenTint, AppColors.greenDeep),
+    'matn' => (AppColors.tealTint, AppColors.teal),
+    'transaction' => (AppColors.amberTint, AppColors.rewardText),
+    _ => (AppColors.soft, AppColors.textSecondary),
   };
 
   @override
@@ -433,36 +499,53 @@ class _RecordLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(_icon, size: 16, color: _color),
+          _IconTile(
+            iconName: _icon,
+            background: _tone.$1,
+            foreground: _tone.$2,
+            size: 32,
+            radius: 10,
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   record.title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
-                if (record.subtitle.isNotEmpty)
+                if (record.subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
                   Text(
                     record.subtitle,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: tokens.textSecondary,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textSecondary,
                     ),
                   ),
+                ],
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            formatTime(record.when),
-            textDirection: TextDirection.ltr,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: tokens.textMuted),
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              formatTime(record.when),
+              textDirection: TextDirection.ltr,
+              style: RaqimType.styleOf(
+                RaqimType.buttonSm,
+                color: AppColors.textSecondary,
+              ).copyWith(fontFeatures: RaqimType.tabularFigures),
+            ),
           ),
         ],
       ),
