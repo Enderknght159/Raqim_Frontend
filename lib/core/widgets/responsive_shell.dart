@@ -312,7 +312,9 @@ class _DockItem extends StatelessWidget {
 
     final content = AnimatedContainer(
       duration: RaqimMotion.duration(context, RaqimMotion.t2),
-      curve: RaqimMotion.soft,
+      // Padding cannot overshoot (negative padding asserts), and the prototype
+      // animates the dock pill with flex-grow, not an overshoot curve.
+      curve: RaqimMotion.out,
       constraints: const BoxConstraints(minHeight: 48),
       padding: EdgeInsets.symmetric(horizontal: selected ? activePadding : 0),
       decoration: ShapeDecoration(

@@ -122,7 +122,8 @@ class _RaqimSheetFrame extends StatelessWidget {
 
     return AnimatedPadding(
       duration: RaqimMotion.duration(context, RaqimMotion.t2),
-      curve: RaqimMotion.soft,
+      // Bottom padding must never overshoot below zero (keyboard insets).
+      curve: RaqimMotion.out,
       padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
       child: Material(
         color: AppColors.paper,

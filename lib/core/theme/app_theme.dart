@@ -2,6 +2,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import '../widgets/raqim_page_transitions.dart';
 import 'app_colors.dart';
 import 'raqim_type.dart';
 
@@ -300,6 +301,16 @@ class AppTheme {
       fontFamily: RaqimType.fontFamily,
       scaffoldBackgroundColor: AppColors.surfacePage,
       splashFactory: InkRipple.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: RaqimPageTransitionsBuilder(),
+          TargetPlatform.iOS: RaqimPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: RaqimPageTransitionsBuilder(),
+          TargetPlatform.linux: RaqimPageTransitionsBuilder(),
+          TargetPlatform.macOS: RaqimPageTransitionsBuilder(),
+          TargetPlatform.windows: RaqimPageTransitionsBuilder(),
+        },
+      ),
       textTheme: textTheme,
       primaryTextTheme: textTheme,
       extensions: const [tokens],
