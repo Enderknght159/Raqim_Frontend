@@ -3,25 +3,34 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
-import '../../../../shared/account_switcher.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/account_switcher.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../data/student_repository.dart';
 import '../../domain/models/student_models.dart';
+import '../student_navigation.dart';
 import '../student_shell.dart';
 import '../widgets/qr_code_view.dart';
-import '../widgets/student_header.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// B5 — الملف: welcome header (with mosque name) + barcode + data + phones +
@@ -81,184 +90,230 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Widget _frame({
+    required StudentProfileModel? profile,
+    required String? mosqueName,
+    bool sheetIsSliver = false,
+    Widget? sheet,
+    List<Widget> slivers = const <Widget>[],
+  }) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    final name = profile?.name.trim() ?? '';
+    final letter = name.isEmpty ? '?' : name.characters.first;
+    return RaqimCoverScaffold(
+      coverHeight: 252,
+      backdrop: RaqimBackdropVariant.deep,
+      title: '?????',
+      actions: [
+        const ModeSwitcher(),
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: '?????????',
+          onTap: () => context.push('/my-progress/notifications'),
+        ),
+        RaqimBarAvatar(
+          label: letter,
+          tooltip: '????? ??????',
+          onTap: () => context.go('/my-progress/profile'),
+        ),
+      ],
+      cover: _ProfileCover(profile: profile, mosqueName: mosqueName),
+      onRefresh: _refresh,
+      bottomBar: compact ? const StudentDock(selectedIndex: 4) : null,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        if (sheet != null)
+          if (sheetIsSliver) sheet else SliverToBoxAdapter(child: sheet),
+        ...slivers,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: AsyncView<({StudentProfileModel profile, String mosqueName})>(
-        future: _future!,
-        cacheKey: 'student-profile',
-        cached: _cached,
-        onRetry: _refresh,
-        builder: (context, data) {
-          final profile = data.profile;
-          return ResponsivePage(
-            maxWidth: 720,
-            child: RefreshIndicator(
-              onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _cover(context, profile, data.mosqueName),
-                  const SizedBox(height: 16),
-                  _barcodeCard(context, profile),
-                  const SizedBox(height: 16),
-                  const SectionHeader(
-                    icon: Icons.person_outline,
-                    title: 'البيانات',
-                  ),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Column(
-                      children: [
-                        _infoRow(
-                          context,
-                          icon: Icons.person_outline,
-                          tone: AppColors.greenDeep,
-                          label: 'الاسم',
-                          value: profile.name,
-                          onEdit: () => _requestEdit(
-                            context,
-                            label: 'الاسم',
-                            currentValue: profile.name,
-                            kind: EditKind.text,
-                            field: 'name',
-                          ),
-                        ),
-                        _divider(),
-                        _infoRow(
-                          context,
-                          icon: Icons.family_restroom,
-                          tone: AppColors.teal,
-                          label: 'اسم الأب',
-                          value: profile.fatherName ?? '—',
-                          onEdit: () => _requestEdit(
-                            context,
-                            label: 'اسم الأب',
-                            currentValue: profile.fatherName ?? '',
-                            kind: EditKind.text,
-                            field: 'fatherName',
-                          ),
-                        ),
-                        _divider(),
-                        _infoRow(
-                          context,
-                          icon: Icons.cake_outlined,
-                          tone: AppColors.rewardText,
-                          label: 'سنة الميلاد',
-                          value: profile.yearOfBirth?.toString() ?? '—',
-                          onEdit: () => _requestEdit(
-                            context,
-                            label: 'سنة الميلاد',
-                            currentValue: profile.yearOfBirth?.toString() ?? '',
-                            kind: EditKind.year,
-                            field: 'yearOfBirth',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SectionHeader(
-                    icon: Icons.phone_outlined,
-                    title: 'أرقام الهاتف',
-                    trailing: _iconAction(
-                      tooltip: 'إضافة رقم',
-                      icon: Icons.add,
-                      onPressed: () => _addOrEditPhone(context),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    child: Column(
-                      children: [
-                        if (profile.phones.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Text(
-                              'لا أرقام مسجلة',
-                              style: RaqimType.styleOf(
-                                RaqimType.bodySm,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          )
-                        else
-                          for (var i = 0; i < profile.phones.length; i++) ...[
-                            if (i > 0) _divider(),
-                            _phoneRow(
-                              context,
-                              profile.phones[i],
-                              onEdit: () => _addOrEditPhone(
-                                context,
-                                editing: profile.phones[i],
-                              ),
-                            ),
-                          ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  const SectionHeader(
-                    icon: Icons.manage_accounts_outlined,
-                    title: 'الحساب',
-                  ),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    onTap: () => _switchAccount(context),
-                    child: Row(
-                      children: [
-                        const IconTile(
-                          icon: Icons.swap_horiz,
-                          color: AppColors.teal,
-                          size: 38,
-                          iconSize: 20,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'تبديل الحساب',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: RaqimType.styleOf(
-                              RaqimType.body,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.chevron_left,
-                          color: AppColors.textMuted,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  AppButton(
-                    label: 'خروج',
-                    variant: AppButtonVariant.dangerOutline,
-                    icon: Icons.logout,
-                    onPressed: () => _confirmLogout(context),
-                  ),
-                  const SizedBox(height: 24),
-                ],
-              ),
-            ),
-          );
-        },
+    return AsyncView<({StudentProfileModel profile, String mosqueName})>(
+      future: _future!,
+      cacheKey: 'student-profile',
+      cached: _cached,
+      onRetry: _refresh,
+      loading: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(child: AppLoadingView(compact: true)),
       ),
+      frame: (context, child) => _frame(
+        profile: null,
+        mosqueName: null,
+        sheet: Padding(padding: const EdgeInsets.all(24), child: child),
+      ),
+      builder: (context, data) {
+        final profile = data.profile;
+        return _frame(
+          profile: profile,
+          mosqueName: data.mosqueName,
+          sheetIsSliver: true,
+          sheet: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: 16),
+                _barcodeCard(context, profile),
+                const SizedBox(height: 16),
+                const SectionHeader(
+                  icon: Icons.person_outline,
+                  title: 'البيانات',
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    children: [
+                      _infoRow(
+                        context,
+                        icon: Icons.person_outline,
+                        tone: AppColors.greenDeep,
+                        label: 'الاسم',
+                        value: profile.name,
+                        onEdit: () => _requestEdit(
+                          context,
+                          label: 'الاسم',
+                          currentValue: profile.name,
+                          kind: EditKind.text,
+                          field: 'name',
+                        ),
+                      ),
+                      _divider(),
+                      _infoRow(
+                        context,
+                        icon: Icons.family_restroom,
+                        tone: AppColors.teal,
+                        label: 'اسم الأب',
+                        value: profile.fatherName ?? '—',
+                        onEdit: () => _requestEdit(
+                          context,
+                          label: 'اسم الأب',
+                          currentValue: profile.fatherName ?? '',
+                          kind: EditKind.text,
+                          field: 'fatherName',
+                        ),
+                      ),
+                      _divider(),
+                      _infoRow(
+                        context,
+                        icon: Icons.cake_outlined,
+                        tone: AppColors.rewardText,
+                        label: 'سنة الميلاد',
+                        value: profile.yearOfBirth?.toString() ?? '—',
+                        onEdit: () => _requestEdit(
+                          context,
+                          label: 'سنة الميلاد',
+                          currentValue: profile.yearOfBirth?.toString() ?? '',
+                          kind: EditKind.year,
+                          field: 'yearOfBirth',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                SectionHeader(
+                  icon: Icons.phone_outlined,
+                  title: 'أرقام الهاتف',
+                  trailing: _iconAction(
+                    tooltip: 'إضافة رقم',
+                    icon: Icons.add,
+                    onPressed: () => _addOrEditPhone(context),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: Column(
+                    children: [
+                      if (profile.phones.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Text(
+                            'لا أرقام مسجلة',
+                            style: RaqimType.styleOf(
+                              RaqimType.bodySm,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        for (var i = 0; i < profile.phones.length; i++) ...[
+                          if (i > 0) _divider(),
+                          _phoneRow(
+                            context,
+                            profile.phones[i],
+                            onEdit: () => _addOrEditPhone(
+                              context,
+                              editing: profile.phones[i],
+                            ),
+                          ),
+                        ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const SectionHeader(
+                  icon: Icons.manage_accounts_outlined,
+                  title: 'الحساب',
+                ),
+                const SizedBox(height: 8),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  onTap: () => _switchAccount(context),
+                  child: Row(
+                    children: [
+                      const IconTile(
+                        icon: Icons.swap_horiz,
+                        color: AppColors.teal,
+                        size: 38,
+                        iconSize: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'تبديل الحساب',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.body,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_left,
+                        color: AppColors.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AppButton(
+                  label: 'خروج',
+                  variant: AppButtonVariant.dangerOutline,
+                  icon: Icons.logout,
+                  onPressed: () => _confirmLogout(context),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -292,35 +347,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Flat deep cover with the student identity in white. The existing
   /// [StudentHeader] is re-tinted through a local token override.
-  Widget _cover(
-    BuildContext context,
-    StudentProfileModel profile,
-    String? mosqueName,
-  ) {
-    final theme = Theme.of(context);
-    final tokens = theme.extension<AppTokens>()!;
-    final coverTokens = tokens.copyWith(
-      textPrimary: AppColors.paper,
-      textSecondary: AppColors.paper,
-      textMuted: AppColors.paper,
-      info: AppColors.paper,
-      brandText: AppColors.paper,
-    );
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: AppColors.cta,
-        shape: RaqimRadii.squircle(26),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Theme(
-          data: theme.copyWith(extensions: [coverTokens]),
-          child: StudentHeader(profile: profile, mosqueName: mosqueName),
-        ),
-      ),
-    );
-  }
-
   Widget _barcodeCard(BuildContext context, StudentProfileModel profile) {
     return AppCard(
       borderColor: AppColors.line2,
@@ -389,7 +415,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Text(
                 'الباركود الخاص بك',
                 textAlign: TextAlign.center,
-                style: RaqimType.styleOf(RaqimType.title, color: AppColors.teal),
+                style: RaqimType.styleOf(
+                  RaqimType.title,
+                  color: AppColors.teal,
+                ),
               ),
               const SizedBox(height: 16),
               Center(
@@ -411,11 +440,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _divider() => const Divider(
-    height: 1,
-    thickness: 1,
-    color: AppColors.borderStructural,
-  );
+  Widget _divider() =>
+      const Divider(height: 1, thickness: 1, color: AppColors.borderStructural);
 
   Widget _iconAction({
     required IconData icon,
@@ -757,3 +783,128 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 enum EditKind { text, year }
+
+/// Cover content for `b7-profile`: amber avatar, name, `barcode ? mosque`,
+/// last-seen pill and the `think` character (sway slow).
+class _ProfileCover extends StatelessWidget {
+  const _ProfileCover({required this.profile, required this.mosqueName});
+
+  final StudentProfileModel? profile;
+  final String? mosqueName;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final p = profile;
+    final name = p?.name.trim() ?? '';
+    final letter = name.isEmpty ? '?' : name.characters.first;
+    final seen = p?.lastSeenAt;
+    final lastSeen = seen == null
+        ? '?'
+        : '${formatDate(seen)} ${formatTime(seen)}';
+    final mosque = (mosqueName ?? '').trim();
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: p == null
+                ? const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RaqimCoverTitle(text: '????? ??????', large: true),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 68,
+                        height: 68,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: AppColors.sun,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.5),
+                            width: 3,
+                          ),
+                        ),
+                        child: Text(
+                          letter,
+                          style: RaqimType.styleOf(
+                            RaqimType.h2,
+                            color: AppColors.textPrimary,
+                          ).copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            RaqimCoverTitle(text: name, maxLines: 2),
+                            const SizedBox(height: 2),
+                            Row(
+                              children: [
+                                Text(
+                                  p.barcode,
+                                  textDirection: TextDirection.ltr,
+                                  style: RaqimType.styleOf(
+                                    RaqimType.bodySm,
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                  ).copyWith(fontWeight: FontWeight.w500),
+                                ),
+                                if (mosque.isNotEmpty) ...[
+                                  Text(
+                                    ' ? ',
+                                    style: RaqimType.styleOf(
+                                      RaqimType.bodySm,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.88,
+                                      ),
+                                    ),
+                                  ),
+                                  Flexible(
+                                    child: Text(
+                                      mosque,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: RaqimType.styleOf(
+                                        RaqimType.bodySm,
+                                        color: Colors.white.withValues(
+                                          alpha: 0.88,
+                                        ),
+                                      ).copyWith(fontWeight: FontWeight.w500),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            RaqimCoverBadge(label: '??? ????: $lastSeen'),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.think,
+          size: RaqimCoverCharSize.xs,
+          motion: RaqimCharacterMotion.sway,
+          slow: true,
+          semanticLabel: '????? ????',
+        ),
+      ],
+    );
+  }
+}

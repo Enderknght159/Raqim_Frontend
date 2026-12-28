@@ -13,6 +13,8 @@ class DateGroupedList<T> extends StatelessWidget {
     required this.itemBuilder,
     this.dayLabelBuilder,
     this.horizontalPadding = 16,
+    this.shrinkWrap = false,
+    this.physics,
   });
 
   final List<T> items;
@@ -23,6 +25,11 @@ class DateGroupedList<T> extends StatelessWidget {
   /// Page margin applied to the whole list (rows no longer stick to the
   /// screen edges).
   final double horizontalPadding;
+
+  /// Set with a [NeverScrollableScrollPhysics] physics when the list lives
+  /// inside a parent scroll view (e.g. the cover scaffold's sheet).
+  final bool shrinkWrap;
+  final ScrollPhysics? physics;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +44,8 @@ class DateGroupedList<T> extends StatelessWidget {
     }
     return ListView.builder(
       padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 8),
+      shrinkWrap: shrinkWrap,
+      physics: physics,
       itemCount: groups.length,
       itemBuilder: (context, i) => _DayGroup<T>(
         label: (dayLabelBuilder ?? defaultDayLabel)(groups[i].day),

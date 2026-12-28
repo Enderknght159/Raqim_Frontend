@@ -298,10 +298,11 @@ void main() {
       expect(find.text('الشريط السفلي'), findsOneWidget);
       expect(find.text('صف 0'), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('raqim-cover-grip')), findsOneWidget);
-      // Entrance skipped: dock already sits at its resting place (600 - 10 - 64).
+      // Entrance skipped: the bottom bar is placed flush (600 - 64); docks
+      // bring their own 10 px bottom padding via RaqimDock.
       expect(
         tester.getTopLeft(find.byKey(const ValueKey<String>('test-dock'))).dy,
-        closeTo(526, 0.01),
+        closeTo(536, 0.01),
       );
       expect(tester.binding.transientCallbackCount, 0);
 

@@ -26,6 +26,18 @@ class PointsBreakdownView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ResponsivePage(
+      maxWidth: 1100,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: _buildChildren(context),
+      ),
+    );
+  }
+
+  /// The visual sections in order (used by the page and by
+  /// [PointsBreakdownSliver]).
+  List<Widget> _buildChildren(BuildContext context) {
     final b = bundle.breakdown;
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final transactions = [...bundle.transactions]
@@ -46,11 +58,7 @@ class PointsBreakdownView extends StatelessWidget {
     );
     final preview = transactions.take(_previewTransactions).toList();
 
-    return ResponsivePage(
-      maxWidth: 1100,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+    final children = <Widget>[
           _hero(b),
           const SizedBox(height: 16),
           const SectionHeader(
@@ -183,10 +191,9 @@ class PointsBreakdownView extends StatelessWidget {
                 ],
               ],
             ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
+      const SizedBox(height: 24),
+    ];
+    return children;
   }
 
   Widget _hero(PointsBreakdown b) {
@@ -489,5 +496,21 @@ class _PointTile extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+
+/// Sliver form of [PointsBreakdownView] for the cover scaffold sheet:
+/// sections are inflated lazily by [SliverList] (exactly like the former
+/// full-page ListView) and the sheet supplies the 16 px gutter.
+class PointsBreakdownSliver extends StatelessWidget {
+  const PointsBreakdownSliver({super.key, required this.bundle});
+
+  final StudentCourseBundle bundle;
+
+  @override
+  Widget build(BuildContext context) {
+    final children = PointsBreakdownView(bundle: bundle)._buildChildren(context);
+    return SliverList(delegate: SliverChildListDelegate(children));
   }
 }

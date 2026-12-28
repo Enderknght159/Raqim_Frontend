@@ -85,6 +85,13 @@ class RaqimCharacter extends StatefulWidget {
   /// Called on every tap, alongside the hop and bubble.
   final VoidCallback? onTap;
 
+  /// Test hook: the infinite ambient loops ([motion] sway/float/bob) stay off
+  /// under the Flutter test binding so `pumpAndSettle` on any screen with a
+  /// breathing cover character still terminates. Motion tests opt back in by
+  /// setting this to true in `setUp`.
+  @visibleForTesting
+  static bool debugAmbientLoopsInTests = false;
+
   @override
   State<RaqimCharacter> createState() => _RaqimCharacterState();
 }
@@ -144,9 +151,18 @@ class _RaqimCharacterState extends State<RaqimCharacter>
   void _sync() {
     _reduced = RaqimMotion.reduced(context);
     final motion = widget.motion;
+    // Infinite ambient loops are skipped under the widget-test binding (unless
+    // explicitly opted in) so `pumpAndSettle` never times out on a screen that
+    // embeds a bobbing cover character. One-shot tap effects still run.
+    final ambient =
+        !WidgetsBinding.instance.runtimeType.toString().contains(
+          'TestWidgetsFlutterBinding',
+        ) ||
+        RaqimCharacter.debugAmbientLoopsInTests;
 
     final wantFloat =
         !_reduced &&
+        ambient &&
         (motion == RaqimCharacterMotion.float ||
             motion == RaqimCharacterMotion.bob);
     if (wantFloat) {
@@ -159,6 +175,7 @@ class _RaqimCharacterState extends State<RaqimCharacter>
 
     final wantSway =
         !_reduced &&
+        ambient &&
         (motion == RaqimCharacterMotion.sway ||
             motion == RaqimCharacterMotion.bob);
     final swayHalf = widget.slow ? _swaySlowHalf : _swayHalf;

@@ -1,16 +1,27 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/progress_bar.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../domain/models/student_models.dart';
+import '../student_navigation.dart';
 import '../student_shell.dart';
 import '../widgets/section_memo.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
@@ -41,12 +52,14 @@ class _AchievementScreenState extends State<AchievementScreen> {
 
   SectionMemo<_ExamRows>? _exams;
   SectionMemo<_MatnData>? _matns;
+  Future<StudentProfileModel>? _profile;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_exams != null) return;
     final repo = StudentRepositoryScope.of(context);
+    _profile = repo.profile();
     _exams = SectionMemo(repo.examsWithSubmissions);
     _matns = SectionMemo(() async {
       final matns = await repo.matns();
@@ -62,14 +75,42 @@ class _AchievementScreenState extends State<AchievementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: ResponsivePage(
-        maxWidth: 1100,
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+    final compact = ResponsiveScope.of(context).isCompact;
+    return RaqimCoverScaffold(
+      coverHeight: 260,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'التحصيل',
+      actions: [
+        const ModeSwitcher(),
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات',
+          onTap: () => context.push('/my-progress/notifications'),
+        ),
+        FutureBuilder<StudentProfileModel>(
+          future: _profile,
+          builder: (context, snapshot) {
+            final name = snapshot.data?.name.trim() ?? '';
+            return RaqimBarAvatar(
+              label: name.isEmpty ? 'ع' : name.characters.first,
+              tooltip: 'الملف الشخصي',
+              onTap: () => context.go('/my-progress/profile'),
+            );
+          },
+        ),
+      ],
+      cover: _AchievementCover(
+        exams: _exams!(_revision),
+        matns: _matns!(_revision),
+      ),
+      onRefresh: _refresh,
+      bottomBar: compact ? const StudentDock(selectedIndex: 2) : null,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AsyncSection<_ExamRows>(
                 cacheKey: 'student-achievement-summary',
@@ -77,10 +118,14 @@ class _AchievementScreenState extends State<AchievementScreen> {
                 revision: _revision,
                 load: () => _exams!(_revision),
                 skeleton: const _SummarySkeleton(),
-                builder: (context, rows) => _SummarySection(rows: rows),
+                builder: (context, rows) =>
+                    RaqimReveal(index: 0, child: _SummarySection(rows: rows)),
               ),
               const SizedBox(height: 16),
-              const SectionHeader(icon: Icons.auto_awesome, title: 'المتون'),
+              const RaqimReveal(
+                index: 1,
+                child: SectionHeader(icon: Icons.auto_awesome, title: 'المتون'),
+              ),
               const SizedBox(height: 8),
               AsyncSection<_MatnData>(
                 cacheKey: 'student-achievement-matns',
@@ -93,9 +138,12 @@ class _AchievementScreenState extends State<AchievementScreen> {
                     _MatnCard(matns: data.matns, latest: data.latest),
               ),
               const SizedBox(height: 16),
-              const SectionHeader(
-                icon: Icons.assignment_outlined,
-                title: 'آخر الاختبارات',
+              const RaqimReveal(
+                index: 2,
+                child: SectionHeader(
+                  icon: Icons.assignment_outlined,
+                  title: 'آخر الاختبارات',
+                ),
               ),
               const SizedBox(height: 8),
               AsyncSection<_ExamRows>(
@@ -107,10 +155,93 @@ class _AchievementScreenState extends State<AchievementScreen> {
                 skeleton: const SectionSkeleton(height: 64, lines: 2),
                 builder: (context, rows) => _ExamsCard(rows: rows),
               ),
+              const SizedBox(height: 8),
             ],
           ),
         ),
-      ),
+      ],
+    );
+  }
+}
+
+/// Cover content for `b5-achievement`: kicker, highlighted title, subtitle,
+/// the tested-subjects / matns chips and the `medal` character.
+class _AchievementCover extends StatelessWidget {
+  const _AchievementCover({required this.exams, required this.matns});
+
+  final Future<_ExamRows> exams;
+  final Future<_MatnData> matns;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverHello(
+                    kicker: 'النتائج العلمية',
+                    kickerIcon: RaqimIcons.award,
+                    title: 'التحصيل العلمي',
+                    highlight: 'العلمي',
+                    subtitle: narrow
+                        ? null
+                        : 'معدلك من المواد المختبرة، وإنجازك في المتون والاختبارات.',
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      FutureBuilder<_ExamRows>(
+                        future: exams,
+                        builder: (context, snapshot) {
+                          final rows = snapshot.data;
+                          if (rows == null) return const SizedBox.shrink();
+                          return RaqimCoverChip(
+                            iconName: RaqimIcons.cap,
+                            label:
+                                '${_subjectResults(rows).length} مواد مختبرة',
+                          );
+                        },
+                      ),
+                      FutureBuilder<_MatnData>(
+                        future: matns,
+                        builder: (context, snapshot) {
+                          final data = snapshot.data;
+                          if (data == null) return const SizedBox.shrink();
+                          return RaqimCoverChip(
+                            iconName: RaqimIcons.scroll,
+                            label: '${data.matns.length} متون',
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.medal,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
     );
   }
 }
@@ -196,10 +327,7 @@ class _SummarySection extends StatelessWidget {
                 'من المواد المختبرة في هذا الدورة',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: RaqimType.styleOf(
-                  RaqimType.bodySm,
-                  color: Colors.white,
-                ),
+                style: RaqimType.styleOf(RaqimType.bodySm, color: Colors.white),
               ),
               const SizedBox(height: 12),
               // Decorative track only — every label above stays solid white.
@@ -342,11 +470,7 @@ class _SubjectCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          const Icon(
-            Icons.chevron_left,
-            size: 20,
-            color: AppColors.textMuted,
-          ),
+          const Icon(Icons.chevron_left, size: 20, color: AppColors.textMuted),
         ],
       ),
     );
@@ -544,10 +668,7 @@ void _showAllExams(BuildContext context, _ExamRows rows) {
         controller: controller,
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          Text(
-            'كل الاختبارات',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('كل الاختبارات', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           for (final row in rows) _ExamRowTile(row: row),
         ],
@@ -635,9 +756,7 @@ class _ExamRowTile extends StatelessWidget {
       child: Row(
         children: [
           IconTile(
-            icon: isFinal
-                ? Icons.workspace_premium_outlined
-                : Icons.edit_note,
+            icon: isFinal ? Icons.workspace_premium_outlined : Icons.edit_note,
             color: isFinal ? AppColors.reward : AppColors.teal,
             size: 40,
             iconSize: 20,

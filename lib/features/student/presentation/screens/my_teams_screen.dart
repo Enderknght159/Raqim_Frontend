@@ -1,4 +1,5 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -6,54 +7,231 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/list_row.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../domain/models/student_models.dart';
+import '../student_navigation.dart';
 import '../student_shell.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
-/// B4 — حلقاتي: team cards → details (teacher + peers).
+/// B6 ? حلقاتي (prototype `b6-teams`): green cover with the waving character,
+/// then the rounded sheet of team cards (teacher + peers) that open the team
+/// detail sheet / side pane.
 ///
 /// The team list is a single request (page-level `AsyncView`), while each
 /// card's peers row loads on its own: it shows a slim skeleton instead of
-/// flashing «لا أصدقاء» before the peers arrive.
-class MyTeamsScreen extends StatelessWidget {
+/// flashing ?لا أصدقاء? before the peers arrive.
+class MyTeamsScreen extends StatefulWidget {
   const MyTeamsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  State<MyTeamsScreen> createState() => _MyTeamsScreenState();
+}
+
+class _MyTeamsScreenState extends State<MyTeamsScreen> {
+  Future<List<Team>>? _teams;
+  Future<List<Team>?>? _cached;
+  Future<StudentProfileModel>? _profile;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_teams != null) return;
     final repo = StudentRepositoryScope.of(context);
-    return Scaffold(
-      body: AsyncView<List<Team>>(
-        future: repo.teams(),
-        cacheKey: 'student-teams',
-        cached: repo.cachedTeams(),
-        builder: (context, teams) {
-          if (teams.isEmpty) {
-            return const EmptyState(
-              title: 'لم تُسجّل في حلقة بعد',
-              icon: Icons.groups_outlined,
-              message: 'تواصل مع إدارة المسجد',
+    _teams = repo.teams();
+    _cached = repo.cachedTeams();
+    _profile = repo.profile();
+  }
+
+  Future<void> _refresh() async {
+    final future = StudentRepositoryScope.of(context).teams();
+    if (!mounted) return;
+    setState(() => _teams = future);
+    await future;
+  }
+
+  Widget _frame({required Widget sheet, bool sheetIsSliver = false}) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    return RaqimCoverScaffold(
+      coverHeight: 258,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'حلقاتي',
+      actions: [
+        const ModeSwitcher(),
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات',
+          onTap: () => context.push('/my-progress/notifications'),
+        ),
+        FutureBuilder<StudentProfileModel>(
+          future: _profile,
+          builder: (context, snapshot) {
+            final name = snapshot.data?.name.trim() ?? '';
+            return RaqimBarAvatar(
+              label: name.isEmpty ? 'ع' : name.characters.first,
+              tooltip: 'الملف الشخصي',
+              onTap: () => context.go('/my-progress/profile'),
             );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ResponsiveGrid(
-                minItemWidth: 280,
-                maxColumns: 3,
-                children: [for (final team in teams) _TeamCard(team: team)],
-              ),
-            ],
-          );
-        },
+          },
+        ),
+      ],
+      cover: _TeamsCover(teams: _teams!),
+      onRefresh: _refresh,
+      bottomBar: compact ? const StudentDock(selectedIndex: 3) : null,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        if (sheetIsSliver) sheet else SliverToBoxAdapter(child: sheet),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AsyncView<List<Team>>(
+      future: _teams!,
+      cacheKey: 'student-teams',
+      cached: _cached,
+      onRetry: _refresh,
+      loading: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(child: AppLoadingView(compact: true)),
       ),
+      frame: (context, child) => _frame(
+        sheet: Padding(padding: const EdgeInsets.all(24), child: child),
+      ),
+      builder: (context, teams) {
+        if (teams.isEmpty) {
+          return _frame(
+            sheetIsSliver: true,
+            sheet: const SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                title: 'لم تُسجّل في حلقة بعد',
+                icon: Icons.groups_outlined,
+                message: 'تواصل مع إدارة المسجد',
+              ),
+            ),
+          );
+        }
+        return _frame(
+          sheetIsSliver: true,
+          sheet: SliverToBoxAdapter(
+            child: ResponsiveGrid(
+              minItemWidth: 280,
+              maxColumns: 3,
+              children: [
+                for (var i = 0; i < teams.length; i++)
+                  RaqimReveal(
+                    index: i,
+                    child: _TeamCard(team: teams[i]),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Cover content for `b6-teams`: team kicker, title, the unique team types as
+/// chips (falling back to the prototype pair before data arrives) and the
+/// waving `wave` character.
+class _TeamsCover extends StatelessWidget {
+  const _TeamsCover({required this.teams});
+
+  final Future<List<Team>> teams;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: FutureBuilder<List<Team>>(
+                future: teams,
+                builder: (context, snapshot) {
+                  final list = snapshot.data;
+                  final types = <String>[];
+                  if (list != null) {
+                    for (final team in list) {
+                      final name = team.typeName.trim();
+                      if (name.isNotEmpty && !types.contains(name)) {
+                        types.add(name);
+                      }
+                    }
+                  }
+                  final chips = list == null
+                      ? const <String>['القرآن الكريم', 'العلوم الشرعية']
+                      : types;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RaqimCoverHello(
+                        kicker: 'حلقاتك ومعلموك',
+                        kickerIcon: RaqimIcons.team,
+                        title: 'حلقاتي',
+                        subtitle: narrow
+                            ? null
+                            : 'حلقاتك مع معلميك وأقرانك — ولكل نوع حلقة واحدة على الأكثر.',
+                      ),
+                      if (chips.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (var i = 0; i < chips.length && i < 2; i++)
+                              RaqimCoverChip(
+                                iconName: i == 0
+                                    ? RaqimIcons.book
+                                    : RaqimIcons.scroll,
+                                label: chips[i],
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.wave,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
     );
   }
 }
@@ -251,10 +429,7 @@ class _TeamCardState extends State<_TeamCard> {
           children: [
             Text(
               team.name,
-              style: RaqimType.styleOf(
-                RaqimType.h3,
-                color: tokens.textPrimary,
-              ),
+              style: RaqimType.styleOf(RaqimType.h3, color: tokens.textPrimary),
             ),
             const SizedBox(height: 12),
             ListRow(
@@ -344,6 +519,5 @@ class AppColorsForPeer {
     (AppColors.soft, AppColors.textSecondary),
   ];
 
-  static (Color bg, Color fg) tone(int index) =>
-      _pairs[index % _pairs.length];
+  static (Color bg, Color fg) tone(int index) => _pairs[index % _pairs.length];
 }

@@ -2,23 +2,30 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/date_grouped_list.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/list_row.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../data/student_repository.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/transaction_type_style.dart';
 import '../student_shell.dart';
 import '../widgets/transaction_type_badge.dart';
 
-/// Notifications feed: every record added for the student, sorted
-/// chronologically (newest first) and grouped by day.
+/// B8 — Notifications feed (prototype `b8-notifications`): every record added
+/// for the student, sorted chronologically (newest first) under a deep-green
+/// cover and grouped by day in the sheet.
 ///
 /// The feed is one request; «mark as read» is fired separately after it loads,
 /// so the list paints without waiting for that write (and a failed write no
@@ -39,36 +46,72 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _future = _load();
   }
 
+  Widget _framed(Widget sheetSliver) {
+    return RaqimCoverScaffold(
+      coverHeight: 220,
+      backdrop: RaqimBackdropVariant.deep,
+      title: 'الإشعارات',
+      // Pushed detail route: keep an explicit way back like the old AppBar.
+      showBack: true,
+      cover: const _NotificationsCover(),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        sheetSliver,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('الإشعارات')),
-      body: AsyncView<List<StudentNotification>>(
-        future: _future,
-        cacheKey: 'student-notifications',
-        onRetry: () => setState(() => _future = _load()),
-        builder: (context, items) {
-          if (items.isEmpty) {
-            return Center(
-              child: Text(
-                'لا إشعارات بعد',
-                style: RaqimType.styleOf(
-                  RaqimType.bodySm,
-                  color: AppColors.textMuted,
+    return AsyncView<List<StudentNotification>>(
+      future: _future,
+      cacheKey: 'student-notifications',
+      onRetry: () => setState(() => _future = _load()),
+      loading: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(child: AppLoadingView(compact: true)),
+      ),
+      frame: (context, child) => _framed(
+        SliverToBoxAdapter(
+          child: Padding(padding: const EdgeInsets.all(24), child: child),
+        ),
+      ),
+      builder: (context, items) {
+        if (items.isEmpty) {
+          return _framed(
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'لا إشعارات بعد',
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
                 ),
               ),
-            );
-          }
-          return ResponsivePage(
-            maxWidth: 800,
-            child: DateGroupedList<StudentNotification>(
-              items: items,
-              dateOf: (n) => n.when,
-              itemBuilder: (context, n) => _NotificationRow(notification: n),
             ),
           );
-        },
-      ),
+        }
+        return _framed(
+          SliverToBoxAdapter(
+            child: RaqimReveal(
+              index: 0,
+              child: DateGroupedList<StudentNotification>(
+                items: items,
+                dateOf: (n) => n.when,
+                horizontalPadding: 0,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemBuilder: (context, n) => _NotificationRow(notification: n),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -86,6 +129,33 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     } catch (_) {
       // Ignored on purpose.
     }
+  }
+}
+
+/// Cover content for `b8-notifications`.
+class _NotificationsCover extends StatelessWidget {
+  const _NotificationsCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            RaqimCoverBadge(iconName: RaqimIcons.bell, label: 'مركز النشاط'),
+            SizedBox(height: 8),
+            RaqimCoverTitle(text: 'الإشعارات', large: true, maxLines: 1),
+            SizedBox(height: 3),
+            RaqimCoverSub(text: 'كل ما جدّ على دوراتك وحلقاتك.', maxLines: 2),
+          ],
+        ),
+      ),
+    );
   }
 }
 

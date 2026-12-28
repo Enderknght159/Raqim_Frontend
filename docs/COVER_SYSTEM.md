@@ -297,6 +297,30 @@ class RaqimFabAction { const RaqimFabAction({required this.label, required this.
 - `RaqimFab`: 54×54 squircle 27، `AppColors.greenFab`، أيقونة بيضاء 24، بلا ظل/هالة؛ قائمة الإجراءات (إن وُجدت) pill بيضاء فوق الزر بفجوة 9 (نفس حركة البروتوتايب).
 - `RaqimMotion`: تصحيح `soft`, `spring`, `snap`, `inCurve` للقيم الحرفية أعلاه وتحديث `test/raqim_motion_test.dart` و`docs/MOTION.md`.
 
+### 3.7 تكامل الشاشات الجذرية مع الهيكل (الطالب كنموذجًا)
+- `StudentShell` (`lib/features/student/presentation/student_shell.dart`) لم يعد يملك شريطًا علويًا ولا عنوانًا ولا دوكًا: على الضيق يعيد `ResponsiveScope(child)` فقط، وعلى العريض يضيف `ResponsiveShell` بالـ rail.
+- الشاشة الجذرية تبني الإطار كاملًا:
+```dart
+final compact = ResponsiveScope.of(context).isCompact;
+RaqimCoverScaffold(
+  coverHeight: 252,                 // من البروتوتايب لكل شاشة
+  title: '...',
+  actions: [
+    RaqimBarButton(iconName: RaqimIcons.bell, dot: true, onTap: ...),
+    RaqimBarAvatar(label: 'أ', onTap: ...),
+  ],
+  cover: Stack(children: [
+    RaqimCoverBody(children: [...]),
+    const RaqimCoverCharacter(pose: RaqimPose.readRug),
+  ]),
+  slivers: [SliverToBoxAdapter(child: ConnectivityBanner()), ...],
+  bottomBar: compact ? const StudentDock(selectedIndex: 0) : null,
+);
+```
+- التبويبات ومساراتها في `lib/features/student/presentation/student_navigation.dart` (`studentTabs`، `studentDestinations`، `StudentDock`).
+- `bottomBar` يُوضع ملتصقًا بأسفل الشاشة (بلا حشوة من الإطار)؛ `RaqimDock` يوفّر حشوته الخاصة (12/10 + SafeArea).
+- اختبار قياس الشريط السفلي: `test/raqim_cover_scaffold_test.dart`.
+
 ## 4) قواعد الأداء
 - لا `setState` لكل إطار في الشاشات؛ استخدم `AnimatedBuilder`/`ValueListenableBuilder` حول أجزاء الغلاف/الخلفية فقط مع `child` مخزّن.
 - `RepaintBoundary` على الخلفية، ومكوّنات الحركة لا تشغّل Ticker عند `RaqimMotion.reduced`.

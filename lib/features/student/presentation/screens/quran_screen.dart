@@ -1,16 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/progress_bar.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../domain/models/student_models.dart';
 import '../../domain/quran_units.dart';
 import '../../domain/student_stats.dart';
+import '../student_navigation.dart';
 import '../student_shell.dart';
 import '../widgets/certificates_sheet.dart';
 import '../widgets/quran_map.dart';
@@ -53,6 +65,9 @@ class _QuranScreenState extends State<QuranScreen> {
 
   SectionMemo<List<Memorization>>? _memorizations;
   SectionMemo<List<Certificate>>? _certificates;
+  Future<StudentProfileModel>? _profile;
+  Future<_QuranCoverData>? _cover;
+  int _coverRevision = -1;
 
   @override
   void didChangeDependencies() {
@@ -61,6 +76,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final repo = StudentRepositoryScope.of(context);
     _memorizations = SectionMemo(repo.allMemorizations);
     _certificates = SectionMemo(repo.certificates);
+    _profile = repo.profile();
   }
 
   Future<void> _refresh() async {
@@ -81,17 +97,61 @@ class _QuranScreenState extends State<QuranScreen> {
     return (memorizations: memorizations, testedJuz: _testedJuz(certs));
   }
 
+  /// Cover chips: memorized pages + tested juz, reusing the same memos.
+  Future<_QuranCoverData> _loadCover() async {
+    final memorizations = await _memorizations!(_revision);
+    final certs = await _certificates!(_revision).then<List<Certificate>>(
+      (certs) => certs,
+      onError: (Object _, StackTrace _) => const <Certificate>[],
+    );
+    return (
+      pages: {for (final m in memorizations) m.page}.length,
+      testedJuz: _testedJuz(certs).length,
+    );
+  }
+
+  Future<_QuranCoverData> _coverData() {
+    final cached = _cover;
+    if (cached != null && _coverRevision == _revision) return cached;
+    _coverRevision = _revision;
+    return _cover = _loadCover();
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = StudentRepositoryScope.of(context);
-    return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
-          children: [
-            AsyncSection<QuranStats>(
+    final compact = ResponsiveScope.of(context).isCompact;
+    return RaqimCoverScaffold(
+      coverHeight: 260,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'القرآن',
+      actions: [
+        const ModeSwitcher(),
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات',
+          onTap: () => context.push('/my-progress/notifications'),
+        ),
+        FutureBuilder<StudentProfileModel>(
+          future: _profile,
+          builder: (context, snapshot) {
+            final name = snapshot.data?.name.trim() ?? '';
+            return RaqimBarAvatar(
+              label: name.isEmpty ? 'ع' : name.characters.first,
+              tooltip: 'الملف الشخصي',
+              onTap: () => context.push('/my-progress/profile'),
+            );
+          },
+        ),
+      ],
+      cover: _QuranCover(data: _coverData()),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 0,
+            child: AsyncSection<QuranStats>(
               cacheKey: 'student-quran-stats',
               cacheTtl: const Duration(seconds: 15),
               revision: _revision,
@@ -99,62 +159,315 @@ class _QuranScreenState extends State<QuranScreen> {
               skeleton: const _StatsSkeleton(),
               builder: (context, stats) => _StatsSection(stats: stats),
             ),
-            const SizedBox(height: 14),
-            const SectionHeader(icon: Icons.map_outlined, title: 'خريطة الحفظ'),
-            const SizedBox(height: 8),
-            AsyncSection<_QuranMapData>(
-              cacheKey: 'student-quran-map',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 60),
-              load: _loadMap,
-              skeleton: const SectionSkeleton(height: 240, lines: 1),
-              builder: (context, data) {
-                if (data.memorizations.isEmpty) {
-                  return const EmptyState(
-                    title: 'ابدأ رحلتك!',
-                    icon: Icons.rocket_launch,
-                    message: 'لم تسجّل أي صفحات بعد',
-                  );
-                }
-                return QuranMap(
-                  memorizations: data.memorizations,
-                  testedJuz: data.testedJuz,
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            const SectionHeader(
-              icon: Icons.emoji_events_outlined,
-              title: 'شهادات القرآن',
-            ),
-            const SizedBox(height: 10),
-            AsyncSection<List<Certificate>>(
-              cacheKey: 'student-quran-certificates',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 100),
-              load: () => _certificates!(_revision),
-              skeleton: const SectionSkeleton(height: 84, lines: 2),
-              builder: (context, certs) =>
-                  _CertificatesCard(certs: certs, testedJuz: _testedJuz(certs)),
-            ),
-            const SizedBox(height: 16),
-            const SectionHeader(icon: Icons.history, title: 'سجل التسميع'),
-            const SizedBox(height: 10),
-            AsyncSection<List<Memorization>>(
-              cacheKey: 'student-quran-tasmi',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 140),
-              load: () => _memorizations!(_revision),
-              skeleton: const SectionSkeleton(height: 60, lines: 1),
-              builder: (context, mems) => _TasmiCard(memorizations: mems),
-            ),
-            const SizedBox(height: 24),
-          ],
+          ),
         ),
-      ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: RaqimReveal(
+              index: 1,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader(
+                    icon: Icons.map_outlined,
+                    title: 'خريطة الحفظ',
+                  ),
+                  const SizedBox(height: 8),
+                  AsyncSection<_QuranMapData>(
+                    cacheKey: 'student-quran-map',
+                    cacheTtl: const Duration(seconds: 15),
+                    revision: _revision,
+                    delay: const Duration(milliseconds: 60),
+                    load: _loadMap,
+                    skeleton: const SectionSkeleton(height: 240, lines: 1),
+                    builder: (context, data) {
+                      if (data.memorizations.isEmpty) {
+                        return const EmptyState(
+                          title: 'ابدأ رحلتك!',
+                          icon: Icons.rocket_launch,
+                          message: 'لم تسجّل أي صفحات بعد',
+                        );
+                      }
+                      return QuranMap(
+                        memorizations: data.memorizations,
+                        testedJuz: data.testedJuz,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: RaqimReveal(
+              index: 2,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader(
+                    icon: Icons.emoji_events_outlined,
+                    title: 'شهادات القرآن',
+                  ),
+                  const SizedBox(height: 10),
+                  AsyncSection<List<Certificate>>(
+                    cacheKey: 'student-quran-certificates',
+                    cacheTtl: const Duration(seconds: 15),
+                    revision: _revision,
+                    delay: const Duration(milliseconds: 100),
+                    load: () => _certificates!(_revision),
+                    skeleton: const SectionSkeleton(height: 84, lines: 2),
+                    builder: (context, certs) => _CertificatesCard(
+                      certs: certs,
+                      testedJuz: _testedJuz(certs),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: RaqimReveal(
+              index: 3,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SectionHeader(
+                    icon: Icons.history,
+                    title: 'سجل التسميع',
+                  ),
+                  const SizedBox(height: 10),
+                  AsyncSection<List<Memorization>>(
+                    cacheKey: 'student-quran-tasmi',
+                    cacheTtl: const Duration(seconds: 15),
+                    revision: _revision,
+                    delay: const Duration(milliseconds: 140),
+                    load: () => _memorizations!(_revision),
+                    skeleton: const SectionSkeleton(height: 60, lines: 1),
+                    builder: (context, mems) =>
+                        _TasmiCard(memorizations: mems),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+      onRefresh: _refresh,
+      bottomBar: compact ? const StudentDock(selectedIndex: 1) : null,
+    );
+  }
+}
+
+// ── Cover (prototype b4-quran) ────────────────────────────────────────────
+
+typedef _QuranCoverData = ({int pages, int testedJuz});
+typedef _CoverChipData = ({String label, String icon});
+
+const String _coverTitle = 'القرآن الكريم';
+const String _coverHighlight = 'الكريم';
+const String _coverKicker = 'رحلتك مع كتاب الله';
+const String _coverSubtitle = 'كل صفحة تُسمّعها تقرّبك من الختم — تابع خريطتك.';
+
+enum _CoverTier { full, medium, compact }
+
+/// Cover stack: greeting + chips inside [RaqimCoverBody], with the reading
+/// character anchored at the bottom-start (`.cv-char`).
+class _QuranCover extends StatelessWidget {
+  const _QuranCover({required this.data});
+
+  final Future<_QuranCoverData> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        // Same padding as RaqimCoverBody (18, topInset + 74, 18, 30) but
+        // stretched to the whole cover so LayoutBuilder gets a bounded box.
+        // The inner view never scrolls; it only clips if the system text
+        // scale outgrows every tier.
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                child: FutureBuilder<_QuranCoverData>(
+                  future: data,
+                  builder: (context, snapshot) {
+                    final chips = _coverChips(snapshot.data);
+                    final tier = _coverTier(context, constraints, chips);
+                    return _QuranCoverContent(tier: tier, chips: chips);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.readStand,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم تقرأ',
+        ),
+      ],
+    );
+  }
+}
+
+List<_CoverChipData> _coverChips(_QuranCoverData? data) {
+  if (data == null) return const <_CoverChipData>[];
+  return <_CoverChipData>[
+    (
+      label: 'أجزاء مختبرة: ${data.testedJuz} من 30',
+      icon: RaqimIcons.checkCircle,
+    ),
+    (label: '${data.pages} صفحة محفوظة', icon: RaqimIcons.page),
+  ];
+}
+
+Size _measureText(
+  BuildContext context,
+  String text,
+  TextStyle style, {
+  double maxWidth = double.infinity,
+  int maxLines = 1,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.rtl,
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: maxLines,
+  )..layout(maxWidth: maxWidth);
+  final size = Size(painter.width, painter.height);
+  painter.dispose();
+  return size;
+}
+
+/// Picks how much of the prototype cover fits in the height left below the
+/// top inset: full (kicker + title + subtitle + chips), medium (no subtitle)
+/// or compact (one title line + one chip).
+_CoverTier _coverTier(
+  BuildContext context,
+  BoxConstraints constraints,
+  List<_CoverChipData> chips,
+) {
+  final width = constraints.maxWidth;
+  final height = constraints.maxHeight;
+  final scaler = MediaQuery.textScalerOf(context);
+  final narrow =
+      MediaQuery.sizeOf(context).width < 360 || scaler.scale(10) > 11.5;
+  if (narrow) return _CoverTier.compact;
+
+  final kicker = _measureText(
+    context,
+    _coverKicker,
+    RaqimType.styleOf(RaqimType.label, color: Colors.white),
+  );
+  final title = _measureText(
+    context,
+    _coverTitle,
+    RaqimType.styleOf(
+      RaqimType.h1,
+      color: Colors.white,
+    ).copyWith(fontWeight: FontWeight.w800),
+  );
+  // The hello title has no maxLines; switch to the FittedBox title instead of
+  // letting it wrap under the chips.
+  if (title.width > width) return _CoverTier.compact;
+
+  final subtitle = _measureText(
+    context,
+    _coverSubtitle,
+    RaqimType.styleOf(
+      RaqimType.bodySm,
+      color: Colors.white,
+    ).copyWith(fontWeight: FontWeight.w500),
+    maxWidth: 220,
+    maxLines: 2,
+  );
+  final chipStyle = RaqimType.styleOf(
+    RaqimType.caption,
+    color: Colors.white,
+  ).copyWith(fontWeight: FontWeight.w800);
+  var rows = 1;
+  var used = 0.0;
+  for (final c in chips) {
+    // Padding 20 + icon 13 + gap 5, as in RaqimCoverChip.
+    final chipWidth = _measureText(context, c.label, chipStyle).width + 38;
+    if (used > 0 && used + 6 + chipWidth > width) {
+      rows++;
+      used = chipWidth;
+    } else {
+      used += (used > 0 ? 6 : 0) + chipWidth;
+    }
+  }
+  final chipsHeight = chips.isEmpty ? 0.0 : 10 + rows * 30 + (rows - 1) * 6;
+  final fullHeight = kicker.height + 2 + title.height + 3 + subtitle.height;
+  final mediumHeight = kicker.height + 2 + title.height;
+  const slack = 10.0;
+
+  if (height >= fullHeight + chipsHeight + slack) return _CoverTier.full;
+  if (height >= mediumHeight + chipsHeight + slack) return _CoverTier.medium;
+  return _CoverTier.compact;
+}
+
+class _QuranCoverContent extends StatelessWidget {
+  const _QuranCoverContent({required this.tier, required this.chips});
+
+  final _CoverTier tier;
+  final List<_CoverChipData> chips;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(_CoverChipData c) =>
+        RaqimCoverChip(label: c.label, iconName: c.icon);
+
+    if (tier == _CoverTier.compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: const RaqimCoverHello(
+              title: _coverTitle,
+              highlight: _coverHighlight,
+            ),
+          ),
+          if (chips.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: chip(chips.first),
+            ),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        RaqimCoverHello(
+          title: _coverTitle,
+          highlight: _coverHighlight,
+          kicker: _coverKicker,
+          kickerIcon: RaqimIcons.book,
+          subtitle: tier == _CoverTier.full ? _coverSubtitle : null,
+        ),
+        if (chips.isNotEmpty)
+          RaqimCoverChips(children: [for (final c in chips) chip(c)]),
+      ],
     );
   }
 }

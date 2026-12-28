@@ -1167,7 +1167,8 @@ void mainFlow() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Student shell: welcome identity on top, page title below', (
+  testWidgets('Student shell adds only the rail on wide windows, and no '
+      'chrome on compact ones (root screens own their cover frame)', (
     tester,
   ) async {
     final repos = await _flowRepos();
@@ -1179,7 +1180,8 @@ void mainFlow() {
           routes: [
             GoRoute(
               path: '/my-progress',
-              builder: (context, state) => const SizedBox.expand(),
+              builder: (context, state) =>
+                  const Center(child: Text('محتوى الشاشة الجذرية')),
             ),
             GoRoute(
               path: '/my-progress/profile',
@@ -1189,24 +1191,39 @@ void mainFlow() {
         ),
       ],
     );
-    await tester.pumpWidget(
-      AdminRepositoryScope(
-        repository: repos.admin,
-        child: StudentRepositoryScope(
-          repository: repos.student,
-          child: MaterialApp.router(
-            theme: AppTheme.light(),
-            routerConfig: router,
-          ),
+    Widget app() => AdminRepositoryScope(
+      repository: repos.admin,
+      child: StudentRepositoryScope(
+        repository: repos.student,
+        child: MaterialApp.router(
+          theme: AppTheme.light(),
+          routerConfig: router,
         ),
       ),
     );
-    await tester.pumpAndSettle();
 
-    expect(find.textContaining('عبد الرحمن'), findsWidgets);
-    expect(find.text('أهلاً بك'), findsNothing);
-    // The current tab title is rendered below the AppBar (plus the nav label).
-    expect(find.text('دوراتي'), findsNWidgets(2));
+    // Wide: rail with the five student destinations, no legacy AppBar.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('محتوى الشاشة الجذرية'), findsOneWidget);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(AppBar), findsNothing);
+    for (final label in const ['دوراتي', 'القرآن', 'التحصيل', 'حلقاتي', 'الملف']) {
+      expect(find.text(label), findsWidgets, reason: label);
+    }
+    expect(tester.takeException(), isNull);
+
+    // Compact: the shell adds no AppBar, heading or dock of its own.
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(find.text('محتوى الشاشة الجذرية'), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

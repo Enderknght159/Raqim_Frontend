@@ -305,21 +305,20 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
               left: 0,
               right: 0,
               bottom: 0,
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(12, 0, 12, 10 + media.bottom),
-                child: _buildHiding(
-                  reduced: reduced,
-                  child: _BarEntrance(
-                    controller: _dockCtl,
-                    durationMs: 620,
-                    offsetY: 34,
-                    scaleFrom: 0.94,
-                    child: bottomBar,
-                  ),
-                  hiddenFraction: _dockTravel,
-                  slideDuration: _dockHideDuration,
-                  fadeDuration: _dockFadeDuration,
+              // Flush: the bottom bar brings its own insets (`RaqimDock` pads
+              // itself 12 / 10 + safe area, matching `.pa-dockwrap`).
+              child: _buildHiding(
+                reduced: reduced,
+                child: _BarEntrance(
+                  controller: _dockCtl,
+                  durationMs: 620,
+                  offsetY: 34,
+                  scaleFrom: 0.94,
+                  child: bottomBar,
                 ),
+                hiddenFraction: _dockTravel,
+                slideDuration: _dockHideDuration,
+                fadeDuration: _dockFadeDuration,
               ),
             ),
           if (fab != null)

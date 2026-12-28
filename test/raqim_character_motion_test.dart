@@ -16,6 +16,12 @@ List<List<double>> _matrices(WidgetTester tester) => tester
     .toList();
 
 void main() {
+  // The infinite ambient loops (sway/float/bob) are off under the widget-test
+  // binding by default so `pumpAndSettle` on screens with a cover character
+  // terminates; this motion suite opts back in.
+  setUp(() => RaqimCharacter.debugAmbientLoopsInTests = true);
+  tearDown(() => RaqimCharacter.debugAmbientLoopsInTests = false);
+
   group('RaqimCharacter', () {
     testWidgets('static character keeps the bare SVG and schedules no frames', (
       tester,
