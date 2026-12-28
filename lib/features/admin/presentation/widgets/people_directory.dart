@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/responsive_grid.dart';
-import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../shared/permissions.dart';
 import '../../domain/admin_models.dart';
@@ -188,32 +189,10 @@ class _AdminPeopleTeamsPaneState extends State<AdminPeopleTeamsPane> {
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 0),
-          child: SectionHeader(
-            icon: Icons.hub_outlined,
-            title: 'الحلقات',
-            trailing: _canEdit
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextButton.icon(
-                        key: const Key('teams-create'),
-                        onPressed: _createTeam,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('حلقة جديدة'),
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 44),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                      ),
-                      IconButton(
-                        key: const Key('teams-types'),
-                        tooltip: 'أنواع الحلقات',
-                        onPressed: _manageTypes,
-                        icon: const Icon(Icons.category_outlined, size: 20),
-                      ),
-                    ],
-                  )
-                : null,
+          child: _TeamsHeader(
+            canEdit: _canEdit,
+            onCreate: _createTeam,
+            onManageTypes: _manageTypes,
           ),
         ),
         AsyncSection<List<AdminContentItem>>(
@@ -316,6 +295,88 @@ class _AdminPeopleTeamsPaneState extends State<AdminPeopleTeamsPane> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Teams header: same look as `SectionHeader` (icon tile + title + trailing)
+/// but the trailing actions switch to icon-only buttons below 380 px or at
+/// large text scales, so the row never overflows at 320 px / 1.3 text scale.
+/// Keys, tooltips, texts and callbacks are unchanged.
+class _TeamsHeader extends StatelessWidget {
+  const _TeamsHeader({
+    required this.canEdit,
+    required this.onCreate,
+    required this.onManageTypes,
+  });
+
+  final bool canEdit;
+  final VoidCallback onCreate;
+  final VoidCallback onManageTypes;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final compact =
+            constraints.maxWidth < 380 || scaler.scale(14) > 14 * 1.15;
+        return Row(
+          children: [
+            const IconTile(icon: Icons.hub_outlined, size: 36, iconSize: 18),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'الحلقات',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(
+                  RaqimType.title,
+                  color: tokens.textPrimary,
+                ),
+              ),
+            ),
+            if (canEdit)
+              if (compact) ...[
+                IconButton(
+                  key: const Key('teams-create'),
+                  tooltip: 'حلقة جديدة',
+                  onPressed: onCreate,
+                  icon: const Icon(Icons.add, size: 20),
+                ),
+                IconButton(
+                  key: const Key('teams-types'),
+                  tooltip: 'أنواع الحلقات',
+                  onPressed: onManageTypes,
+                  icon: const Icon(Icons.category_outlined, size: 20),
+                ),
+              ] else
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextButton.icon(
+                      key: const Key('teams-create'),
+                      onPressed: onCreate,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('حلقة جديدة'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('teams-types'),
+                      tooltip: 'أنواع الحلقات',
+                      onPressed: onManageTypes,
+                      icon: const Icon(Icons.category_outlined, size: 20),
+                    ),
+                  ],
+                ),
+          ],
+        );
+      },
     );
   }
 }
@@ -557,7 +618,7 @@ class TeacherTile extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: tokens.accentMatn.withValues(alpha: 0.15),
+            backgroundColor: tokens.infoTint,
             child: Text(
               initial,
               style: TextStyle(

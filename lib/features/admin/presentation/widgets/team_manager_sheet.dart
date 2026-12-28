@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/sheet_search_field.dart';
@@ -234,7 +236,12 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     if (_loading) {
-      return const AppLoadingView();
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: AppLoadingView(compact: true),
+        ),
+      );
     }
     return DraggableScrollableSheet(
       expand: false,
@@ -251,18 +258,27 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                     children: [
                       Text(
                         widget.team.name,
-                        style: Theme.of(context).textTheme.titleLarge,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.h3,
+                          color: tokens.textPrimary,
+                        ),
                       ),
                       Text(
                         '${widget.team.typeName} · '
                         '${_teacherName.isEmpty ? 'بلا معلم' : _teacherName}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
                           color: tokens.textMuted,
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 StatusBadge(
                   label: '${_members.length} طالب',
                   color: tokens.infoLight,
@@ -274,17 +290,19 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: InkWell(
-              borderRadius: BorderRadius.circular(tokens.radiusSmall),
+              borderRadius: BorderRadius.circular(RaqimRadii.md),
               onTap: _editTeacher,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
                 ),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: tokens.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  border: Border.all(color: tokens.borderStructural),
+                  shape: RaqimRadii.squircle(
+                    RaqimRadii.md,
+                    side: BorderSide(color: tokens.borderStructural),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -299,14 +317,17 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                         _teacherName.isEmpty
                             ? 'تعيين معلم للحلقة'
                             : 'المعلم: $_teacherName',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
                           color: _teacherName.isEmpty
                               ? tokens.textMuted
                               : tokens.textPrimary,
-                        ),
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     Icon(
                       Icons.edit_outlined,
                       size: 18,
@@ -378,7 +399,15 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                           onRetry: () => _searchStudents(reset: true),
                         )
                       : _candidates.isEmpty
-                      ? const Center(child: Text('لا نتائج'))
+                      ? Center(
+                          child: Text(
+                            'لا نتائج',
+                            style: RaqimType.styleOf(
+                              RaqimType.body,
+                              color: tokens.textMuted,
+                            ),
+                          ),
+                        )
                       : ListView.builder(
                           controller: controller,
                           itemCount:
@@ -423,7 +452,15 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                           },
                         )
                 : _visibleMembers.isEmpty
-                ? const Center(child: Text('لا نتائج'))
+                ? Center(
+                    child: Text(
+                      'لا نتائج',
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
+                        color: tokens.textMuted,
+                      ),
+                    ),
+                  )
                 : ListView.builder(
                     controller: controller,
                     itemCount: _visibleMembers.length,
@@ -561,7 +598,10 @@ class _TeacherPickerSheetState extends State<_TeacherPickerSheet> {
               children: [
                 Text(
                   'معلم الحلقة',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: tokens.textPrimary,
+                  ),
                 ),
                 const Spacer(),
                 if (canCreate)
@@ -623,13 +663,13 @@ class _TeacherPickerSheetState extends State<_TeacherPickerSheet> {
                   contentPadding: EdgeInsets.zero,
                   leading: CircleAvatar(
                     radius: 16,
-                    backgroundColor: tokens.accentMatn.withValues(alpha: 0.15),
+                    backgroundColor: tokens.infoTint,
                     child: Text(
                       c.displayName.characters.first,
-                      style: TextStyle(
-                        color: tokens.accentMatn,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.info,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
                   title: Text(c.displayName),

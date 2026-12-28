@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../student/domain/models/student_models.dart';
 
@@ -34,11 +35,27 @@ class AttendanceStatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final color = switch (category) {
-      AttendanceCategory.early => tokens.brandText,
-      AttendanceCategory.onTime => tokens.infoLight,
-      AttendanceCategory.late => tokens.dangerText,
-      AttendanceCategory.absent => tokens.textMuted,
+    final (color, tint, border) = switch (category) {
+      AttendanceCategory.early => (
+        tokens.brandText,
+        tokens.brandTint,
+        tokens.brandBorder,
+      ),
+      AttendanceCategory.onTime => (
+        tokens.infoLight,
+        tokens.infoTint,
+        AppColors.line2,
+      ),
+      AttendanceCategory.late => (
+        tokens.dangerText,
+        AppColors.dangerTint,
+        tokens.danger,
+      ),
+      AttendanceCategory.absent => (
+        tokens.textMuted,
+        tokens.surfaceSubtle,
+        AppColors.line2,
+      ),
     };
     final label = labelOf(category);
     final icon = iconOf(category);
@@ -55,9 +72,9 @@ class AttendanceStatusChip extends StatelessWidget {
             vertical: dense ? 3 : 5,
           ),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.11),
+            color: tint,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: color.withValues(alpha: 0.3)),
+            border: Border.all(color: border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

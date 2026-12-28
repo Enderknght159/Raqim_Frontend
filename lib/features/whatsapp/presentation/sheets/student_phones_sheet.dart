@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'package:raqim/core/icons/raqim_icons.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
+import 'package:raqim/core/widgets/icon_tile.dart';
 import 'package:raqim/features/admin/data/admin_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_recipient_resolver.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 import 'package:raqim/features/whatsapp/presentation/widgets/whatsapp_action.dart';
 
 Future<void> showStudentPhonesSheet(
@@ -91,18 +95,11 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: WhatsAppColors.tint,
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: WhatsAppColors.border),
-                  ),
-                  child: const Icon(
-                    Icons.chat_bubble_outline,
-                    size: 20,
-                    color: WhatsAppColors.dark,
-                  ),
+                const IconTile(
+                  iconName: RaqimIcons.chat,
+                  color: AppColors.greenDeep,
+                  size: 40,
+                  iconSize: 20,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -110,9 +107,9 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    style: RaqimType.styleOf(
+                      RaqimType.h3,
                       color: tokens.textPrimary,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -186,10 +183,10 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                style: RaqimType.styleOf(
+                  RaqimType.body,
                   color: tokens.textPrimary,
-                  fontWeight: FontWeight.w800,
-                ),
+                ).copyWith(fontWeight: FontWeight.w800),
               ),
             if (teamNames.isNotEmpty)
               Padding(
@@ -198,12 +195,13 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
                   teamNames,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ),
-            const SizedBox(height: 2),
+            const SizedBox(height: 4),
           ],
           if (phones.isEmpty)
             Padding(
@@ -216,53 +214,90 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
                     color: tokens.textMuted,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'لا يوجد رقم',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+                  Expanded(
+                    child: Text(
+                      'لا يوجد رقم',
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textMuted,
+                      ),
+                    ),
                   ),
                 ],
               ),
             )
           else
             for (final phone in phones)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  phone.label == WhatsAppPhoneBook.studentLabel
-                      ? Icons.school_outlined
-                      : Icons.person_outline,
-                  size: 20,
-                  color: tokens.textSecondary,
-                ),
-                title: Text(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _phoneRow(context, tokens, phone),
+              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _phoneRow(
+    BuildContext context,
+    AppTokens tokens,
+    WhatsAppPhone phone,
+  ) {
+    final isStudent = phone.label == WhatsAppPhoneBook.studentLabel;
+    return Container(
+      padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 6, bottom: 6),
+      decoration: ShapeDecoration(
+        color: tokens.surfaceCard,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.md,
+          side: BorderSide(color: tokens.borderStructural, width: 1.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconTile(
+            icon: isStudent ? Icons.school_outlined : Icons.person_outline,
+            color: isStudent ? AppColors.greenDeep : AppColors.teal,
+            size: 36,
+            iconSize: 18,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   phone.e164,
                   textDirection: TextDirection.ltr,
                   softWrap: true,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
                     color: tokens.textPrimary,
-                    fontWeight: FontWeight.w700,
+                  ).copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: RaqimType.tabularFigures,
                   ),
                 ),
-                subtitle: Text(
+                Text(
                   phone.isPrimary ? '${phone.label} · أساسي' : phone.label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: tokens.textMuted,
+                  ),
                 ),
-                trailing: WhatsAppAction(
-                  phone: phone.e164,
-                  text: (widget.message?.isEmpty ?? true)
-                      ? null
-                      : widget.message,
-                  iconOnly: true,
-                  tooltip: 'فتح واتساب',
-                  launcher: widget.launcher,
-                  defaultCountryCode: '+963',
-                ),
-              ),
+              ],
+            ),
+          ),
+          WhatsAppAction(
+            phone: phone.e164,
+            text: (widget.message?.isEmpty ?? true) ? null : widget.message,
+            iconOnly: true,
+            tooltip: 'فتح واتساب',
+            launcher: widget.launcher,
+            defaultCountryCode: '+963',
+          ),
         ],
       ),
     );
@@ -278,9 +313,7 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
           Text(
             label,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(RaqimType.bodySm, color: tokens.textMuted),
           ),
         ],
       ),

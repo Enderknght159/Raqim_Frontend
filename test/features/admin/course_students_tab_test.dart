@@ -624,7 +624,15 @@ void main() {
     expect(find.text('بلال'), findsOneWidget);
     // No invented attendance/pages/juz values.
     expect(find.textContaining('حضر'), findsNothing);
-    expect(find.textContaining('صفحة'), findsNothing);
+    // The prototype bar subtitle is «صفحة الدورة»; only the sheet body must
+    // stay free of invented page values.
+    expect(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.textContaining('صفحة'),
+      ),
+      findsNothing,
+    );
 
     await tester.tap(find.byIcon(Icons.sort));
     await tester.pumpAndSettle();

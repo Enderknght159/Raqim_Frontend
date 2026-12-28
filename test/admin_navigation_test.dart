@@ -168,8 +168,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AdminPeopleSwitcher), findsOneWidget);
-    // AppBar title + destination label + switcher segment (two segments only).
-    expect(find.text('الطلاب'), findsNWidgets(3));
+    // Rail destination label + switcher segment (the prototype cover title is
+    // «الطلاب والحلقات», so no third exact «الطلاب» label).
+    expect(find.text('الطلاب'), findsNWidgets(2));
     expect(find.text('الحلقات'), findsOneWidget);
     expect(find.text('المدرسون'), findsNothing);
   });
@@ -182,7 +183,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AdminPeopleSwitcher), findsOneWidget);
-    expect(find.text('الطلاب'), findsNWidgets(3));
+    expect(find.text('الطلاب'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -271,9 +272,9 @@ void main() {
     await tester.pumpWidget(_app(repos, '/admin/students', auth: cubit));
     await tester.pumpAndSettle();
 
-    // AppBar title + destination label; no teams permission → a single group
-    // never renders a redundant switcher.
-    expect(find.text('الطلاب'), findsNWidgets(2));
+    // Rail destination label only; no teams permission → a single group never
+    // renders a redundant switcher.
+    expect(find.text('الطلاب'), findsOneWidget);
     expect(find.byType(AdminPeopleSwitcher), findsNothing);
     expect(find.text('الحلقات'), findsNothing);
     expect(find.byType(TextField), findsOneWidget);

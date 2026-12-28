@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -21,6 +22,7 @@ class ExcelExportTab extends StatefulWidget {
     required this.entities,
     this.pollInterval = const Duration(milliseconds: 800),
     this.pollTimeout = const Duration(seconds: 60),
+    this.sliver = false,
   });
 
   final ExcelRepository repository;
@@ -28,6 +30,10 @@ class ExcelExportTab extends StatefulWidget {
   final List<ExcelEntity> entities;
   final Duration pollInterval;
   final Duration pollTimeout;
+
+  /// When true, renders a sliver for [RaqimCoverScaffold]'s CustomScrollView
+  /// instead of an independent [ListView].
+  final bool sliver;
 
   @override
   State<ExcelExportTab> createState() => _ExcelExportTabState();
@@ -317,161 +323,164 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
 
   @override
   Widget build(BuildContext context) {
+    final children = _buildChildren(context);
+    if (widget.sliver) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: children);
+  }
+
+  /// Prototype `s4-excel` export card: «نوع التصدير» → entity/filters →
+  /// «تصدير xlsx», followed by the result, the «التصدير الآمن» banner and the
+  /// export history.
+  List<Widget> _buildChildren(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const SectionHeader(
-                icon: Icons.file_download_outlined,
-                title: 'تصدير البيانات',
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'اختر نسخة شاملة لكل بيانات المسجد، أو كيانًا محددًا لتصديره إلى ملف Excel.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(color: tokens.textSecondary),
-              ),
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'نوع التصدير',
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ExcelChoiceTile(
+                  key: const ValueKey('export-scope-full'),
+                  label: 'نسخة شاملة (كل الكيانات + التدقيق)',
+                  icon: Icons.inventory_2_outlined,
+                  selected: _scope == ExportJob.scopeFull,
+                  onTap: _busy
+                      ? null
+                      : () => _selectScope(ExportJob.scopeFull),
+                ),
+                ExcelChoiceTile(
+                  key: const ValueKey('export-scope-entity'),
+                  label: 'كيان محدد',
+                  icon: Icons.table_chart_outlined,
+                  selected: _scope == ExportJob.scopeEntity,
+                  onTap: _busy
+                      ? null
+                      : () => _selectScope(ExportJob.scopeEntity),
+                ),
+              ],
+            ),
+            if (_scope == ExportJob.scopeEntity) ...[
               const SizedBox(height: 14),
               Text(
-                'نوع التصدير',
+                'الكيان',
                 style: Theme.of(
                   context,
                 ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ExcelChoiceTile(
-                    key: const ValueKey('export-scope-full'),
-                    label: 'نسخة شاملة',
-                    icon: Icons.inventory_2_outlined,
-                    selected: _scope == ExportJob.scopeFull,
-                    onTap: _busy
-                        ? null
-                        : () => _selectScope(ExportJob.scopeFull),
-                  ),
-                  ExcelChoiceTile(
-                    key: const ValueKey('export-scope-entity'),
-                    label: 'كيان محدد',
-                    icon: Icons.table_chart_outlined,
-                    selected: _scope == ExportJob.scopeEntity,
-                    onTap: _busy
-                        ? null
-                        : () => _selectScope(ExportJob.scopeEntity),
-                  ),
-                ],
+              ExcelEntityPicker(
+                entities: widget.entities,
+                mode: ExcelEntityPickerMode.export,
+                selectedKey: _entityKey,
+                onSelected: _selectEntity,
+                keyPrefix: 'export',
               ),
-              if (_scope == ExportJob.scopeEntity) ...[
+              if (_entityKey == 'students') ...[
                 const SizedBox(height: 14),
                 Text(
-                  'الكيان',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+                  'فلتر الطلاب',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 6),
-                ExcelEntityPicker(
-                  entities: widget.entities,
-                  mode: ExcelEntityPickerMode.export,
-                  selectedKey: _entityKey,
-                  onSelected: _selectEntity,
-                  keyPrefix: 'export',
-                ),
-                if (_entityKey == 'students') ...[
-                  const SizedBox(height: 14),
-                  Text(
-                    'فلتر الطلاب',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ExcelChoiceTile(
+                      key: const ValueKey('export-active-all'),
+                      label: 'الكل',
+                      selected: _activeFilter == null,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _activeFilter = null),
                     ),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ExcelChoiceTile(
-                        key: const ValueKey('export-active-all'),
-                        label: 'الكل',
-                        selected: _activeFilter == null,
-                        onTap: _busy
-                            ? null
-                            : () => setState(() => _activeFilter = null),
-                      ),
-                      ExcelChoiceTile(
-                        key: const ValueKey('export-active-true'),
-                        label: 'النشطون فقط',
-                        selected: _activeFilter == 1,
-                        onTap: _busy
-                            ? null
-                            : () => setState(() => _activeFilter = 1),
-                      ),
-                      ExcelChoiceTile(
-                        key: const ValueKey('export-active-false'),
-                        label: 'غير النشطين فقط',
-                        selected: _activeFilter == 0,
-                        onTap: _busy
-                            ? null
-                            : () => setState(() => _activeFilter = 0),
-                      ),
-                    ],
-                  ),
-                ],
-                if (_entityKey == 'sessions') ...[
-                  const SizedBox(height: 14),
-                  TextField(
-                    key: const ValueKey('export-course-id'),
-                    controller: _courseId,
-                    enabled: !_busy,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'معرّف الدورة (اختياري)',
-                      helperText:
-                          'اتركه فارغًا لتصدير جلسات جميع الدورات، أو أدخل رقم الدورة.',
-                      prefixIcon: Icon(Icons.filter_alt_outlined),
+                    ExcelChoiceTile(
+                      key: const ValueKey('export-active-true'),
+                      label: 'النشطون فقط',
+                      selected: _activeFilter == 1,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _activeFilter = 1),
                     ),
-                  ),
-                ],
-              ],
-              const SizedBox(height: 16),
-              AppButton(
-                key: const ValueKey('export-submit'),
-                label: _busy ? 'جارٍ تجهيز التصدير…' : 'تصدير',
-                icon: Icons.download_outlined,
-                loading: _busy,
-                onPressed: _busy ? null : _runExport,
-              ),
-              if (_busy) ...[
-                const SizedBox(height: 12),
-                ExcelProgressLine(label: _busyLabel),
-              ],
-              if (_exportError != null) ...[
-                const SizedBox(height: 12),
-                ExcelInlineError(
-                  key: const ValueKey('export-error'),
-                  message: _exportError!,
-                  retryKey: const ValueKey('export-retry'),
-                  onRetry: _busy ? null : _runExport,
+                    ExcelChoiceTile(
+                      key: const ValueKey('export-active-false'),
+                      label: 'غير النشطين فقط',
+                      selected: _activeFilter == 0,
+                      onTap: _busy
+                          ? null
+                          : () => setState(() => _activeFilter = 0),
+                    ),
+                  ],
                 ),
               ],
-              if (_lastJob != null && !_busy) ...[
-                const SizedBox(height: 12),
-                _buildResult(context, tokens, _lastJob!),
+              if (_entityKey == 'sessions') ...[
+                const SizedBox(height: 14),
+                TextField(
+                  key: const ValueKey('export-course-id'),
+                  controller: _courseId,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'معرّف الدورة (اختياري)',
+                    helperText:
+                        'اتركه فارغًا لتصدير جلسات جميع الدورات، أو أدخل رقم الدورة.',
+                    prefixIcon: Icon(Icons.filter_alt_outlined),
+                  ),
+                ),
               ],
             ],
-          ),
+            const SizedBox(height: 12),
+            AppButton(
+              key: const ValueKey('export-submit'),
+              label: _busy ? 'جارٍ تجهيز التصدير…' : 'تصدير xlsx',
+              icon: Icons.download_outlined,
+              loading: _busy,
+              onPressed: _busy ? null : _runExport,
+            ),
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              ExcelProgressLine(label: _busyLabel),
+            ],
+            if (_exportError != null) ...[
+              const SizedBox(height: 12),
+              ExcelInlineError(
+                key: const ValueKey('export-error'),
+                message: _exportError!,
+                retryKey: const ValueKey('export-retry'),
+                onRetry: _busy ? null : _runExport,
+              ),
+            ],
+            if (_lastJob != null && !_busy) ...[
+              const SizedBox(height: 12),
+              _buildResult(context, tokens, _lastJob!),
+            ],
+          ],
         ),
-        const SizedBox(height: 16),
-        _buildHistory(context),
-      ],
-    );
+      ),
+      const SizedBox(height: 12),
+      const _ExportSafetyBanner(),
+      const SizedBox(height: 16),
+      _buildHistory(context),
+    ];
   }
 
   Widget _buildResult(BuildContext context, AppTokens tokens, ExportJob job) {
@@ -763,5 +772,49 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
       return (Icons.hourglass_empty, exportStatusAr(job.status), ExcelTone.warning);
     }
     return (Icons.info_outline, exportStatusAr(job.status), ExcelTone.neutral);
+  }
+}
+
+/// Prototype `.r-banner` «التصدير الآمن» note under the export card.
+class _ExportSafetyBanner extends StatelessWidget {
+  const _ExportSafetyBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return AppCard(
+      key: const ValueKey('export-safety-banner'),
+      color: tokens.infoTint,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, size: 18, color: tokens.info),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'التصدير الآمن',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'النسخة الشاملة تتضمن كل الكيانات وصور الطلاب والتدقيق — بلا كلمات مرور. الملفات الكبيرة تُبنى كمهمة وتُحمَّل برابط ينتهي بعد المهلة.',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:raqim/core/icons/raqim_icons.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
+import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/credentials_api.dart';
 import 'package:raqim/features/whatsapp/data/credentials_message_builder.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_recipient.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 
 typedef CredentialsSend = void Function(List<WhatsAppRecipient> recipients);
 
@@ -188,12 +193,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          0,
-          20,
-          24 + MediaQuery.viewInsetsOf(context).bottom,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -213,29 +213,31 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                     horizontal: 10,
                     vertical: 8,
                   ),
-                  decoration: BoxDecoration(
-                    color: tokens.danger.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(
-                      color: tokens.danger.withValues(alpha: 0.3),
+                  decoration: ShapeDecoration(
+                    color: AppColors.dangerTint,
+                    shape: RaqimRadii.squircle(
+                      RaqimRadii.md,
+                      side: const BorderSide(
+                        color: AppColors.danger,
+                        width: 1.2,
+                      ),
                     ),
                   ),
                   child: Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.info_outline,
                         size: 16,
-                        color: tokens.dangerText,
+                        color: AppColors.danger,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           blockReason,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: tokens.dangerText,
-                                fontWeight: FontWeight.w700,
-                              ),
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: tokens.dangerText,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -245,9 +247,8 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
               ],
               AppButton(
                 key: const Key('credentials-send'),
-                label:
-                    'إرسال عبر واتساب (${preview.groups.length})',
-                icon: Icons.chat_bubble_outline,
+                label: 'إرسال عبر واتساب (${preview.groups.length})',
+                iconName: RaqimIcons.whatsapp,
                 onPressed: blockReason == null ? _send : null,
               ),
             ],
@@ -261,18 +262,11 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
     final mosque = widget.mosqueName.trim();
     return Row(
       children: [
-        Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: WhatsAppColors.tint,
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-            border: Border.all(color: WhatsAppColors.border),
-          ),
-          child: const Icon(
-            Icons.key_outlined,
-            size: 20,
-            color: WhatsAppColors.dark,
-          ),
+        const IconTile(
+          iconName: RaqimIcons.key,
+          color: AppColors.greenDeep,
+          size: 40,
+          iconSize: 20,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -284,9 +278,9 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                 CredentialStrings.title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                style: RaqimType.styleOf(
+                  RaqimType.h3,
                   color: tokens.textPrimary,
-                  fontWeight: FontWeight.w800,
                 ),
               ),
               if (mosque.isNotEmpty)
@@ -294,9 +288,10 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   mosque,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textMuted,
+                  ),
                 ),
             ],
           ),
@@ -332,16 +327,16 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
             Text(
               credentialsErrorMessage(error),
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
                 color: tokens.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
             AppButton(
               key: const Key('credentials-retry'),
               label: 'إعادة المحاولة',
-              icon: Icons.refresh,
+              iconName: RaqimIcons.refresh,
               expand: false,
               onPressed: _load,
             ),
@@ -366,9 +361,10 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
             Text(
               CredentialsMessageBuilder.noRecipientsNotice,
               textAlign: TextAlign.center,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: tokens.textMuted,
+              ),
             ),
           ],
         ),
@@ -382,9 +378,10 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
         children: [
           Text(
             'ستُرسل رسالة واحدة لكل رقم ولي أمر تضم جميع أبنائه.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: tokens.textMuted,
+            ),
           ),
           const SizedBox(height: 4),
           Row(
@@ -400,9 +397,10 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   textDirection: _appLink.startsWith('http')
                       ? TextDirection.ltr
                       : null,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.info),
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: tokens.info,
+                  ),
                 ),
               ),
             ],
@@ -416,9 +414,9 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
             const SizedBox(height: 4),
             Text(
               'مستبعدون (${preview.excluded.length})',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              style: RaqimType.styleOf(
+                RaqimType.title,
                 color: tokens.textPrimary,
-                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 6),
@@ -437,16 +435,18 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
   ) {
     return AppCard(
       key: ValueKey('credentials-group-${group.phoneE164}'),
+      radius: RaqimRadii.md,
+      borderColor: AppColors.line2,
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.phone_iphone,
                 size: 18,
-                color: WhatsAppColors.dark,
+                color: AppColors.greenDeep,
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -454,22 +454,28 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   group.displayPhone,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  textDirection: TextDirection.ltr,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
                     color: tokens.textPrimary,
+                  ).copyWith(
                     fontWeight: FontWeight.w800,
+                    fontFeatures: RaqimType.tabularFigures,
                   ),
                 ),
               ),
+              const SizedBox(width: 6),
               Text(
                 '${group.students.length} أبناء',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: tokens.textMuted,
+                ),
               ),
             ],
           ),
           for (final student in group.students) ...[
-            Divider(height: 14, color: tokens.borderStructural),
+            const Divider(height: 14, color: AppColors.borderStructural),
             _studentRow(context, tokens, student),
           ],
         ],
@@ -494,10 +500,10 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
             Expanded(
               child: Text(
                 student.name.trim().isEmpty ? '—' : student.name.trim(),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
                   color: tokens.textPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
+                ).copyWith(fontWeight: FontWeight.w800),
               ),
             ),
           ],
@@ -505,19 +511,20 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
         const SizedBox(height: 4),
         Text(
           'اسم المستخدم: ${student.username.trim().isEmpty ? '—' : student.username.trim()}',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+          style: RaqimType.styleOf(
+            RaqimType.bodySm,
+            color: tokens.textSecondary,
+          ),
         ),
         if (student.hasDefaultPassword) ...[
           const SizedBox(height: 2),
           Text(
             'كلمة المرور: ${password ?? '—'}',
             key: ValueKey('credentials-password-${student.studentId}'),
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
               color: tokens.textPrimary,
-              fontWeight: FontWeight.w700,
-            ),
+            ).copyWith(fontWeight: FontWeight.w800),
           ),
         ] else ...[
           const SizedBox(height: 6),
@@ -526,26 +533,11 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Container(
+              StatusBadge(
                 key: ValueKey('credentials-changed-${student.studentId}'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: tokens.danger.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  border: Border.all(
-                    color: tokens.danger.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: Text(
-                  'كلمة المرور مغيّرة',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: tokens.dangerText,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                label: 'كلمة المرور مغيّرة',
+                color: AppColors.danger,
+                tone: StatusBadgeTone.danger,
               ),
               AppButton(
                 key: ValueKey('credentials-reset-${student.studentId}'),
@@ -584,16 +576,17 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
               children: [
                 Text(
                   excluded.name.trim().isEmpty ? '—' : excluded.name.trim(),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
                     color: tokens.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(
                   excluded.reasonAr,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.dangerText,
+                  ),
                 ),
               ],
             ),

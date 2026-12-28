@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/router/route_guards.dart';
 import '../core/theme/app_theme.dart';
+import '../core/theme/raqim_type.dart';
 import '../features/auth/domain/models/user_profile.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
 import '../features/auth/presentation/cubits/auth_state.dart';
@@ -109,11 +110,10 @@ class ModeSwitcher extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             current.label,
-            style: TextStyle(
+            style: RaqimType.styleOf(
+              RaqimType.label,
               color: current.color,
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-            ),
+            ).copyWith(fontWeight: FontWeight.w900),
           ),
         ],
       ),

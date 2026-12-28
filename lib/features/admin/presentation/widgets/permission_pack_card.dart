@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/permission_packs.dart';
 import 'permission_level_selector.dart';
@@ -44,9 +45,7 @@ class PermissionPackCard extends StatelessWidget {
     final prerequisites = _prerequisiteLabels();
     return Container(
       decoration: BoxDecoration(
-        color: enabled
-            ? tokens.brandTint.withValues(alpha: 0.32)
-            : tokens.surfaceSubtle.withValues(alpha: 0.42),
+        color: enabled ? tokens.brandTint : tokens.surfaceSubtle,
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
         border: Border.all(
           color: enabled ? tokens.brandBorder : tokens.borderStructural,
@@ -85,7 +84,10 @@ class PermissionPackCard extends StatelessWidget {
                       pack.subtitle,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: tokens.textMuted, fontSize: 12),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -145,9 +147,9 @@ class PermissionPackCard extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   'يتضمن تلقائيًا: ${prerequisites.join(' · ')}',
-                                  style: TextStyle(
+                                  style: RaqimType.styleOf(
+                                    RaqimType.caption,
                                     color: tokens.textMuted,
-                                    fontSize: 11.5,
                                   ),
                                 ),
                               ),
@@ -217,11 +219,10 @@ class PermissionScopeChip extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
                     color: enabled ? tokens.textPrimary : tokens.textMuted,
-                  ),
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
             ],

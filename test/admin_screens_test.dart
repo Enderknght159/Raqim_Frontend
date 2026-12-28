@@ -6,7 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:raqim/core/storage/screen_cache.dart';
 import 'package:raqim/core/theme/app_theme.dart';
-import 'package:raqim/core/widgets/metric_charts.dart';
+import 'package:raqim/core/widgets/raqim_fab.dart';
 import 'package:raqim/core/widgets/search_picker_field.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
@@ -192,7 +192,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('الجلسات'), findsWidgets);
-    expect(find.widgetWithText(Tab, 'الطلاب'), findsOneWidget);
+    // The prototype `.tabs-slide` pill strip replaces the old TabBar.
+    for (final key in const ['sessions', 'students', 'exams', 'certs', 'more']) {
+      expect(
+        find.byKey(ValueKey('course-tab-$key')),
+        findsOneWidget,
+        reason: key,
+      );
+    }
     expect(find.text('الطلاب الأوائل'), findsNothing);
   });
 
@@ -322,7 +329,8 @@ void main() {
     final repos = await _repos();
     await tester.pumpWidget(_wrap(repos, const AdminAuditScreen()));
     await tester.pumpAndSettle();
-    expect(find.text('التدقيق'), findsWidgets);
+    expect(find.text('سجل التدقيق'), findsOneWidget);
+    expect(find.text('من غيّر ماذا؟'), findsOneWidget);
   });
 
   testWidgets('Admin Excel center renders', (tester) async {
@@ -527,6 +535,37 @@ Widget _flowWrap(_FlowRepos repos, String initialLocation) {
   );
 }
 
+/// Scrolls [finder] into the middle of its viewport so it clears the floating
+/// cover bar (which absorbs hits across the top ~60 px) and settles the new
+/// paint offsets before a tap.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder finder, {
+  Finder? scrollable,
+  double alignment = 0.3,
+}) async {
+  final target = scrollable ?? find.byType(Scrollable).first;
+  await tester.scrollUntilVisible(finder, 220, scrollable: target);
+  await tester.pump();
+  await Scrollable.ensureVisible(tester.element(finder), alignment: alignment);
+  await tester.pumpAndSettle();
+}
+
+/// Brings the admin-home course card named [name] on stage. The course cards
+/// sit below the cover, stats and last-session sections at 800x600, so the
+/// list is scrolled to first («دورة رمضانية» is unique to the cards) and then
+/// the requested card is centred clear of the floating bar.
+Future<void> _revealCourseCard(WidgetTester tester, String name) async {
+  final scrollable = find.byType(Scrollable).first;
+  await tester.scrollUntilVisible(
+    find.text('دورة رمضانية'),
+    220,
+    scrollable: scrollable,
+  );
+  await tester.pumpAndSettle();
+  await _reveal(tester, find.text(name).last, scrollable: scrollable);
+}
+
 void mainFlow() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
@@ -537,12 +576,23 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('دورة'));
+    // The prototype FAB opens a menu with «دورة جديدة» / «طالب جديد».
+    await tester.tap(find.byType(RaqimFab));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('دورة جديدة'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'دورة اختبار التدفق');
     await tester.tap(find.text('إنشاء'));
     await tester.pumpAndSettle();
 
+    // The course cards sit below the cover at 800x600; scroll the list on
+    // stage before asserting the new card is listed.
+    await tester.scrollUntilVisible(
+      find.text('دورة اختبار التدفق'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('دورة اختبار التدفق'), findsOneWidget);
     // No setState-returned-Future crash.
     expect(tester.takeException(), isNull);
@@ -616,9 +666,9 @@ void mainFlow() {
     await tester.pumpAndSettle();
     expect(find.text('اختر الطالب'), findsOneWidget);
 
-    await tester.scrollUntilVisible(
+    await _reveal(
+      tester,
       find.text('إضافة تسجيل'),
-      200,
       scrollable: find.byType(Scrollable).last,
     );
     await tester.tap(find.text('إضافة تسجيل'));
@@ -643,15 +693,22 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('الامتحانات'));
+    final examsTab = find.byKey(const ValueKey('course-tab-exams'));
+    await _reveal(tester, examsTab);
+    await tester.tap(examsTab);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('القرآن الكريم'));
+    final examCard = find.text('القرآن الكريم');
+    await _reveal(tester, examCard);
+    await tester.tap(examCard);
     await tester.pumpAndSettle();
 
-    expect(find.text('إحصاءات الامتحان'), findsOneWidget);
-    expect(find.byType(PercentDonut), findsOneWidget);
-    expect(find.byType(DistributionBars), findsOneWidget);
-    expect(find.text('إضافة تقديم'), findsOneWidget);
+    // Prototype d8-exam: stats grid, mark-distribution card, submissions and
+    // the add/update submission button.
+    expect(find.byType(AdminExamScreen), findsOneWidget);
+    expect(find.text('عدد التقديمات'), findsOneWidget);
+    expect(find.text('نسبة النجاح'), findsOneWidget);
+    expect(find.text('توزيع العلامات'), findsOneWidget);
+    expect(find.text('إضافة / تحديث تقديم'), findsOneWidget);
     expect(find.textContaining('التقديمات'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -679,13 +736,7 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/students/1'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('سجل التسميع'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('سجل التسميع'));
-    await tester.pumpAndSettle();
+    await _reveal(tester, find.text('سجل التسميع'));
     await tester.tap(find.text('سجل التسميع'));
     await tester.pumpAndSettle();
 
@@ -702,13 +753,7 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/students/1'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('شهادات القرآن'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('شهادات القرآن'));
-    await tester.pumpAndSettle();
+    await _reveal(tester, find.text('شهادات القرآن'));
     await tester.tap(find.text('شهادات القرآن'));
     await tester.pumpAndSettle();
 
@@ -724,13 +769,7 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/students/1'));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.text('عرض المزيد'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.ensureVisible(find.text('عرض المزيد'));
-    await tester.pumpAndSettle();
+    await _reveal(tester, find.text('عرض المزيد'));
     await tester.tap(find.text('عرض المزيد'));
     await tester.pumpAndSettle();
 
@@ -776,10 +815,14 @@ void mainFlow() {
       await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('الطلاب'));
+      final studentsTab = find.byKey(const ValueKey('course-tab-students'));
+      await _reveal(tester, studentsTab);
+      await tester.tap(studentsTab);
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(AdminStudentTile).first);
+      final tile = find.byType(AdminStudentTile).first;
+      await _reveal(tester, tile);
+      await tester.tap(tile);
       await tester.pumpAndSettle();
 
       // The course's achievements land first…
@@ -807,14 +850,15 @@ void mainFlow() {
       await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
       await tester.pumpAndSettle();
 
-      final tab = find.text('الطلاب');
-      await tester.ensureVisible(tab);
-      await tester.pumpAndSettle();
+      final tab = find.byKey(const ValueKey('course-tab-students'));
+      await _reveal(tester, tab);
       await tester.tap(tab);
       await tester.pumpAndSettle();
       expect(find.byType(AdminStudentTile), findsWidgets);
 
-      await tester.tap(find.byType(AdminStudentTile).first);
+      final tile = find.byType(AdminStudentTile).first;
+      await _reveal(tester, tile);
+      await tester.tap(tile);
       await tester.pumpAndSettle();
 
       // Achievements open first, never the profile directly.
@@ -1065,16 +1109,22 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/courses/1'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('الامتحانات'));
+    final examsTab = find.byKey(const ValueKey('course-tab-exams'));
+    await _reveal(tester, examsTab);
+    await tester.tap(examsTab);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('القرآن الكريم'));
+    final examCard = find.text('القرآن الكريم');
+    await _reveal(tester, examCard);
+    await tester.tap(examCard);
     await tester.pumpAndSettle();
 
-    expect(find.byType(PercentDonut), findsOneWidget);
-    expect(find.byIcon(Icons.analytics_outlined), findsOneWidget);
+    expect(find.text('عدد التقديمات'), findsOneWidget);
+    expect(find.text('توزيع العلامات'), findsOneWidget);
     expect(find.text('44/50'), findsWidgets);
 
-    await tester.tap(find.text('إضافة تقديم'));
+    final addSubmission = find.text('إضافة / تحديث تقديم');
+    await _reveal(tester, addSubmission);
+    await tester.tap(addSubmission);
     await tester.pumpAndSettle();
     expect(find.text('حفظ التقديم'), findsOneWidget);
     expect(find.text('اختر الطالب'), findsOneWidget);
@@ -1082,10 +1132,8 @@ void mainFlow() {
     await tester.pumpAndSettle();
 
     // Subject is picked from the subjects list (not free text).
-    await tester.drag(find.byType(ListView), const Offset(0, -500));
-    await tester.pumpAndSettle();
     final subjectPicker = find.byType(SearchPickerField<String>);
-    expect(subjectPicker, findsOneWidget);
+    await _reveal(tester, subjectPicker);
     await tester.tap(subjectPicker);
     await tester.pumpAndSettle();
     expect(find.text('بحث في اختر المادة'), findsOneWidget);
@@ -1099,11 +1147,14 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin'));
     await tester.pumpAndSettle();
 
+    await _revealCourseCard(tester, 'دورة الحفظ الصيفية');
     await tester.tap(find.text('دورة الحفظ الصيفية').last);
     await tester.pumpAndSettle();
+    expect(find.byType(AdminCourseDetailScreen), findsOneWidget);
     expect(find.text('تعديل الدورة'), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    // Editing is the cover chip (tooltip «تعديل الدورة») in the new frame.
+    await tester.tap(find.byTooltip('تعديل الدورة'));
     await tester.pumpAndSettle();
     expect(find.text('تعديل الدورة'), findsOneWidget);
     expect(find.text('معايير النقاط'), findsOneWidget);
@@ -1135,9 +1186,11 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin'));
     await tester.pumpAndSettle();
 
+    await _revealCourseCard(tester, 'دورة الحفظ الصيفية');
     await tester.tap(find.text('دورة الحفظ الصيفية').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    expect(find.byType(AdminCourseDetailScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('تعديل الدورة'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('حذف الدورة'));
     await tester.pumpAndSettle();
@@ -1147,6 +1200,7 @@ void mainFlow() {
     await tester.pumpAndSettle();
 
     // Back on the landing page, refreshed.
+    expect(find.byType(AdminCoursesScreen), findsOneWidget);
     expect(find.text('دورة الحفظ الصيفية'), findsNothing);
     expect(find.text('دورة رمضانية'), findsWidgets);
     final courses = await repos.admin.courses();

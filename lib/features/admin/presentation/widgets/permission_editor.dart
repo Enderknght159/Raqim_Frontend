@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -370,7 +372,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                   child: Text(
                     'التقارير مؤجلة إلى مرحلة لاحقة (لا شاشة بعد)، وإدارة صلاحيات '
                     'الآخرين متاحة للمدير العام فقط حاليًا.',
-                    style: TextStyle(color: tokens.textMuted, fontSize: 11.5),
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: tokens.textMuted,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -378,7 +383,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                 const SizedBox(height: 10),
                 Text(
                   'القاعدة: لا وصول بدون منح. الخادم هو جهة التحقق النهائية.',
-                  style: TextStyle(color: tokens.textMuted, fontSize: 12),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -424,7 +432,7 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         const SizedBox(height: 3),
         Text(
           'اختر الحزم التي يحتاجها الحساب. كل مستوى يشمل ما قبله تلقائيًا.',
-          style: TextStyle(color: tokens.textMuted, fontSize: 12.5),
+          style: RaqimType.styleOf(RaqimType.bodySm, color: tokens.textMuted),
         ),
       ],
     );
@@ -439,9 +447,7 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         : 'عند التفعيل يمنح وصولًا كاملًا وتُقفل كل الخيارات.';
     return Container(
       decoration: BoxDecoration(
-        color: _isAdmin
-            ? tokens.brandTint.withValues(alpha: 0.45)
-            : tokens.surfaceSubtle.withValues(alpha: 0.42),
+        color: _isAdmin ? tokens.brandTint : tokens.surfaceSubtle,
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
         border: Border.all(
           color: _isAdmin ? tokens.brandBorder : tokens.borderStructural,
@@ -475,7 +481,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                 const SizedBox(height: 1),
                 Text(
                   subtitle,
-                  style: TextStyle(color: tokens.textMuted, fontSize: 11.5),
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -494,7 +503,7 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
       decoration: BoxDecoration(
-        color: tokens.surfaceSubtle.withValues(alpha: 0.42),
+        color: tokens.surfaceSubtle,
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
         border: Border.all(color: tokens.borderStructural),
       ),
@@ -523,7 +532,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                 const SizedBox(height: 1),
                 Text(
                   '${_scopeLabel(_scope, mixed: _scopeMixed)} · يُطبق على كل الحزم.',
-                  style: TextStyle(color: tokens.textMuted, fontSize: 11.5),
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -543,9 +555,9 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
       decoration: BoxDecoration(
-        color: tokens.danger.withValues(alpha: 0.06),
+        color: AppColors.dangerTint,
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.danger.withValues(alpha: 0.35)),
+        border: Border.all(color: tokens.danger),
       ),
       padding: const EdgeInsets.all(10),
       child: Row(
@@ -558,7 +570,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
               'توافق الخادم الحالي: الخادم يرفض كتابة السجلات دون صلاحية '
               '«عرض الطلاب» (مخالفة للخطة). أُرسل طلب الإصلاح للباك؛ حتى يصل، '
               'أضف حزمة «الطلاب» بوضع القراءة أو استخدم التحكم المتقدم.',
-              style: TextStyle(color: tokens.dangerText, fontSize: 11.5),
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: tokens.dangerText,
+              ),
             ),
           ),
         ],
@@ -574,7 +589,9 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         const SizedBox(width: 6),
         Text(
           title,
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          style: RaqimType.styleOf(
+            RaqimType.bodySm,
+          ).copyWith(fontWeight: FontWeight.w800),
         ),
       ],
     );
@@ -614,7 +631,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
       title: Text(label),
       subtitle: Text(
         subtitle,
-        style: TextStyle(color: tokens.textMuted, fontSize: 11.5),
+        style: RaqimType.styleOf(
+          RaqimType.caption,
+          color: tokens.textMuted,
+        ),
       ),
       value: _isAdmin || _abilities.contains(key),
       onChanged: disabled
@@ -643,9 +663,11 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         leading: Icon(Icons.tune, color: tokens.textMuted),
         title: Row(
           children: [
-            const Text(
+            Text(
               'تحكم متقدم',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+              ).copyWith(fontWeight: FontWeight.w800),
             ),
             if (hasCustom) ...[
               const SizedBox(width: 6),
@@ -655,7 +677,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         ),
         subtitle: Text(
           'وحدات وإجراءات ونطاقات دقيقة للحالات الاستثنائية.',
-          style: TextStyle(color: tokens.textMuted, fontSize: 11.5),
+          style: RaqimType.styleOf(
+            RaqimType.caption,
+            color: tokens.textMuted,
+          ),
         ),
         children: [
           for (final module in AdminUserPermissions.moduleKeys) ...[
@@ -682,7 +707,7 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
     return Container(
       key: ValueKey('advanced-module-$module'),
       decoration: BoxDecoration(
-        color: tokens.surfaceSubtle.withValues(alpha: 0.32),
+        color: tokens.surfaceSubtle,
         borderRadius: BorderRadius.circular(tokens.radiusSmall),
         border: Border.all(color: tokens.borderStructural),
       ),
@@ -803,11 +828,10 @@ class _AdvancedScopeChip extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
                     color: enabled ? tokens.textPrimary : tokens.textMuted,
-                  ),
+                  ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
             ],

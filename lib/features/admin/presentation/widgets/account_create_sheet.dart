@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/identity_code.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -285,7 +287,7 @@ class _CreateAccountSheetState extends State<_CreateAccountSheet> {
           if (_error != null) ...[
             const SizedBox(height: 12),
             AppCard(
-              color: tokens.danger.withValues(alpha: 0.08),
+              color: AppColors.dangerTint,
               borderColor: tokens.danger,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(
@@ -295,7 +297,10 @@ class _CreateAccountSheetState extends State<_CreateAccountSheet> {
                   Expanded(
                     child: Text(
                       _error!,
-                      style: TextStyle(color: tokens.dangerText, fontSize: 12),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.dangerText,
+                      ),
                     ),
                   ),
                 ],
@@ -334,7 +339,7 @@ class _CreateAccountSheetState extends State<_CreateAccountSheet> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.12) : tokens.surfacePage,
+          color: selected ? tokens.infoTint : tokens.surfacePage,
           borderRadius: BorderRadius.circular(tokens.radiusSmall),
           border: Border.all(
             color: selected ? color : tokens.borderStructural,

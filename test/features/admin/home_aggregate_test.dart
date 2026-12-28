@@ -49,6 +49,11 @@ void main() {
     expect(adapter.requests.any((uri) => uri.path.startsWith('/reports/')), isFalse);
     expect(adapter.requests.any((uri) => uri.path.endsWith('/summary')), isFalse);
 
+    // The prototype cover pushes the course card below the 600px fold; scroll
+    // the sheet until the card is onstage.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.pumpAndSettle();
+
     // Card, sparkline and last-session present/total render inline.
     expect(find.text('دورة أ'), findsWidgets);
     expect(find.byType(AttendanceTrendChart), findsWidgets);

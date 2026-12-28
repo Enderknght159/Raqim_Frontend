@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/theme/raqim_type.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
 import '../features/auth/presentation/cubits/auth_state.dart';
 
@@ -33,9 +34,7 @@ class RoleSwitchButton extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final color = toAdmin ? tokens.info : tokens.brandText;
     final tint = toAdmin ? tokens.infoTint : tokens.brandTint;
-    final border = toAdmin
-        ? tokens.infoLight.withValues(alpha: 0.5)
-        : tokens.brandBorder;
+    final border = toAdmin ? tokens.infoLight : tokens.brandBorder;
     final label = toAdmin ? 'الإشراف' : 'المتابعة';
     final icon = toAdmin
         ? Icons.admin_panel_settings_outlined
@@ -65,11 +64,7 @@ class RoleSwitchButton extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     label,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: RaqimType.styleOf(RaqimType.buttonSm, color: color),
                   ),
                 ],
               ),

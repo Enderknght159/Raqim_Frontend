@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
@@ -8,14 +9,23 @@ import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/date_grouped_list.dart' show defaultDayLabel;
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
+import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
-/// E13 — Audit log (trial: derived recent writes; restore needs the server).
-/// Grouped by date with kind filter + free search.
+/// E13 — Audit log (prototype `s5-audit`): 242 px deep-green cover, floating
+/// back bar with the staff actions, then the rounded sheet with search, model
+/// filter chips and day-grouped write rows.
+///
+/// Trial: derived recent writes; restore needs the server.
 class AdminAuditScreen extends StatefulWidget {
   const AdminAuditScreen({super.key});
 
@@ -37,8 +47,14 @@ class _DayMarker {
 }
 
 class _AdminAuditScreenState extends State<AdminAuditScreen> {
+  /// Same reading width cap the previous `ResponsivePage` applied to the list.
+  static const double _maxListWidth = 1200;
+
   final _search = TextEditingController();
   String? _modelFilter;
+
+  /// Bumped by pull-to-refresh so the audit section refetches.
+  int _revision = 0;
 
   @override
   void dispose() {
@@ -46,108 +62,164 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
     super.dispose();
   }
 
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _revision++);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('التدقيق')),
-      body: AsyncSection<List<_Write>>(
-        cacheKey: 'admin-audit',
-        cacheTtl: const Duration(seconds: 15),
-        load: () => AdminRepositoryScope.of(context).recentWrites(),
-        skeleton: const _AuditSkeleton(),
-        errorBuilder: (context, retry) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: SectionError(
-            onRetry: retry,
-            message: 'تعذر تحميل سجل التدقيق',
+    // Prototype `staffName()`: the avatar carries the role's initial.
+    final profile = adminProfileOf(context);
+    final staffLetter = profile != null && profile.isAdmin ? 'ع' : 'س';
+    return RaqimCoverScaffold(
+      coverHeight: 242,
+      backdrop: RaqimBackdropVariant.deep,
+      title: 'سجل التدقيق',
+      subtitle: 'كل كتابة مُسجّلة — بلا استثناء',
+      showBack: true,
+      actions: [
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات الإدارية',
+          onTap: () => context.push('/admin/notifications'),
+        ),
+        RaqimBarAvatar(
+          label: staffLetter,
+          tooltip: 'حسابي',
+          onTap: () => context.go('/admin/account'),
+        ),
+      ],
+      cover: const _AuditCover(),
+      onRefresh: _refresh,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        AsyncSection<List<_Write>>(
+          cacheKey: 'admin-audit',
+          cacheTtl: const Duration(seconds: 15),
+          revision: _revision,
+          load: () => AdminRepositoryScope.of(context).recentWrites(),
+          skeleton: const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: AppLoadingView(compact: true)),
+            ),
+          ),
+          errorBuilder: (context, retry) => SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: SectionError(
+                onRetry: retry,
+                message: 'تعذر تحميل سجل التدقيق',
+              ),
+            ),
+          ),
+          builder: (context, writes) => _body(writes),
+        ),
+      ],
+    );
+  }
+
+  /// Loaded-state slivers: search + filter chips + lazy day-grouped rows.
+  Widget _body(List<_Write> writes) {
+    if (writes.isEmpty) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: EmptyState(
+          title: 'لا سجلات',
+          icon: Icons.history_outlined,
+          message: 'لا توجد كتابات بعد',
+        ),
+      );
+    }
+    final models = writes.map((w) => w.model).toSet().toList();
+    final q = _search.text.trim().toLowerCase();
+    final visible = writes.where((w) {
+      if (_modelFilter != null && w.model != _modelFilter) return false;
+      if (q.isEmpty) return true;
+      return w.description.toLowerCase().contains(q) ||
+          w.model.toLowerCase().contains(q);
+    }).toList();
+    final entries = _groupByDay(visible);
+    return SliverMainAxisGroup(
+      slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: 2)),
+        SliverToBoxAdapter(
+          child: TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'ابحث في الهدف أو المستخدم…',
+              prefixIcon: Icon(Icons.search),
+            ),
           ),
         ),
-        builder: (context, writes) {
-          if (writes.isEmpty) {
-            return const EmptyState(
-              title: 'لا سجلات',
-              icon: Icons.history_outlined,
-              message: 'لا توجد كتابات بعد',
-            );
-          }
-          final models = writes.map((w) => w.model).toSet().toList();
-          final q = _search.text.trim().toLowerCase();
-          final visible = writes.where((w) {
-            if (_modelFilter != null && w.model != _modelFilter) return false;
-            if (q.isEmpty) return true;
-            return w.description.toLowerCase().contains(q) ||
-                w.model.toLowerCase().contains(q);
-          }).toList();
-          final entries = _groupByDay(visible);
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'بحث في السجل',
-                    prefixIcon: Icon(Icons.search),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 52,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                AppChip(
+                  label: 'الكل',
+                  selected: _modelFilter == null,
+                  onTap: () => setState(() => _modelFilter = null),
+                ),
+                const SizedBox(width: 8),
+                for (final m in models) ...[
+                  AppChip(
+                    label: _modelLabel(m),
+                    selected: _modelFilter == m,
+                    onTap: () => setState(() => _modelFilter = m),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (visible.isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'لا نتائج',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
                   ),
                 ),
               ),
-              SizedBox(
-                height: 52,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  children: [
-                    AppChip(
-                      label: 'الكل',
-                      selected: _modelFilter == null,
-                      onTap: () => setState(() => _modelFilter = null),
-                    ),
-                    const SizedBox(width: 8),
-                    for (final m in models) ...[
-                      AppChip(
-                        label: _modelLabel(m),
-                        selected: _modelFilter == m,
-                        onTap: () => setState(() => _modelFilter = m),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ],
-                ),
-              ),
-              Expanded(
-                child: visible.isEmpty
-                    ? Center(
-                        child: Text(
-                          'لا نتائج',
-                          style: RaqimType.styleOf(
-                            RaqimType.bodySm,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      )
-                    : ResponsivePage(
-                        maxWidth: 1200,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-                          itemCount: entries.length,
-                          itemBuilder: (context, i) {
-                            final entry = entries[i];
-                            if (entry is _DayMarker) {
-                              return _dayHeader(entry.day);
-                            }
-                            return _row(context, entry as _Write);
-                          },
-                        ),
-                      ),
-              ),
-            ],
-          );
-        },
+            ),
+          )
+        else
+          SliverList.builder(
+            itemCount: entries.length,
+            itemBuilder: (context, i) {
+              final entry = entries[i];
+              if (entry is _DayMarker) {
+                return _capped(_dayHeader(entry.day));
+              }
+              return _capped(
+                RaqimReveal(index: i, child: _row(context, entry as _Write)),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  /// Centres the rows and caps them at the old 1200 px reading width.
+  Widget _capped(Widget child) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _maxListWidth),
+        child: child,
       ),
     );
   }
@@ -290,6 +362,41 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
   String _modelLabel(String model) => adminAuditModelLabel(model);
 }
 
+/// Cover content for `s5-audit`: audit badge, title and the «before ← after»
+/// explanation. No character on this screen.
+class _AuditCover extends StatelessWidget {
+  const _AuditCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            RaqimCoverBadge(
+              iconName: RaqimIcons.audit,
+              label: 'BR-705 · غير قابل للتعديل',
+            ),
+            SizedBox(height: 8),
+            RaqimCoverTitle(text: 'من غيّر ماذا؟', large: true, maxLines: 2),
+            SizedBox(height: 3),
+            RaqimCoverSub(
+              text:
+                  'كل إنشاء وتعديل وحذف يُسجَّل بالقيم قبل ← بعد، ويمكن استرجاعه ككتابة جديدة مُدقّقة.',
+              maxLines: 3,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Leading tinted tile that encodes the write action kind.
 class _ActionTile extends StatelessWidget {
   const _ActionTile({required this.action});
@@ -349,27 +456,3 @@ String adminAuditModelLabel(String model) => switch (model) {
   'PhoneNumber' => 'أرقام الهواتف',
   _ => 'سجل',
 };
-
-/// Rough shape of the search bar, the filter chips and the first rows.
-class _AuditSkeleton extends StatelessWidget {
-  const _AuditSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionSkeleton(height: 40, lines: 1, showCard: false),
-          SizedBox(height: 12),
-          SectionSkeleton(height: 44, lines: 1),
-          SizedBox(height: 8),
-          SectionSkeleton(height: 44, lines: 1),
-          SizedBox(height: 8),
-          SectionSkeleton(height: 44, lines: 1),
-        ],
-      ),
-    );
-  }
-}

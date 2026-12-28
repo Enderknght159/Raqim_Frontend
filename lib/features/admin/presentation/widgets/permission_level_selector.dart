@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../domain/permission_packs.dart';
 
 /// A compact three-icon control: read · write · full control.
@@ -77,11 +79,10 @@ class PermissionLevelSelector extends StatelessWidget {
               key: ValueKey('level-label-${value.name}'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: RaqimType.styleOf(
+                compact ? RaqimType.label : RaqimType.bodySm,
                 color: enabled ? tokens.textPrimary : tokens.textMuted,
-                fontWeight: FontWeight.w700,
-                fontSize: compact ? 12 : 13,
-              ),
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ),
@@ -143,7 +144,7 @@ class _LevelSegment extends StatelessWidget {
                   ? onSelected
                   : enabled
                   ? tokens.textMuted
-                  : tokens.textMuted.withValues(alpha: 0.45),
+                  : AppColors.mutedDecorative,
             ),
           ),
         ),

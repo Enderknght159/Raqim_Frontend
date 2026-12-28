@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../data/admin_repository.dart';
 import '../../domain/admin_models.dart';
@@ -157,7 +158,10 @@ class _StudentTeamActionsSheetState extends State<_StudentTeamActionsSheet> {
                 padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 20, 6),
                 child: Text(
                   _error,
-                  style: TextStyle(color: tokens.dangerText, fontSize: 12),
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: tokens.dangerText,
+                  ),
                 ),
               ),
             Flexible(

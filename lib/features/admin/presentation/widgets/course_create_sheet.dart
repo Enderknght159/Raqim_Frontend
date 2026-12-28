@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../admin_shell.dart';
 import 'course_criteria_fields.dart';
@@ -111,7 +112,10 @@ class _CourseCreateSheetState extends State<CourseCreateSheet> {
               const SizedBox(height: 6),
               Text(
                 _error,
-                style: TextStyle(color: tokens.dangerText, fontSize: 13),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: tokens.dangerText,
+                ),
               ),
             ],
             const SizedBox(height: 16),

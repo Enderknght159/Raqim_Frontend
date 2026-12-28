@@ -9,9 +9,17 @@ import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -20,8 +28,9 @@ import '../../../../core/widgets/stat_tile.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_repository.dart';
-import '../admin_shell.dart';
 import '../../domain/admin_models.dart';
+import '../admin_navigation.dart';
+import '../admin_shell.dart';
 import '../widgets/course_create_sheet.dart';
 import '../widgets/course_metrics_panel.dart';
 
@@ -35,12 +44,48 @@ typedef _LastSessionData = ({
 /// so no per-card summary request is needed.
 typedef _CourseCards = ({List<AdminCourseSummary> courses, bool inline});
 
-/// E1 — Admin home: general stats + course cards + last-session shortcut.
+const List<String> _arWeekdays = <String>[
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+const List<String> _arMonths = <String>[
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// Prototype `D.today.label`: «الأحد 27 ديسمبر 2026».
+String _arabicToday(DateTime date) =>
+    '${_arWeekdays[date.weekday - 1]} ${date.day} '
+    '${_arMonths[date.month - 1]} ${date.year}';
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// E1 — Admin home (prototype `d1-courses`): green cover with the staff
+/// greeting, mosque + active-course chips and the pointing character (`point`,
+/// bob), the staff floating bar (role pill, notifications bell, account
+/// avatar) and the rounded sheet with the KPI grid, last session, course
+/// cards and the «دورة جديدة / طالب جديد» FAB menu.
 ///
-/// The page shell (Scaffold/RefreshIndicator/ListView) paints immediately and
-/// every block loads on its own [AsyncSection]. The happy path shares one
-/// `/admin/overview?include=courses` request; older backends fall back to the
-/// per-block reads and per-card metrics.
+/// Every block loads on its own [AsyncSection] inside the same frame. The
+/// happy path shares one `/admin/overview?include=courses` request; older
+/// backends fall back to the per-block reads and per-card metrics.
 class AdminCoursesScreen extends StatefulWidget {
   const AdminCoursesScreen({super.key});
 
@@ -58,6 +103,10 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   /// One `/admin/overview?include=courses` request shared by all three blocks.
   Future<AdminHomeData?>? _home;
 
+  /// Cover metrics (active-course chip): reuses the shared requests above so
+  /// it never adds a network call of its own.
+  Future<List<AdminCourseSummary>>? _coverCourses;
+
   Future<void> _refresh() async {
     if (!mounted) return;
     _bump();
@@ -66,6 +115,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   void _bump() {
     _briefs = null;
     _home = null;
+    _coverCourses = null;
     setState(() => _revision++);
   }
 
@@ -74,6 +124,13 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
 
   Future<List<AdminCourseSummary>> _loadBriefs(AdminRepository repo) =>
       _briefs ??= repo.courseBriefs();
+
+  Future<List<AdminCourseSummary>> _loadCoverCourses(AdminRepository repo) =>
+      _coverCourses ??= () async {
+        final home = await _loadHome(repo);
+        if (home != null) return home.courses;
+        return _loadBriefs(repo);
+      }();
 
   Future<GeneralStats> _loadStats(AdminRepository repo) async {
     final home = await _loadHome(repo);
@@ -104,100 +161,191 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     );
   }
 
+  /// Prototype frame (`d1-courses`, coverH 252, green). Loading and error
+  /// states render inside this same frame through the per-section
+  /// [AsyncSection]s.
+  Widget _frame({required List<Widget> slivers}) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    final profile = currentProfile(context);
+    // Standalone tests without an AuthCubit (profile == null) fall back to
+    // the admin identity, matching the prototype's default role range.
+    final isAdmin = profile == null || profile.isAdmin;
+    final rawName = profile?.name.trim() ?? '';
+    final staffName = rawName.isEmpty
+        ? ''
+        : rawName.split(RegExp(r'\s+')).first;
+    final staffLabel = isAdmin ? 'المدير' : 'المشرفة';
+    final avatarLetter = rawName.isEmpty
+        ? (isAdmin ? 'ع' : 'س')
+        : rawName.characters.first;
+    final mosqueName = profile?.mosqueName?.trim() ?? '';
+    final mosqueCode = profile?.mosqueCode?.trim() ?? '';
+    final mosqueLabel = mosqueName.isEmpty
+        ? ''
+        : (mosqueCode.isEmpty ? mosqueName : '$mosqueName · $mosqueCode');
+    final barSubtitle = mosqueName.isEmpty
+        ? staffLabel
+        : '$mosqueName · $staffLabel';
+    final repo = AdminRepositoryScope.of(context);
+
+    return RaqimCoverScaffold(
+      coverHeight: 252,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'الدورات',
+      subtitle: barSubtitle,
+      actions: [
+        RaqimBarPill(label: staffLabel, iconName: RaqimIcons.shieldCheck),
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات الإدارية',
+          onTap: () => context.push('/admin/notifications'),
+        ),
+        RaqimBarAvatar(
+          label: avatarLetter,
+          tooltip: 'حسابي',
+          onTap: () => context.go('/admin/account'),
+        ),
+      ],
+      cover: _CoursesCover(
+        courses: _loadCoverCourses(repo),
+        staffName: staffName,
+        staffLabel: staffLabel,
+        mosqueLabel: mosqueLabel,
+      ),
+      onRefresh: _refresh,
+      bottomBar: compact ? const AdminDock(selectedPath: '/admin/courses') : null,
+      floatingActionButton: canEditModule(context, 'courses')
+          ? RaqimFab(
+              tooltip: 'دورة جديدة',
+              actions: [
+                RaqimFabAction(
+                  label: 'دورة جديدة',
+                  iconName: RaqimIcons.plus,
+                  onPressed: _addCourse,
+                ),
+                RaqimFabAction(
+                  label: 'طالب جديد',
+                  iconName: RaqimIcons.userPlus,
+                  onPressed: () => context.go('/admin/students'),
+                ),
+              ],
+            )
+          : null,
+      slivers: slivers,
+    );
+  }
+
+  List<Widget> _slivers(BuildContext context, AdminRepository repo) {
+    final coverCourses = _loadCoverCourses(repo);
+    return [
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+      SliverToBoxAdapter(
+        child: AsyncSection<GeneralStats>(
+          cacheKey: 'admin-home-stats',
+          cacheTtl: const Duration(seconds: 15),
+          revision: _revision,
+          load: () => _loadStats(repo),
+          skeleton: _statsSkeleton(context),
+          builder: (context, stats) => _statsStrip(context, stats),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      SliverToBoxAdapter(
+        child: AsyncSection<_LastSessionData>(
+          cacheKey: 'admin-home-last',
+          cacheTtl: const Duration(seconds: 15),
+          revision: _revision,
+          delay: const Duration(milliseconds: 40),
+          load: () => _loadLast(repo),
+          skeleton: _lastSessionSkeleton(context),
+          builder: (context, data) {
+            final session = data.session;
+            if (session == null) return const SizedBox.shrink();
+            return _lastSessionSection(context, session, data.courses);
+          },
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: SectionHeader(
+            iconName: RaqimIcons.book,
+            title: 'الدورات',
+            trailing: FutureBuilder<List<AdminCourseSummary>>(
+              future: coverCourses,
+              builder: (context, snapshot) {
+                final list = snapshot.data;
+                if (list == null) return const SizedBox.shrink();
+                return _SectionNote('${formatNumber(list.length)} دورات');
+              },
+            ),
+          ),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: AsyncSection<_CourseCards>(
+          cacheKey: 'admin-course-briefs',
+          cacheTtl: const Duration(seconds: 15),
+          revision: _revision,
+          delay: const Duration(milliseconds: 40),
+          load: () => _loadCards(repo),
+          skeleton: _courseGridSkeleton(),
+          builder: (context, data) {
+            if (data.courses.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: EmptyState(
+                  title: 'لا دورات — أنشئ أول دورة',
+                  iconName: RaqimIcons.book,
+                ),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < data.courses.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: RaqimReveal(
+                      index: i,
+                      child: data.inline
+                          ? _courseCard(context, data.courses[i])
+                          : _courseCardSection(
+                              context,
+                              repo,
+                              data.courses[i],
+                              i,
+                            ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            'حضور آخر جلسة ومتوسط الحضور يُحسبان من السجلات — لا حقول حالة '
+            'يدوية.',
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final repo = AdminRepositoryScope.of(context);
-    return Scaffold(
-      floatingActionButton: canEditModule(context, 'courses')
-          ? FloatingActionButton.extended(
-              onPressed: _addCourse,
-              elevation: 0,
-              shape: RaqimRadii.squircle(RaqimRadii.lg),
-              backgroundColor: AppColors.greenDeep,
-              foregroundColor: AppColors.surfaceCard,
-              icon: const RaqimIcon(
-                RaqimIcons.plus,
-                size: 20,
-                color: AppColors.surfaceCard,
-              ),
-              label: Text(
-                'دورة',
-                style: RaqimType.styleOf(
-                  RaqimType.button,
-                  color: AppColors.surfaceCard,
-                ),
-              ),
-            )
-          : null,
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-          children: [
-            AsyncSection<GeneralStats>(
-              cacheKey: 'admin-home-stats',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              load: () => _loadStats(repo),
-              skeleton: _statsSkeleton(context),
-              builder: (context, stats) => _statsStrip(context, stats),
-            ),
-            const SizedBox(height: 16),
-            AsyncSection<_LastSessionData>(
-              cacheKey: 'admin-home-last',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 40),
-              load: () => _loadLast(repo),
-              skeleton: _lastSessionSkeleton(context),
-              builder: (context, data) {
-                final session = data.session;
-                if (session == null) return const SizedBox.shrink();
-                return _lastSessionCard(context, session, data.courses);
-              },
-            ),
-            const SizedBox(height: 16),
-            const SectionHeader(iconName: RaqimIcons.book, title: 'الدورات'),
-            const SizedBox(height: 8),
-            AsyncSection<_CourseCards>(
-              cacheKey: 'admin-course-briefs',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 40),
-              load: () => _loadCards(repo),
-              skeleton: _courseGridSkeleton(),
-              builder: (context, data) {
-                if (data.courses.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: EmptyState(
-                      title: 'لا دورات — أنشئ أول دورة',
-                      iconName: RaqimIcons.book,
-                    ),
-                  );
-                }
-                return ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  itemCount: data.courses.length,
-                  itemBuilder: (context, i) {
-                    final brief = data.courses[i];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: data.inline
-                          ? _courseCard(context, brief)
-                          : _courseCardSection(context, repo, brief, i),
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+    return _frame(slivers: _slivers(context, repo));
   }
 
   /// One independently-loading course card: the name/status header paints as
@@ -233,30 +381,32 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   }
 
   Widget _statsStrip(BuildContext context, GeneralStats s) {
+    // Prototype KPI order/tones (kpi-grid): green, teal, default, amber,
+    // amber, green.
     final items = <({String label, int value, String icon, Color color})>[
       (
         label: 'طلاب',
         value: s.students,
         icon: RaqimIcons.users,
-        color: AppColors.teal,
+        color: AppColors.greenDeep,
       ),
       (
         label: 'حلقات',
         value: s.teams,
         icon: RaqimIcons.team,
-        color: AppColors.greenDeep,
+        color: AppColors.teal,
       ),
       (
         label: 'معلمون',
         value: s.teachers,
         icon: RaqimIcons.teacher,
-        color: AppColors.tealLight,
+        color: AppColors.greenDeep,
       ),
       (
         label: 'دورات',
         value: s.courses,
-        icon: RaqimIcons.book,
-        color: AppColors.greenDeep,
+        icon: RaqimIcons.grid,
+        color: AppColors.amber,
       ),
       (
         label: 'طلبات معلّقة',
@@ -267,8 +417,8 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
       (
         label: 'صفحات مسمّعة',
         value: s.memorizedPages,
-        icon: RaqimIcons.scroll,
-        color: AppColors.teal,
+        icon: RaqimIcons.book,
+        color: AppColors.greenDeep,
       ),
     ];
     if (!ResponsiveScope.of(context).isCompact) {
@@ -357,6 +507,34 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// Prototype section «آخر جلسة مضافة» + the «مفتوحة اليوم» note when the
+  /// last session is dated today.
+  Widget _lastSessionSection(
+    BuildContext context,
+    AdminSessionRow session,
+    List<AdminCourseSummary> courses,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: SectionHeader(
+            iconName: RaqimIcons.calendarCheck,
+            title: 'آخر جلسة مضافة',
+            trailing: _sameDay(session.date, DateTime.now())
+                ? const _SectionNote(
+                    'مفتوحة اليوم',
+                    color: AppColors.greenDeep,
+                  )
+                : null,
+          ),
+        ),
+        _lastSessionCard(context, session, courses),
+      ],
     );
   }
 
@@ -603,5 +781,107 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   Future<void> _addCourse() async {
     final created = await showCourseCreateSheet(context);
     if (created != null && mounted) _bump();
+  }
+}
+
+/// Cover content for `d1-courses`: date kicker, staff greeting, the mosque chip
+/// and the active-course chip, and the pointing character (`point`, bob).
+class _CoursesCover extends StatelessWidget {
+  const _CoursesCover({
+    required this.courses,
+    required this.staffName,
+    required this.staffLabel,
+    required this.mosqueLabel,
+  });
+
+  final Future<List<AdminCourseSummary>> courses;
+  final String staffName;
+  final String staffLabel;
+  final String mosqueLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final scopeText = staffLabel == 'المدير'
+        ? 'كل الصلاحيات متاحة'
+        : 'نطاقك: كل الدورات';
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverHello(
+                    kicker: _arabicToday(DateTime.now()),
+                    kickerIcon: RaqimIcons.calendar,
+                    title: staffName.isEmpty ? 'أهلًا بك' : 'أهلًا يا $staffName',
+                    highlight: staffName.isEmpty ? null : staffName,
+                    subtitle: 'نظرة سريعة على المسجد اليوم — $scopeText.',
+                  ),
+                  FutureBuilder<List<AdminCourseSummary>>(
+                    future: courses,
+                    builder: (context, snapshot) {
+                      final list = snapshot.data;
+                      final active = list?.where((c) => c.isActive).length;
+                      if (mosqueLabel.isEmpty && active == null) {
+                        return const SizedBox.shrink();
+                      }
+                      return RaqimCoverChips(
+                        children: [
+                          if (mosqueLabel.isNotEmpty)
+                            RaqimCoverChip(
+                              iconName: RaqimIcons.mosque,
+                              label: mosqueLabel,
+                            ),
+                          if (active != null)
+                            RaqimCoverChip(
+                              iconName: RaqimIcons.checkCircle,
+                              label: '${formatNumber(active)} دورات نشطة',
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.point,
+          width: 114,
+          bottom: 30,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// `.chip-note` next to a sheet section title.
+class _SectionNote extends StatelessWidget {
+  const _SectionNote(this.label, {this.color});
+
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: RaqimType.styleOf(
+        RaqimType.caption,
+        color: color ?? AppColors.textSecondary,
+      ).copyWith(fontWeight: FontWeight.w700),
+    );
   }
 }

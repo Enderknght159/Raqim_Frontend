@@ -1,22 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
-import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
-import '../../../../core/widgets/responsive_grid.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/admin_models.dart';
+import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
-/// E14 — Change requests: approve/reject student edit requests.
+/// E14 — Change requests (prototype `s6-requests`): approve/reject student
+/// edit requests under a 242 deep-green cover (no character), a back button
+/// and the staff bar actions (notifications bell + account avatar).
+///
+/// The sheet keeps the prototype's four filter chips (`pending` by default)
+/// and cards: student avatar + name + «field · date» + status, the old → new
+/// diff pill row, and inline approve/reject for pending rows.
 class AdminChangeRequestsScreen extends StatefulWidget {
   const AdminChangeRequestsScreen({super.key});
 
@@ -26,72 +37,248 @@ class AdminChangeRequestsScreen extends StatefulWidget {
 }
 
 class _AdminChangeRequestsScreenState extends State<AdminChangeRequestsScreen> {
-  /// Bumped after every approve/reject so the list refetches.
+  /// Bumped after every approve/reject (and pull-to-refresh) so the list
+  /// refetches.
   int _revision = 0;
+
+  /// Active chip of `[data-rfilters]`; `pending` is the prototype default.
+  String _filter = 'pending';
 
   void _reload() {
     if (!mounted) return;
     setState(() => _revision++);
   }
 
+  Future<void> _refresh() async => _reload();
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('طلبات التغيير')),
-      body: AsyncSection<List<AdminChangeRequest>>(
-        cacheKey: 'admin-change-requests',
-        cacheTtl: const Duration(seconds: 15),
-        revision: _revision,
-        skeleton: const _RequestsSkeleton(),
-        errorBuilder: (context, retry) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: SectionError(
-            onRetry: retry,
-            message: 'تعذر تحميل طلبات التغيير',
+    final name = adminProfileOf(context)?.name.trim() ?? '';
+    final letter = name.isEmpty ? 'م' : name.substring(0, 1);
+    return RaqimCoverScaffold(
+      coverHeight: 242,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: 'طلبات التغيير',
+      actions: [
+        RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات الإدارية',
+          onTap: () => context.push('/admin/notifications'),
+        ),
+        RaqimBarAvatar(
+          label: letter,
+          tooltip: 'حسابي',
+          onTap: () => context.push('/admin/account'),
+        ),
+      ],
+      cover: const _RequestsCover(),
+      onRefresh: _refresh,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverToBoxAdapter(
+          child: AsyncSection<List<AdminChangeRequest>>(
+            cacheKey: 'admin-change-requests',
+            cacheTtl: const Duration(seconds: 15),
+            revision: _revision,
+            skeleton: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: AppLoadingView(compact: true)),
+            ),
+            errorBuilder: (context, retry) => Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: SectionError(
+                onRetry: retry,
+                message: 'تعذر تحميل طلبات التغيير',
+              ),
+            ),
+            load: () => AdminRepositoryScope.of(context).changeRequests(),
+            builder: (context, requests) => _RequestsSheet(
+              requests: requests,
+              filter: _filter,
+              onFilterChanged: (value) {
+                if (value == _filter) return;
+                setState(() => _filter = value);
+              },
+              onResolved: _reload,
+            ),
           ),
         ),
-        load: () => AdminRepositoryScope.of(context).changeRequests(),
-        builder: (context, requests) {
-          if (requests.isEmpty) {
-            return const EmptyState(
-              title: 'لا طلبات',
-              icon: Icons.rule_folder_outlined,
-              message: 'لا توجد طلبات تعديل حالياً',
-            );
-          }
-          return ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ResponsiveGrid(
-                minItemWidth: 360,
-                maxColumns: 2,
-                children: [
-                  for (final request in requests)
-                    _RequestCard(request: request, onResolved: _reload),
-                ],
-              ),
-            ],
-          );
-        },
+      ],
+    );
+  }
+}
+
+/// Cover content for `s6-requests`: approval badge, title and rule subtitle.
+class _RequestsCover extends StatelessWidget {
+  const _RequestsCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            RaqimCoverBadge(
+              iconName: RaqimIcons.userCheck,
+              label: 'تتطلب dataChangeApproval',
+            ),
+            SizedBox(height: 8),
+            RaqimCoverTitle(
+              text: 'طلبات تعديل البيانات',
+              large: true,
+              maxLines: 2,
+            ),
+            RaqimCoverSub(
+              text:
+                  'لا أحد يعتمد طلبه الذاتي — الاعتماد يطبّق التغيير ويُسجَّل في التدقيق.',
+              maxLines: 3,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _RequestsSkeleton extends StatelessWidget {
-  const _RequestsSkeleton();
+/// Sheet body: filter chips + the card stack (or the contextual empty state).
+class _RequestsSheet extends StatelessWidget {
+  const _RequestsSheet({
+    required this.requests,
+    required this.filter,
+    required this.onFilterChanged,
+    required this.onResolved,
+  });
+
+  final List<AdminChangeRequest> requests;
+  final String filter;
+  final ValueChanged<String> onFilterChanged;
+  final VoidCallback onResolved;
+
+  static const List<({String value, String label})> _chips = [
+    (value: 'pending', label: 'معلّق'),
+    (value: 'all', label: 'الكل'),
+    (value: 'approved', label: 'مقبول'),
+    (value: 'rejected', label: 'مرفوض'),
+  ];
+
+  int _count(String value) => value == 'all'
+      ? requests.length
+      : requests.where((r) => r.status == value).length;
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionSkeleton(height: 64, lines: 2),
-          SizedBox(height: 10),
-          SectionSkeleton(height: 64, lines: 2),
-        ],
+    final rows = filter == 'all'
+        ? requests
+        : requests.where((r) => r.status == filter).toList(growable: false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final chip in _chips)
+              _FilterChip(
+                label: '${chip.label} (${_count(chip.value)})',
+                selected: filter == chip.value,
+                onTap: () => onFilterChanged(chip.value),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: EmptyState(
+              title: 'لا توجد طلبات تعديل هنا',
+              iconName: RaqimIcons.checkCircle,
+              message: filter == 'pending'
+                  ? 'كل الطلبات تمت معالجتها — ستظهر الطلبات الجديدة هنا.'
+                  : 'جرّب فلترًا آخر لرؤية السجل.',
+            ),
+          )
+        else
+          for (var i = 0; i < rows.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 10),
+              child: RaqimReveal(
+                index: i,
+                child: _RequestCard(
+                  key: ValueKey<String>('change-request-${rows[i].id}'),
+                  request: rows[i],
+                  onResolved: onResolved,
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// Chip of `[data-rfilters]` (`.r-chip`): 38 high, soft fill; the active chip
+/// is teal-tinted (`.r-chip.on.teal`).
+class _FilterChip extends StatefulWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FilterChip> createState() => _FilterChipState();
+}
+
+class _FilterChipState extends State<_FilterChip> {
+  static const Duration _pressDuration = Duration(milliseconds: 120);
+
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.selected ? AppColors.teal : AppColors.textSecondary;
+    final duration = RaqimMotion.reduced(context)
+        ? Duration.zero
+        : _pressDuration;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.93 : 1,
+        duration: duration,
+        curve: RaqimMotion.spring,
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.fromLTRB(13, 0, 13, 1),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: widget.selected ? AppColors.tealTint : AppColors.soft,
+            shape: RaqimRadii.squircle(16.8),
+          ),
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
+          ),
+        ),
       ),
     );
   }
@@ -113,136 +300,238 @@ _StatusVisual _statusVisual(String status) => switch (status) {
   _ => (
     color: AppColors.amber,
     tone: StatusBadgeTone.amber,
-    icon: RaqimIcons.clock,
+    icon: RaqimIcons.hourglass,
   ),
 };
 
+/// One `req-card` (`.req-card`): student row + old → new diff + pending actions.
 class _RequestCard extends StatelessWidget {
-  const _RequestCard({required this.request, required this.onResolved});
+  const _RequestCard({super.key, required this.request, required this.onResolved});
 
   final AdminChangeRequest request;
   final VoidCallback onResolved;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = _statusVisual(request.status);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: AppCard(
-        radius: 20,
-        borderColor: AppColors.line2,
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconTile(
-                  iconName: status.icon,
-                  color: status.color,
-                  size: 40,
-                  iconSize: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        request.studentName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: RaqimType.styleOf(
-                          RaqimType.bodySm,
-                          color: AppColors.textPrimary,
-                        ).copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        formatDate(request.createdAt),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: RaqimType.styleOf(
-                          RaqimType.caption,
-                          color: AppColors.textSecondary,
-                        ).copyWith(fontFeatures: RaqimType.tabularFigures),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                StatusBadge(
-                  label: _statusLabel(request.status),
-                  color: status.color,
-                  tone: status.tone,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              request.fieldLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: RaqimType.styleOf(
-                RaqimType.label,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 6),
-            _ValueChange(
-              from: request.currentValue ?? '—',
-              to: request.requestedValue,
-            ),
-            if (request.status == 'pending') ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppButton(
-                      label: 'اعتماد',
-                      iconName: RaqimIcons.check,
-                      variant: AppButtonVariant.success,
-                      onPressed: () async {
-                        await AdminRepositoryScope.of(
-                          context,
-                        ).resolveChangeRequest(request.id, approve: true);
-                        onResolved();
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: AppButton(
-                      label: 'رفض',
-                      iconName: RaqimIcons.close,
-                      variant: AppButtonVariant.dangerOutline,
-                      onPressed: () async {
-                        await AdminRepositoryScope.of(
-                          context,
-                        ).resolveChangeRequest(request.id, approve: false);
-                        onResolved();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 
   String _statusLabel(String status) => switch (status) {
     'approved' => 'مقبول',
     'rejected' => 'مرفوض',
     _ => 'معلّق',
   };
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _statusVisual(request.status);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: ShapeDecoration(
+        color: AppColors.paper,
+        shape: RaqimRadii.squircle(
+          33.6,
+          side: const BorderSide(
+            color: AppColors.borderStructural,
+            width: 1.5,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _RequestAvatar(name: request.studentName),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      request.studentName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    Text(
+                      '${request.fieldLabel} · ${formatDate(request.createdAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: AppColors.textMuted,
+                      ).copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(
+                label: _statusLabel(request.status),
+                color: status.color,
+                tone: status.tone,
+                iconName: status.icon,
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          _ValueChange(
+            from: request.currentValue ?? '—',
+            to: request.requestedValue,
+          ),
+          if (request.status == 'pending') ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: _ReqButton(
+                    label: 'اعتماد',
+                    iconName: RaqimIcons.check,
+                    primary: true,
+                    onPressed: () async {
+                      await AdminRepositoryScope.of(
+                        context,
+                      ).resolveChangeRequest(request.id, approve: true);
+                      onResolved();
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ReqButton(
+                    label: 'رفض',
+                    iconName: RaqimIcons.close,
+                    onPressed: () async {
+                      await AdminRepositoryScope.of(
+                        context,
+                      ).resolveChangeRequest(request.id, approve: false);
+                      onResolved();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
-/// Old value (danger tint) → requested value (green tint).
+/// `avatar(r.letter, 'green', 'sm')` — 34 px deep-green circle with the
+/// student's first letter.
+class _RequestAvatar extends StatelessWidget {
+  const _RequestAvatar({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = name.trim();
+    final letter = trimmed.isEmpty ? '؟' : trimmed.substring(0, 1);
+    return Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+        color: AppColors.greenDeep,
+        shape: BoxShape.circle,
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          letter,
+          maxLines: 1,
+          style: RaqimType.styleOf(
+            RaqimType.bodySm,
+            color: Colors.white,
+          ).copyWith(fontWeight: FontWeight.w800),
+        ),
+      ),
+    );
+  }
+}
+
+/// `r-btn r-btn--sm` (green approve / ghost reject): 42 high, squircle 22.4,
+/// springs to 0.955 on press.
+class _ReqButton extends StatefulWidget {
+  const _ReqButton({
+    required this.label,
+    required this.iconName,
+    required this.onPressed,
+    this.primary = false,
+  });
+
+  final String label;
+  final String iconName;
+  final VoidCallback? onPressed;
+  final bool primary;
+
+  @override
+  State<_ReqButton> createState() => _ReqButtonState();
+}
+
+class _ReqButtonState extends State<_ReqButton> {
+  static const Duration _pressDuration = Duration(milliseconds: 90);
+
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.primary ? Colors.white : AppColors.teal;
+    final duration = RaqimMotion.reduced(context)
+        ? Duration.zero
+        : _pressDuration;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onPressed,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.955 : 1,
+        duration: duration,
+        curve: RaqimMotion.spring,
+        child: Container(
+          height: 42,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: ShapeDecoration(
+            color: widget.primary ? AppColors.greenFab : AppColors.paper,
+            shape: RaqimRadii.squircle(
+              22.4,
+              side: widget.primary
+                  ? BorderSide.none
+                  : const BorderSide(color: AppColors.line3, width: 2),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              RaqimIcon(widget.iconName, size: 16, color: fg),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// `.req-diff`: page-coloured squircle tray holding old → new pills.
 class _ValueChange extends StatelessWidget {
   const _ValueChange({required this.from, required this.to});
 
@@ -251,65 +540,90 @@ class _ValueChange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ValuePill(
-            value: from,
-            background: AppColors.dangerTint,
-            foreground: AppColors.danger,
-            strikethrough: true,
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 6),
-          child: RaqimIcon(
-            RaqimIcons.arrowLeft,
-            size: 16,
-            color: AppColors.textMuted,
-          ),
-        ),
-        Expanded(
-          child: _ValuePill(
-            value: to,
-            background: AppColors.greenTint,
-            foreground: AppColors.greenDeep,
-          ),
-        ),
-      ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: ShapeDecoration(
+        color: AppColors.surfacePage,
+        shape: RaqimRadii.squircle(22.4),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return Wrap(
+            spacing: 7,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              _ValuePill(
+                value: from,
+                background: AppColors.dangerTint,
+                foreground: AppColors.danger,
+                strikethrough: true,
+                maxWidth: constraints.maxWidth,
+              ),
+              const RaqimIcon(
+                RaqimIcons.arrowLeft,
+                size: 16,
+                color: AppColors.textMuted,
+              ),
+              _ValuePill(
+                value: to,
+                background: AppColors.greenTint,
+                foreground: AppColors.greenDeep,
+                maxWidth: constraints.maxWidth,
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
+/// `.diff-pill`: old value (danger tint, struck through) or new value (green
+/// tint). Phone numbers / digits isolate LTR like `.diff-pill.ltr`.
 class _ValuePill extends StatelessWidget {
   const _ValuePill({
     required this.value,
     required this.background,
     required this.foreground,
+    required this.maxWidth,
     this.strikethrough = false,
   });
 
   final String value;
   final Color background;
   final Color foreground;
+  final double maxWidth;
   final bool strikethrough;
+
+  static final RegExp _ltrStart = RegExp(r'^[+\d]');
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: ShapeDecoration(
-        color: background,
-        shape: RaqimRadii.squircle(12),
-      ),
-      child: Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: RaqimType.styleOf(RaqimType.bodySm, color: foreground).copyWith(
-          fontWeight: FontWeight.w700,
-          decoration: strikethrough ? TextDecoration.lineThrough : null,
-          decorationColor: foreground,
+    final ltr = _ltrStart.hasMatch(value);
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
+        decoration: ShapeDecoration(
+          color: background,
+          shape: RaqimRadii.squircle(12),
+        ),
+        child: Text(
+          value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textDirection: ltr ? TextDirection.ltr : null,
+          textAlign: ltr ? TextAlign.right : null,
+          style: RaqimType.styleOf(
+            RaqimType.caption,
+            color: foreground,
+          ).copyWith(
+            fontWeight: FontWeight.w700,
+            height: 1.5,
+            decoration: strikethrough ? TextDecoration.lineThrough : null,
+            decorationColor: foreground,
+          ),
         ),
       ),
     );

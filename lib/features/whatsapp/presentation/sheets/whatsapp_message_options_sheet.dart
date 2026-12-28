@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'package:raqim/core/icons/raqim_icons.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
+import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_message_options.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 
 Future<WhatsAppMessageOptions?> showWhatsAppMessageOptionsSheet(
   BuildContext context, {
@@ -50,7 +55,7 @@ class _WhatsAppMessageOptionsSheetState
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -58,29 +63,25 @@ class _WhatsAppMessageOptionsSheetState
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: WhatsAppColors.tint,
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: WhatsAppColors.border),
-                  ),
-                  child: const Icon(
-                    Icons.tune_rounded,
-                    size: 20,
-                    color: WhatsAppColors.dark,
-                  ),
+                const IconTile(
+                  iconName: RaqimIcons.sliders,
+                  color: AppColors.teal,
+                  size: 40,
+                  iconSize: 20,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'محتوى الرسالة',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.h3,
                       color: tokens.textPrimary,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
+                const SizedBox(width: 6),
                 _ScopeChip(isSession: _isSession),
               ],
             ),
@@ -89,7 +90,7 @@ class _WhatsAppMessageOptionsSheetState
             const SizedBox(height: 16),
             AppButton(
               label: 'تطبيق',
-              icon: Icons.check_rounded,
+              iconName: RaqimIcons.check,
               onPressed: _apply,
             ),
             const SizedBox(height: 4),
@@ -203,20 +204,10 @@ class _ScopeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: WhatsAppColors.tint,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: WhatsAppColors.border),
-      ),
-      child: Text(
-        isSession ? 'الجلسة' : 'الدورة',
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: WhatsAppColors.dark,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
+    return StatusBadge(
+      label: isSession ? 'الجلسة' : 'الدورة',
+      color: AppColors.teal,
+      tone: StatusBadgeTone.teal,
     );
   }
 }
@@ -241,65 +232,77 @@ class _ChecklistRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final active = value && enabled;
     final foreground = enabled ? tokens.textPrimary : tokens.textMuted;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.md,
+      side: BorderSide(
+        color: active ? AppColors.brandBorder : tokens.borderStructural,
+        width: 1.2,
+      ),
+    );
     return Opacity(
       opacity: enabled ? 1 : 0.45,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Material(
-          color: Colors.transparent,
+          color: active ? AppColors.greenTint : tokens.surfaceSubtle,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
+            customBorder: shape,
             onTap: enabled ? () => onChanged(!value) : null,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: tokens.surfaceSubtle,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                border: Border.all(
-                  color: value && enabled
-                      ? WhatsAppColors.border
-                      : tokens.borderStructural,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 19,
-                    color: value && enabled
-                        ? WhatsAppColors.dark
-                        : tokens.textMuted,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w600,
+                child: Row(
+                  children: [
+                    Icon(
+                      icon,
+                      size: 19,
+                      color: active ? AppColors.greenDeep : tokens.textMuted,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: foreground,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
-                  ),
-                  if (hint != null) ...[
-                    Text(
-                      hint!,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                    ),
+                    if (hint != null) ...[
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 110),
+                        child: Text(
+                          hint!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: RaqimType.styleOf(
+                            RaqimType.caption,
+                            color: tokens.textMuted,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(width: 6),
+                    Icon(
+                      value
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                      color: active ? AppColors.greenDeep : tokens.textMuted,
+                    ),
                   ],
-                  Icon(
-                    value
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked,
-                    size: 20,
-                    color: value && enabled
-                        ? WhatsAppColors.dark
-                        : tokens.textMuted,
-                  ),
-                ],
+                ),
               ),
             ),
           ),

@@ -8,27 +8,33 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
-import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/skeleton.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../domain/auth_failures.dart';
 import '../../domain/models/username_lookup.dart';
 import '../cubits/auth_cubit.dart';
 import '../cubits/auth_state.dart';
 
-/// A3 — Password step (`/login?username=...`).
+/// A3 — Password step (`/login?username=...`, prototype `a3-login`).
 ///
 /// Second step of the two-step auth: the username (which resolved the mosque)
 /// is looked up (`POST /auth/lookup`) when not already passed by the welcome
 /// screen, its real mosque/account card is shown, and the field focus is on
 /// the password.
 ///
-/// Visual identity «و»: a flat deep-cover (`cta`) with the step badge, title
-/// and reader character, overlapped by a cream (`surfacePage`) sheet carrying
-/// the account card, the password field and the submit action.
+/// Visual identity «و»: a 300 px `deep` cover (step badge, «كلمة المرور»
+/// title, welcome sub and the `waveBook` character bobbing slow) overlapped by
+/// a cream (`surfacePage`) sheet carrying the account card, the password
+/// field, the error banner, the submit action and a return-to-welcome button.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.username = '', this.initialLookup});
+  const LoginScreen({super.key, required this.username, this.initialLookup});
 
   final String username;
 
@@ -42,6 +48,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _passwordController = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _obscure = true;
   bool _submitted = false;
   bool _inFlight = false;
@@ -56,6 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _lookup = widget.initialLookup;
+    _passwordFocus.addListener(_onPasswordFocusChanged);
     if (_lookup == null && _hasUsername) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _runLookup();
@@ -65,8 +73,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    _passwordFocus.removeListener(_onPasswordFocusChanged);
+    _passwordFocus.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _onPasswordFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _runLookup() async {
@@ -127,179 +141,94 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
-    return Scaffold(
-      backgroundColor: AppColors.surfacePage,
-      body: SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        padding: EdgeInsets.zero,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _cover(context),
-            Transform.translate(
-              offset: const Offset(0, -24),
-              child: Container(
-                decoration: const ShapeDecoration(
-                  color: AppColors.surfacePage,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(36),
-                    ),
-                  ),
-                ),
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  30,
-                  20,
-                  32 + viewInsetsBottom,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: BlocBuilder<AuthCubit, AuthState>(
-                      builder: (context, state) {
-                        final loading = state is AuthLoginLoading;
-                        final error = state is AuthLoginFailure
-                            ? state.error
-                            : null;
-                        final lookup = _lookup;
-                        final lookupPending =
-                            lookup == null &&
-                            _lookupError == null &&
-                            (_lookupLoading || _hasUsername);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (lookup != null) ...[
-                              _identityCard(lookup),
-                              const SizedBox(height: 22),
-                              Text(
-                                'تسجيل الدخول',
-                                style: RaqimType.styleOf(
-                                  RaqimType.h2,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'أدخل كلمة المرور للمتابعة',
-                                style: RaqimType.styleOf(
-                                  RaqimType.bodySm,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              _passwordField(),
-                              if (error != null) ...[
-                                const SizedBox(height: 14),
-                                _errorBanner(error),
-                              ],
-                              const SizedBox(height: 20),
-                              AppButton(
-                                label: 'دخول',
-                                trailingIcon: Icons.arrow_forward,
-                                variant: AppButtonVariant.success,
-                                loading: loading,
-                                onPressed: _submit,
-                              ),
-                            ] else if (lookupPending)
-                              _lookupSkeleton()
-                            else
-                              _lookupFailure(),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cover(BuildContext context) {
-    return Container(
-      color: AppColors.cta,
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  _backControl(),
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: AppColors.paper,
-                      shape: RaqimRadii.squircle(999),
-                    ),
-                    child: Text(
-                      'خطوة 2 من 2',
-                      style: RaqimType.styleOf(
-                        RaqimType.caption,
-                        color: AppColors.cta,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    return RaqimCoverScaffold(
+      coverHeight: 300,
+      backdrop: RaqimBackdropVariant.deep,
+      title: 'تسجيل الدخول',
+      showBack: true,
+      onBack: _changeUsername,
+      cover: const _LoginCover(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: BlocBuilder<AuthCubit, AuthState>(
+                builder: (context, state) {
+                  final loading = state is AuthLoginLoading;
+                  final error = state is AuthLoginFailure ? state.error : null;
+                  final lookup = _lookup;
+                  final lookupPending =
+                      lookup == null &&
+                      _lookupError == null &&
+                      (_lookupLoading || _hasUsername);
+                  if (lookup != null) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          'تسجيل الدخول',
-                          style: RaqimType.styleOf(
-                            RaqimType.h1,
-                            color: AppColors.paper,
-                          ),
+                        _identityCard(lookup),
+                        const SizedBox(height: 14),
+                        _passwordField(),
+                        if (error != null) ...[
+                          const SizedBox(height: 10),
+                          _errorBanner(error),
+                        ],
+                        const SizedBox(height: 14),
+                        AppButton(
+                          label: 'دخول',
+                          iconName: RaqimIcons.arrowLeft,
+                          variant: AppButtonVariant.primary,
+                          loading: loading,
+                          onPressed: _submit,
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'أدخل بياناتك للمتابعة إلى مسجدك',
-                          style: RaqimType.styleOf(
-                            RaqimType.bodySm,
-                            color: AppColors.paper,
-                          ),
+                        const SizedBox(height: 14),
+                        _ruleDivider(),
+                        const SizedBox(height: 12),
+                        _GhostButton(
+                          label: 'العودة إلى الترحيب',
+                          iconName: RaqimIcons.switchIcon,
+                          onPressed: _changeUsername,
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  RaqimCharacter(pose: RaqimPose.readStand, size: 96),
-                ],
+                    );
+                  }
+                  if (lookupPending) return _lookupSkeleton();
+                  return _lookupFailure();
+                },
               ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _backControl() {
-    return IconButton(
-      tooltip: 'رجوع',
-      onPressed: _changeUsername,
-      style: IconButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor: AppColors.paper,
-      ),
-      icon: RaqimIcon(RaqimIcons.arrowRight, size: 24, color: AppColors.paper),
+  Widget _ruleDivider() {
+    return Row(
+      children: [
+        const Expanded(
+          child: SizedBox(
+            height: 1.5,
+            child: ColoredBox(color: AppColors.borderStructural),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text(
+            'لست أنت؟',
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ),
+        const Expanded(
+          child: SizedBox(
+            height: 1.5,
+            child: ColoredBox(color: AppColors.borderStructural),
+          ),
+        ),
+      ],
     );
   }
 
@@ -307,12 +236,15 @@ class _LoginScreenState extends State<LoginScreen> {
     return Semantics(
       label: 'جارٍ التعرف على المسجد',
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
         decoration: ShapeDecoration(
           color: AppColors.paper,
           shape: RaqimRadii.squircle(
-            22,
-            side: const BorderSide(color: AppColors.line2),
+            33.6,
+            side: const BorderSide(
+              color: AppColors.borderStructural,
+              width: 1.5,
+            ),
           ),
         ),
         child: Column(
@@ -320,31 +252,56 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Row(
               children: [
-                const Skeleton(height: 48, width: 48, radius: 24),
-                const SizedBox(width: 12),
+                const Skeleton(height: 62, width: 62, radius: 31),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: const [
-                      Skeleton(height: 16, width: 160),
+                      Skeleton(height: 16, width: 140),
                       SizedBox(height: 8),
                       Skeleton(height: 12, width: 110),
+                      SizedBox(height: 8),
+                      Skeleton(height: 26, width: 120, radius: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const _DashedDivider(),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Skeleton(height: 38, width: 38, radius: 14),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Skeleton(height: 13, width: 120),
+                      SizedBox(height: 6),
+                      Skeleton(height: 11, width: 150),
                     ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 14),
-            const Skeleton(height: 12, width: double.infinity),
-            const SizedBox(height: 8),
-            const Skeleton(height: 12, width: 180),
-            const SizedBox(height: 12),
-            Text(
-              'جارٍ التعرف على المسجد…',
-              style: RaqimType.styleOf(
-                RaqimType.bodySm,
-                color: AppColors.textSecondary,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'جارٍ التعرف على المسجد…',
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const AppLoadingView(compact: true),
+              ],
             ),
           ],
         ),
@@ -358,7 +315,7 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.all(16),
       decoration: ShapeDecoration(
         color: AppColors.dangerTint,
-        shape: RaqimRadii.squircle(22),
+        shape: RaqimRadii.squircle(22.4),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,13 +368,37 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _identityCard(UsernameLookup lookup) {
+    final roleLabel = lookup.roleLabelAr;
+    final isStudent = roleLabel.contains('طالب');
+    final isTeacher = roleLabel.contains('معلم');
+    final isAdmin = roleLabel.contains('مدير');
+    final hasName = lookup.displayName.trim().isNotEmpty;
+    final displayName = hasName ? lookup.displayName : widget.username;
+    final trimmed = displayName.trim();
+    final letter = trimmed.isEmpty ? '?' : trimmed.characters.first;
+    final avatarBg = isAdmin
+        ? AppColors.amber
+        : isStudent
+        ? AppColors.greenDeep
+        : AppColors.teal;
+    final avatarFg = isAdmin ? AppColors.textPrimary : Colors.white;
+    final badgeTone = isAdmin
+        ? StatusBadgeTone.amber
+        : isTeacher
+        ? StatusBadgeTone.teal
+        : StatusBadgeTone.green;
+    final xsStyle = RaqimType.styleOf(
+      RaqimType.micro,
+      color: AppColors.textMuted,
+    ).copyWith(fontWeight: FontWeight.w600);
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       decoration: ShapeDecoration(
         color: AppColors.paper,
         shape: RaqimRadii.squircle(
-          22,
-          side: const BorderSide(color: AppColors.line2),
+          33.6,
+          side: const BorderSide(color: AppColors.borderStructural, width: 1.5),
         ),
       ),
       child: Column(
@@ -426,8 +407,74 @@ class _LoginScreenState extends State<LoginScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 62,
+                height: 62,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: avatarBg,
+                  shape: BoxShape.circle,
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    letter,
+                    maxLines: 1,
+                    style: RaqimType.styleOf(
+                      RaqimType.h2,
+                      color: avatarFg,
+                    ).copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      key: const Key('login-display-name'),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodyLg,
+                        color: AppColors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800, height: 1.4),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        StatusBadge(
+                          label: roleLabel,
+                          color: AppColors.brand,
+                          iconName: RaqimIcons.user,
+                          tone: badgeTone,
+                        ),
+                        if (hasName)
+                          Text(
+                            widget.username,
+                            textDirection: TextDirection.ltr,
+                            style: RaqimType.styleOf(
+                              RaqimType.micro,
+                              color: AppColors.textSecondary,
+                            ).copyWith(fontWeight: FontWeight.w700),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 11),
+          const _DashedDivider(),
+          const SizedBox(height: 10),
+          Row(
+            children: [
               _mosqueLogo(lookup),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,98 +483,36 @@ class _LoginScreenState extends State<LoginScreen> {
                       lookup.mosqueName,
                       key: const Key('login-mosque-name'),
                       style: RaqimType.styleOf(
-                        RaqimType.h3,
+                        RaqimType.bodySm,
                         color: AppColors.textPrimary,
-                      ),
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
-                    if (lookup.hasCity) ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 16,
-                            color: AppColors.textMuted,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              lookup.mosqueCity!,
-                              style: RaqimType.styleOf(
-                                RaqimType.bodySm,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
+                    const SizedBox(height: 1),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (lookup.hasCity) ...[
+                          Text(lookup.mosqueCity!, style: xsStyle),
+                          Text('·', style: xsStyle),
                         ],
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: ShapeDecoration(
-                        color: AppColors.tealTint,
-                        shape: RaqimRadii.squircle(999),
-                      ),
-                      child: Text(
-                        'رمز المسجد: ${lookup.mosqueCode}',
-                        style: RaqimType.styleOf(
-                          RaqimType.caption,
-                          color: AppColors.teal,
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              const TextSpan(text: 'رمز المسجد: '),
+                              TextSpan(
+                                text: lookup.mosqueCode,
+                                style: xsStyle.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: xsStyle,
                         ),
-                      ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(height: 1, color: AppColors.line2),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(
-                  color: AppColors.tealTint,
-                  shape: RaqimRadii.squircle(999),
-                ),
-                child: RaqimIcon(RaqimIcons.user, size: 20, color: AppColors.cta),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      lookup.displayName.isEmpty
-                          ? widget.username
-                          : lookup.displayName,
-                      key: const Key('login-display-name'),
-                      style: RaqimType.styleOf(
-                        RaqimType.title,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    if (lookup.displayName.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.username,
-                        style: RaqimType.styleOf(
-                          RaqimType.caption,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    AppChip(label: lookup.roleLabelAr),
                   ],
                 ),
               ),
@@ -540,22 +525,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _mosqueLogo(UsernameLookup lookup) {
     final fallback = Container(
-      width: 56,
-      height: 56,
+      width: 38,
+      height: 38,
       alignment: Alignment.center,
       decoration: ShapeDecoration(
-        color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(16),
+        color: AppColors.greenTint,
+        shape: RaqimRadii.squircle(14),
       ),
-      child: RaqimIcon(RaqimIcons.mosque, size: 28, color: AppColors.cta),
+      child: RaqimIcon(RaqimIcons.mosque, size: 19, color: AppColors.greenDeep),
     );
     if (!lookup.hasLogo) return fallback;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: Image.network(
         lookup.mosqueLogoUrl!,
-        width: 56,
-        height: 56,
+        width: 38,
+        height: 38,
         fit: BoxFit.cover,
         semanticLabel: 'شعار ${lookup.mosqueName}',
         errorBuilder: (_, _, _) => fallback,
@@ -564,69 +549,164 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _passwordField() {
-    final errorText = _submitted && _passwordController.text.isEmpty
-        ? 'أدخل كلمة المرور'
-        : null;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: AppColors.line2),
-    );
-    return TextField(
-      controller: _passwordController,
-      autofocus: true,
-      obscureText: _obscure,
-      style: RaqimType.styleOf(RaqimType.body, color: AppColors.textPrimary),
-      onChanged: (_) {
-        if (_submitted) setState(() => _submitted = false);
-      },
-      onSubmitted: (_) => _submit(),
-      decoration: InputDecoration(
-        labelText: 'كلمة المرور',
-        labelStyle: RaqimType.styleOf(
-          RaqimType.body,
-          color: AppColors.textSecondary,
-        ),
-        floatingLabelStyle: RaqimType.styleOf(
-          RaqimType.bodySm,
-          color: AppColors.cta,
-        ),
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        filled: true,
-        fillColor: AppColors.paper,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 18,
-        ),
-        prefixIcon: Padding(
-          padding: const EdgeInsets.all(14),
-          child: RaqimIcon(RaqimIcons.lock, size: 20, color: AppColors.textMuted),
-        ),
-        suffixIcon: IconButton(
-          tooltip: _obscure ? 'إظهار' : 'إخفاء',
-          icon: RaqimIcon(
-            _obscure ? RaqimIcons.eye : RaqimIcons.eyeOff,
-            size: 20,
-            color: AppColors.textMuted,
+    final hasError = _submitted && _passwordController.text.isEmpty;
+    final focused = _passwordFocus.hasFocus;
+    final borderColor = hasError
+        ? AppColors.danger
+        : focused
+        ? AppColors.brand
+        : AppColors.line2;
+    final tileBg = hasError
+        ? AppColors.dangerTint
+        : focused
+        ? AppColors.brand
+        : AppColors.greenTint;
+    final tileFg = hasError
+        ? AppColors.danger
+        : focused
+        ? Colors.white
+        : AppColors.greenDeep;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'كلمة المرور',
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+              ),
+              Text(
+                'مطلوب',
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.danger,
+                ).copyWith(fontWeight: FontWeight.w600),
+              ),
+            ],
           ),
-          onPressed: () => setState(() => _obscure = !_obscure),
         ),
-        errorText: errorText,
-        errorStyle: RaqimType.styleOf(RaqimType.caption, color: AppColors.danger),
-        border: border,
-        enabledBorder: border,
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.cta, width: 1.5),
+        const SizedBox(height: 6),
+        Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+          decoration: ShapeDecoration(
+            color: hasError ? const Color(0xFFFFFBF9) : AppColors.paper,
+            shape: RaqimRadii.squircle(
+              25.2,
+              side: BorderSide(color: borderColor, width: 2),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: tileBg,
+                  shape: RaqimRadii.squircle(16.8),
+                ),
+                child: RaqimIcon(RaqimIcons.key, size: 18, color: tileFg),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: TextField(
+                  controller: _passwordController,
+                  focusNode: _passwordFocus,
+                  autofocus: true,
+                  obscureText: _obscure,
+                  style: RaqimType.styleOf(
+                    RaqimType.body,
+                    color: AppColors.textPrimary,
+                  ),
+                  onChanged: (_) {
+                    if (_submitted) setState(() => _submitted = false);
+                  },
+                  onSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 8,
+                    ),
+                    hintText: '••••••',
+                    hintStyle: RaqimType.styleOf(
+                      RaqimType.body,
+                      color: AppColors.textMuted,
+                    ).copyWith(fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: _obscure ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+                onPressed: () => setState(() => _obscure = !_obscure),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 38,
+                  height: 38,
+                ),
+                style: IconButton.styleFrom(
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: RaqimIcon(
+                  _obscure ? RaqimIcons.eye : RaqimIcons.eyeOff,
+                  size: 19,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.danger),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: hasError
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: RaqimIcon(
+                        RaqimIcons.error,
+                        size: 13,
+                        color: AppColors.danger,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'أدخل كلمة المرور',
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.danger,
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  'كلمة المرور الافتراضية = رقم الهاتف، ويمكن للمدير تغييرها.',
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textMuted,
+                  ).copyWith(fontWeight: FontWeight.w600),
+                ),
         ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.danger, width: 1.5),
-        ),
-      ),
+      ],
     );
   }
 
@@ -661,6 +741,149 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Cover content for `a3-login`: dark-green `deep` cover, lock badge, title,
+/// welcome sub and the `waveBook` character bob-slow at the start slot.
+class _LoginCover extends StatelessWidget {
+  const _LoginCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  RaqimCoverBadge(
+                    iconName: RaqimIcons.lock,
+                    label: 'خطوة 2 من 2',
+                  ),
+                  SizedBox(height: 8),
+                  RaqimCoverTitle(text: 'كلمة المرور', large: true),
+                  RaqimCoverSub(text: 'أهلًا بعودتك — أدخل كلمة المرور للمتابعة'),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.waveBook,
+          width: 92,
+          left: 4,
+          bottom: 34,
+          motion: RaqimCharacterMotion.bob,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// Prototype `.pa-card` dashed inner divider (`1.5px dashed var(--line2)`).
+class _DashedDivider extends StatelessWidget {
+  const _DashedDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 1.5,
+      width: double.infinity,
+      child: CustomPaint(painter: _DashedLinePainter()),
+    );
+  }
+}
+
+class _DashedLinePainter extends CustomPainter {
+  const _DashedLinePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = AppColors.line2
+      ..strokeWidth = size.height;
+    const dash = 4.0;
+    const gap = 3.0;
+    final y = size.height / 2;
+    var x = 0.0;
+    while (x < size.width) {
+      final end = x + dash > size.width ? size.width : x + dash;
+      canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+      x += dash + gap;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLinePainter oldDelegate) => false;
+}
+
+/// Prototype `.r-btn--ghost.r-btn--sm.block` (return to welcome).
+class _GhostButton extends StatelessWidget {
+  const _GhostButton({
+    required this.label,
+    required this.iconName,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String iconName;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RaqimRadii.squircle(
+      22.4,
+      side: const BorderSide(color: AppColors.line3, width: 2),
+    );
+    return Material(
+      color: AppColors.paper,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        customBorder: shape,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                RaqimIcon(iconName, size: 16, color: AppColors.teal),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: RaqimType.styleOf(
+                        RaqimType.buttonSm,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

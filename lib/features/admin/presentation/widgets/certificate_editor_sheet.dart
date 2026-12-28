@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
 import '../../domain/admin_models.dart';
@@ -297,13 +299,13 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
                   value: true,
                   icon: Icons.visibility_off_outlined,
                   label: 'عن ظهر قلب',
-                  color: Color(0xFF00A572),
+                  color: AppColors.brand,
                 ),
                 IconToggleOption(
                   value: false,
                   icon: Icons.menu_book_outlined,
                   label: 'عن حاضر',
-                  color: Color(0xFF004C69),
+                  color: AppColors.teal,
                 ),
               ],
             ),
@@ -319,7 +321,10 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
               const SizedBox(height: 6),
               Text(
                 _error,
-                style: TextStyle(color: tokens.dangerText, fontSize: 13),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: tokens.dangerText,
+                ),
               ),
             ],
             const SizedBox(height: 16),

@@ -1,15 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_motion.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
+import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
+import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
@@ -24,7 +40,6 @@ import '../widgets/certificate_editor_sheet.dart';
 import '../widgets/course_editor_sheet.dart';
 import '../widgets/course_metrics_panel.dart';
 import '../widgets/selection_action_bar.dart';
-import '../widgets/session_index_slider.dart';
 import '../widgets/session_setup_sheet.dart';
 import '../widgets/sort_sheet.dart';
 import '../widgets/student_selection.dart';
@@ -50,9 +65,21 @@ class AdminCourseDetailScreen extends StatefulWidget {
       _AdminCourseDetailScreenState();
 }
 
-class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
-  static const double _railReservedWidth = 36;
+/// Sections of the course page (prototype `d2-course` `.tabs-slide`).
+enum _CourseTab {
+  sessions('sessions', 'الجلسات'),
+  students('students', 'الطلاب'),
+  exams('exams', 'الامتحانات'),
+  certs('certs', 'الشهادات'),
+  more('more', 'المزيد');
 
+  const _CourseTab(this.key, this.label);
+
+  final String key;
+  final String label;
+}
+
+class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   int _revision = 0;
 
   late Future<AdminCourseSummary?> _briefFuture;
@@ -77,13 +104,25 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   List<AdminTeamRow> _studentTeamChoices = const [];
 
-  final ScrollController _sessionsScroll = ScrollController();
-
   final Map<int, GlobalKey> _sessionKeys = {};
+
+  _CourseTab _tab = _CourseTab.sessions;
+
+  /// Shared in-flight summary request for one revision. The overview section
+  /// and the attendance panel inside the sessions tab read the same future so
+  /// the page never asks for the summary twice.
+  Future<AdminCourseSummary>? _summaryFuture;
+  int _summaryRevision = -1;
 
   String get _briefKey => 'admin-course-brief-${widget.courseId}';
 
   String get _overviewKey => 'admin-course-overview-${widget.courseId}';
+
+  String get _sessionsKey => 'admin-course-sessions-${widget.courseId}';
+
+  String get _studentsKey =>
+      'admin-course-students-${widget.courseId}-${_studentSort.name}-'
+      '$_studentFilterKey';
 
   @override
   void initState() {
@@ -93,7 +132,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   @override
   void dispose() {
-    _sessionsScroll.dispose();
     _studentSearch.dispose();
     _studentSelection.dispose();
     super.dispose();
@@ -114,6 +152,38 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     return cached;
   }
 
+  /// Pull-to-refresh: reloads the cover brief and every mounted section.
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() {
+      _briefFuture = _loadBrief();
+      _revision++;
+    });
+  }
+
+  Future<AdminCourseSummary> _loadSummary(AdminRepository repo) {
+    final pending = _summaryFuture;
+    if (pending != null && _summaryRevision == _revision) return pending;
+    _summaryRevision = _revision;
+    final future = () async {
+      final summary = await repo.courseSummary(
+        widget.courseId,
+        withSeries: true,
+      );
+      if (summary == null) throw StateError('course');
+      return summary;
+    }();
+    _summaryFuture = future;
+    // A failed request clears the memo so the retry button asks again.
+    future.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_summaryFuture, future)) _summaryFuture = null;
+      },
+    );
+    return future;
+  }
+
   GlobalKey _sessionKey(int sessionId) => _sessionKeys.putIfAbsent(
     sessionId,
     () => GlobalKey(debugLabel: 'session-$sessionId'),
@@ -130,134 +200,334 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     final canEdit = canEditModule(context, 'courses');
     final canDelete = canDeleteModule(context, 'courses');
     final canMessages = hasAnyAbility(context, const ['messagesExport']);
-    return DefaultTabController(
-      length: 4,
-      child: ListenableBuilder(
-        listenable: _studentSelection,
-        builder: (context, _) => PopScope(
+    return ListenableBuilder(
+      listenable: _studentSelection,
+      builder: (context, _) {
+        final selecting = _studentSelection.active;
+        return PopScope(
           // Back cancels student selection instead of leaving the course.
-          canPop: !_studentSelection.active,
+          canPop: !selecting,
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop && _studentSelection.active) {
               _studentSelection.end();
             }
           },
-          child: Scaffold(
-            appBar: AppBar(
-              title: FutureBuilder<AdminCourseSummary?>(
-                future: _briefFuture,
-                initialData: ScreenCache.instance.read<AdminCourseSummary>(
-                  _briefKey,
-                ),
-                builder: (context, snapshot) =>
-                    Text(snapshot.data?.name ?? 'الدورة'),
-              ),
-              actions: [
-                if (hasAnyAbility(context, const ['barcodeExport']))
-                  _exportingBarcodes
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 18),
-                          child: Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
+          child: _frame(
+            context,
+            repo,
+            canEdit: canEdit,
+            canDelete: canDelete,
+            canMessages: canMessages,
+          ),
+        );
+      },
+    );
+  }
+
+  /// Prototype frame (`d2-course`, coverH 274, deep): clipboard cover with
+  /// the clipboard character, floating back bar (bell + avatar), rounded sheet
+  /// with the stat grid, actions, five section tabs and the active tab body.
+  /// Loading and error states stay inside this same frame through the
+  /// per-section [AsyncSection]s.
+  Widget _frame(
+    BuildContext context,
+    AdminRepository repo, {
+    required bool canEdit,
+    required bool canDelete,
+    required bool canMessages,
+  }) {
+    final selecting = _studentSelection.active;
+    final profile = currentProfile(context);
+    final isAdmin = profile == null || profile.isAdmin;
+    final rawName = profile?.name.trim() ?? '';
+    final avatarLetter = rawName.isEmpty
+        ? (isAdmin ? 'ع' : 'س')
+        : rawName.characters.first;
+    final cached =
+        ScreenCache.instance.read<AdminCourseSummary>(_overviewKey) ??
+        ScreenCache.instance.read<AdminCourseSummary>(_briefKey);
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final courseName = cached?.name ?? 'الدورة';
+    final pointsById = _cachedPointsById();
+
+    return FutureBuilder<AdminCourseSummary?>(
+      future: _briefFuture,
+      initialData: cached,
+      builder: (context, snapshot) {
+        final brief = snapshot.data ?? cached;
+        return RaqimCoverScaffold(
+          coverHeight: 274,
+          backdrop: RaqimBackdropVariant.deep,
+          showBack: true,
+          title: brief?.name ?? 'الدورة',
+          subtitle: 'صفحة الدورة',
+          actions: [
+            RaqimBarButton(
+              iconName: RaqimIcons.bell,
+              tooltip: 'الإشعارات',
+              onTap: () => context.push('/admin/notifications'),
+            ),
+            RaqimBarAvatar(
+              label: avatarLetter,
+              tooltip: 'حسابي',
+              onTap: () => context.go('/admin/account'),
+            ),
+          ],
+          cover: _CourseCover(
+            future: _briefFuture,
+            initialData: cached,
+            onEdit: canEdit && !_openingEditor ? _editCourse : null,
+          ),
+          onRefresh: _refresh,
+          bottomBar: selecting
+              ? SelectionActionBar(
+                  barcode: canBarcode
+                      ? SelectionAction(
+                          label: 'باركود',
+                          icon: Icons.qr_code_2,
+                          onPressed: () => _showBarcodesFor([
+                            for (final row in _studentSelection.selectedRows)
+                              (id: row.id, name: row.name),
+                          ]),
                         )
-                      : IconButton(
-                          tooltip: 'طباعة الباركودات',
-                          icon: const Icon(Icons.qr_code_2),
-                          onPressed: _exportBarcodes,
-                        ),
-                // Rare bulk action: a compact AppBar icon, never a FAB over the
-                // list, and hidden while the user is selecting students.
-                if (canMessages && !_studentSelection.active)
-                  _loadingMessages
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 18),
-                          child: Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
+                      : null,
+                  message: canMessages
+                      ? SelectionAction(
+                          label: 'رسالة',
+                          icon: Icons.chat_bubble_outline,
+                          onPressed: () =>
+                              _showSelectedPhones(_studentSelection.selectedRows),
                         )
-                      : IconButton(
-                          key: const Key('course-messages-action'),
-                          tooltip: 'رسائل الدورة',
-                          icon: const Icon(Icons.chat_bubble_outline),
-                          onPressed: _sendCourseMessages,
-                        ),
-                if (canEdit)
-                  if (_openingEditor)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 18),
-                      child: Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                      : null,
+                  more: [
+                    if (canMessages)
+                      SelectionAction(
+                        label: 'رسالة مخصصة',
+                        subtitle: 'اكتب نصًا وأرسله للمحددين',
+                        icon: Icons.edit_note,
+                        onPressed: () => _messageStudents(
+                          _studentSelection.selectedRows,
+                          courseName: courseName,
+                          pointsById: pointsById,
                         ),
                       ),
-                    )
-                  else
-                    IconButton(
-                      tooltip: 'تعديل الدورة',
-                      icon: const Icon(Icons.edit_outlined),
-                      onPressed: _editCourse,
-                    ),
-              ],
-              bottom: const TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(text: 'الجلسات'),
-                  Tab(text: 'الامتحانات'),
-                  Tab(text: 'الطلاب'),
-                  Tab(text: 'الشهادات'),
-                ],
+                  ],
+                )
+              : null,
+          slivers: [
+            const SliverToBoxAdapter(child: ConnectivityBanner()),
+            SliverToBoxAdapter(
+              child: AsyncSection<AdminCourseSummary>(
+                cacheKey: _overviewKey,
+                cacheTtl: const Duration(seconds: 15),
+                revision: _revision,
+                load: () => _loadSummary(repo),
+                skeleton: _overviewSkeleton(context),
+                builder: (context, summary) => _overviewSection(
+                  context,
+                  summary,
+                  canEdit: canEdit,
+                  canMessages: canMessages && !selecting,
+                  canBarcode: canBarcode,
+                ),
               ),
             ),
-            body: Column(
-              children: [
-                AsyncSection<AdminCourseSummary>(
-                  cacheKey: _overviewKey,
-                  cacheTtl: const Duration(seconds: 15),
-                  revision: _revision,
-                  load: () async {
-                    final summary = await repo.courseSummary(
-                      widget.courseId,
-                      withSeries: true,
-                    );
-                    if (summary == null) throw StateError('course');
-                    return summary;
-                  },
-                  skeleton: _overviewSkeleton(context),
-                  builder: (context, summary) =>
-                      _overviewCard(context, summary),
-                ),
-                Expanded(
-                  child: TabBarView(
-                    children: [
-                      _sessionsSection(
-                        context,
-                        repo,
-                        canEdit: canEdit,
-                        canDelete: canDelete,
-                      ),
-                      _examsSection(context, repo),
-                      _studentsSection(context, repo),
-                      _certificatesSection(context, repo),
-                    ],
+            const SliverToBoxAdapter(child: SizedBox(height: 12)),
+            SliverToBoxAdapter(
+              child: _CourseTabsStrip(
+                selected: _tab,
+                onChanged: (tab) => setState(() => _tab = tab),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: KeyedSubtree(
+                  key: ValueKey<String>('course-tab-body-${_tab.key}'),
+                  child: RaqimReveal(
+                    index: 0,
+                    child: _tabBody(
+                      context,
+                      repo,
+                      canEdit: canEdit,
+                      canDelete: canDelete,
+                      canMessages: canMessages,
+                    ),
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
+          ],
+        );
+      },
+    );
+  }
+
+  Map<int, int> _cachedPointsById() {
+    final data = ScreenCache.instance.read<_CourseStudentsData>(_studentsKey);
+    return {
+      for (final row in data?.rows ?? const <AdminCourseStudentRow>[])
+        row.id: row.points,
+    };
+  }
+
+  Widget _tabBody(
+    BuildContext context,
+    AdminRepository repo, {
+    required bool canEdit,
+    required bool canDelete,
+    required bool canMessages,
+  }) {
+    return switch (_tab) {
+      _CourseTab.sessions => _sessionsSection(
+        context,
+        repo,
+        canEdit: canEdit,
+        canDelete: canDelete,
       ),
+      _CourseTab.students => _studentsSection(context, repo),
+      _CourseTab.exams => _examsSection(context, repo),
+      _CourseTab.certs => _certificatesSection(context, repo),
+      _CourseTab.more => _moreTab(
+        context,
+        canMessages: canMessages,
+        canBarcode: hasAnyAbility(context, const ['barcodeExport']),
+      ),
+    };
+  }
+
+  /// Prototype sheet header: the three `.t-stat` tiles (`حضور اليوم`, `جلسة`,
+  /// `متوسط الحضور`) and the action row (create today's session + QR + course
+  /// messages), each gated by its original permission.
+  Widget _overviewSection(
+    BuildContext context,
+    AdminCourseSummary c, {
+    required bool canEdit,
+    required bool canMessages,
+    required bool canBarcode,
+  }) {
+    final lastPresent = c.lastSessionTotal > 0 ? c.lastSessionPresent : 0;
+    final lastTotal = c.lastSessionTotal > 0
+        ? c.lastSessionTotal
+        : c.studentsCount;
+    final showActions = canEdit || canBarcode || canMessages;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _CourseStatTile(
+                iconName: RaqimIcons.users,
+                label: 'حضور اليوم',
+                tone: _StatTone.green,
+                value: lastPresent,
+                suffix: '/${formatNumber(lastTotal)}',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _CourseStatTile(
+                iconName: RaqimIcons.calendarCheck,
+                label: 'جلسة',
+                tone: _StatTone.teal,
+                value: c.sessionsCount,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _CourseStatTile(
+                iconName: RaqimIcons.trendUp,
+                label: 'متوسط الحضور',
+                tone: _StatTone.amber,
+                value: c.attendancePercent,
+                suffix: '%',
+              ),
+            ),
+          ],
+        ),
+        if (showActions) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (canEdit)
+                Expanded(
+                  child: _SheetButton(
+                    variant: _SheetButtonVariant.green,
+                    iconName: RaqimIcons.plus,
+                    label: 'إنشاء جلسة اليوم',
+                    onTap: _createTodaySessionFromOverview,
+                  ),
+                ),
+              if (canEdit && (canBarcode || canMessages))
+                const SizedBox(width: 8),
+              if (canBarcode) ...[
+                _SheetButton(
+                  variant: _SheetButtonVariant.ghost,
+                  iconName: RaqimIcons.qr,
+                  tooltip: 'باركود الطلاب',
+                  loading: _exportingBarcodes,
+                  onTap: _exportingBarcodes ? null : _exportBarcodes,
+                ),
+                if (canMessages) const SizedBox(width: 8),
+              ],
+              if (canMessages)
+                _SheetButton(
+                  key: const Key('course-messages-action'),
+                  variant: _SheetButtonVariant.ghost,
+                  iconName: RaqimIcons.whatsapp,
+                  tooltip: 'رسائل الدورة',
+                  loading: _loadingMessages,
+                  onTap: _loadingMessages ? null : _sendCourseMessages,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _moreTab(
+    BuildContext context, {
+    required bool canMessages,
+    required bool canBarcode,
+  }) {
+    if (!canMessages && !canBarcode) {
+      return const EmptyState(
+        icon: Icons.lock_outline,
+        title: 'لا إجراءات إضافية متاحة',
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canMessages)
+          _MoreCard(
+            iconName: RaqimIcons.whatsapp,
+            iconColor: AppColors.greenDeep,
+            title: 'رسائل الدورة وواتساب',
+            subtitle:
+                'ملخص لكل طالب مع فلتر الحد الأدنى للسجلات — إرسال يدوي عبر wa.me.',
+            actionVariant: _SheetButtonVariant.green,
+            actionIconName: RaqimIcons.send,
+            actionLabel: 'فتح مركز الرسائل',
+            loading: _loadingMessages,
+            onAction: _loadingMessages ? null : _sendCourseMessages,
+          ),
+        if (canMessages && canBarcode) const SizedBox(height: 10),
+        if (canBarcode)
+          _MoreCard(
+            iconName: RaqimIcons.qr,
+            iconColor: AppColors.teal,
+            title: 'باركود الطلاب',
+            subtitle: 'بطاقات باركود لطلاب الدورة — طباعة وتصدير PDF.',
+            actionVariant: _SheetButtonVariant.outline,
+            actionIconName: RaqimIcons.printer,
+            actionLabel: 'طباعة الباركودات',
+            loading: _exportingBarcodes,
+            onAction: _exportingBarcodes ? null : _exportBarcodes,
+          ),
+      ],
     );
   }
 
@@ -373,125 +643,44 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     }
   }
 
-  Widget _overviewCard(BuildContext context, AdminCourseSummary c) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: AppCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                StatusBadge(
-                  label: c.isActive ? 'نشطة' : 'منتهية',
-                  color: c.isActive ? tokens.brand : tokens.textMuted,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Tooltip(
-                        message: 'مدة الدورة',
-                        child: Icon(
-                          Icons.calendar_today_outlined,
-                          size: 14,
-                          color: tokens.textMuted,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          '${formatDate(c.startDate)} – ${formatDate(c.endDate)}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: tokens.textMuted),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            CourseMetricsPanel(
-              attendancePercent: c.attendancePercent,
-              series: c.series,
-              studentsCount: c.studentsCount,
-              sessionsCount: c.sessionsCount,
-              lastPresent: c.lastSessionTotal > 0 ? c.lastSessionPresent : null,
-              lastTotal: c.lastSessionTotal > 0 ? c.lastSessionTotal : null,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _overviewSkeleton(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: AppCard(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    return const Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            const Row(
-              children: [
-                Skeleton(width: 54, height: 22, radius: 8),
-                Spacer(),
-                Skeleton(width: 132, height: 12),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: Skeleton(height: 92, radius: 12)),
-                SizedBox(width: 14),
-                Skeleton(width: 84, height: 84, radius: 42),
-              ],
-            ),
-            const SizedBox(height: 14),
-            const Row(
-              children: [
-                Skeleton(width: 62, height: 14),
-                SizedBox(width: 16),
-                Skeleton(width: 62, height: 14),
-              ],
-            ),
+            Expanded(child: Skeleton(height: 92, radius: 22.4)),
+            SizedBox(width: 8),
+            Expanded(child: Skeleton(height: 92, radius: 22.4)),
+            SizedBox(width: 8),
+            Expanded(child: Skeleton(height: 92, radius: 22.4)),
           ],
         ),
-      ),
+        SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: Skeleton(height: 44, radius: 22.4)),
+            SizedBox(width: 8),
+            Skeleton(width: 44, height: 44, radius: 18),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _tabSkeleton({
-    int rows = 3,
-    bool showAction = true,
-    bool reserveRail = false,
-  }) {
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        12,
-        reserveRail ? 16 + _railReservedWidth : 16,
-        12,
-      ),
+  Widget _tabSkeleton({int rows = 3, bool showAction = true}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (showAction) ...[
-          const Skeleton(height: 44, radius: 12),
+          const Skeleton(height: 44, radius: 22.4),
           const SizedBox(height: 14),
         ],
         const Skeleton(height: 18, width: 120),
         const SizedBox(height: 10),
         for (var i = 0; i < rows; i++) ...[
           if (i > 0) const SizedBox(height: 8),
-          const Skeleton(height: 48, radius: 12),
+          const Skeleton(height: 64, radius: 22),
         ],
       ],
     );
@@ -504,14 +693,15 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     required bool canDelete,
   }) {
     return AsyncSection<List<AdminSessionRow>>(
-      cacheKey: 'admin-course-sessions-${widget.courseId}',
+      cacheKey: _sessionsKey,
       cacheTtl: const Duration(seconds: 15),
       revision: _revision,
       delay: const Duration(milliseconds: 60),
       load: () => repo.courseSessions(widget.courseId),
-      skeleton: _tabSkeleton(rows: 4, showAction: canEdit, reserveRail: true),
+      skeleton: _tabSkeleton(rows: 4, showAction: false),
       builder: (context, sessions) => _sessionsTab(
         context,
+        repo,
         sessions,
         canEdit: canEdit,
         canDelete: canDelete,
@@ -521,114 +711,104 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   Widget _sessionsTab(
     BuildContext context,
+    AdminRepository repo,
     List<AdminSessionRow> loaded, {
     required bool canEdit,
     required bool canDelete,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final sessions = loaded.reversed.toList(growable: false);
-    return Stack(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ListView(
-          controller: _sessionsScroll,
-          padding: EdgeInsets.fromLTRB(16, 12, 16 + _railReservedWidth, 12),
-          children: [
-            if (canEdit) ...[
-              AppButton(
-                label: 'إنشاء جلسة اليوم',
-                icon: Icons.today_outlined,
-                onPressed: () => _createTodaySession(loaded),
-              ),
-              const SizedBox(height: 12),
-            ],
-            SectionHeader(
-              icon: Icons.event_note_outlined,
-              title: 'الجلسات',
-              trailing: sessions.isNotEmpty && canDelete
-                  ? TextButton(
-                      onPressed: () => setState(() {
-                        _selecting = !_selecting;
-                        _selectedSessions.clear();
-                      }),
-                      child: Text(_selecting ? 'إلغاء التحديد' : 'تحديد'),
-                    )
-                  : null,
-            ),
-            const SizedBox(height: 8),
-            if (sessions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: Text('لا جلسات بعد')),
-              )
-            else
-              for (var i = 0; i < sessions.length; i++) ...[
-                _sessionCard(context, tokens, sessions[i]),
-                if (i != sessions.length - 1) const SizedBox(height: 8),
-              ],
-            if (_selecting) ...[
-              const SizedBox(height: 12),
-              AppButton(
-                label: 'حذف المحدد (${_selectedSessions.length})',
-                icon: Icons.delete_outline,
-                variant: AppButtonVariant.destructive,
-                onPressed: _selectedSessions.isEmpty
-                    ? null
-                    : _deleteSelectedSessions,
-              ),
-            ],
-          ],
-        ),
-        if (sessions.isNotEmpty)
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 0,
-            child: SessionIndexSlider(
-              labels: [for (final s in sessions) '${s.index}'],
-              onSelected: (index) => _jumpToSession(index, sessions),
+        // Attendance metrics (donut + trend + counts) live at the head of the
+        // sessions tab so the sheet header keeps the prototype order:
+        // stats → actions → tabs → body.
+        AsyncSection<AdminCourseSummary>(
+          cacheKey: _overviewKey,
+          cacheTtl: const Duration(seconds: 15),
+          revision: _revision,
+          load: () => _loadSummary(repo),
+          skeleton: const Skeleton(height: 164, radius: 22),
+          builder: (context, c) => AppCard(
+            radius: 22.4,
+            padding: const EdgeInsets.all(14),
+            child: CourseMetricsPanel(
+              attendancePercent: c.attendancePercent,
+              series: c.series,
+              studentsCount: c.studentsCount,
+              sessionsCount: c.sessionsCount,
+              lastPresent: c.lastSessionTotal > 0 ? c.lastSessionPresent : null,
+              lastTotal: c.lastSessionTotal > 0 ? c.lastSessionTotal : null,
             ),
           ),
+        ),
+        const SizedBox(height: 12),
+        SectionHeader(
+          iconName: RaqimIcons.calendarCheck,
+          title: 'الجلسات',
+          subtitle: sessions.isEmpty
+              ? null
+              : '${formatNumber(loaded.length)} جلسة · اضغط الجلسة لفتح '
+                    'الحضور والسجلات',
+          trailing: sessions.isNotEmpty && canDelete
+              ? TextButton(
+                  onPressed: () => setState(() {
+                    _selecting = !_selecting;
+                    _selectedSessions.clear();
+                  }),
+                  child: Text(_selecting ? 'إلغاء التحديد' : 'تحديد'),
+                )
+              : null,
+        ),
+        const SizedBox(height: 8),
+        if (sessions.isEmpty)
+          const EmptyState(
+            iconName: RaqimIcons.book,
+            title: 'لا جلسات بعد',
+            message: 'أنشئ أول جلسة بتاريخ اليوم وابدأ تسجيل الحضور.',
+          )
+        else
+          for (var i = 0; i < sessions.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _sessionCard(context, tokens, sessions[i]),
+          ],
+        if (_selecting) ...[
+          const SizedBox(height: 12),
+          AppButton(
+            label: 'حذف المحدد (${_selectedSessions.length})',
+            icon: Icons.delete_outline,
+            variant: AppButtonVariant.destructive,
+            onPressed: _selectedSessions.isEmpty
+                ? null
+                : _deleteSelectedSessions,
+          ),
+        ],
+        if (sessions.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const _SessionInfoNotice(),
+        ],
       ],
     );
   }
 
-  void _jumpToSession(int index, List<AdminSessionRow> sessions) {
-    if (index < 0 || index >= sessions.length) return;
-    final key = _sessionKey(sessions[index].id);
-    final target = key.currentContext;
-    if (target != null) {
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic,
-        alignment: 0.06,
-      );
-      return;
+  /// Loads the session list only when the create button runs before the
+  /// sessions tab has cached its rows.
+  Future<void> _createTodaySessionFromOverview() async {
+    var sessions =
+        ScreenCache.instance.read<List<AdminSessionRow>>(_sessionsKey) ??
+        const <AdminSessionRow>[];
+    if (sessions.isEmpty) {
+      try {
+        sessions = await AdminRepositoryScope.of(
+          context,
+        ).courseSessions(widget.courseId);
+      } catch (_) {
+        sessions = const <AdminSessionRow>[];
+      }
     }
-    // Lazy list: jump proportionally, then settle with ensureVisible.
-    if (!_sessionsScroll.hasClients) return;
-    final position = _sessionsScroll.position;
-    final last = sessions.length - 1;
-    final fraction = last == 0 ? 0.0 : index / last;
-    final guess =
-        position.minScrollExtent +
-        (position.maxScrollExtent - position.minScrollExtent) * fraction;
-    _sessionsScroll.jumpTo(
-      guess
-          .clamp(position.minScrollExtent, position.maxScrollExtent)
-          .toDouble(),
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final built = key.currentContext;
-      if (built == null) return;
-      Scrollable.ensureVisible(
-        built,
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        alignment: 0.06,
-      );
-    });
+    if (!mounted) return;
+    await _createTodaySession(sessions);
   }
 
   Widget _sessionCard(
@@ -681,12 +861,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
             child: Text(
               '#${s.index}',
               textDirection: TextDirection.ltr,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                height: 1.3,
-                fontWeight: FontWeight.w900,
-              ),
+              style: RaqimType.styleOf(RaqimType.buttonSm, color: Colors.white),
             ),
           ),
           const SizedBox(width: 10),
@@ -831,29 +1006,32 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
 
   Widget _examsTab(BuildContext context, List<AdminContentItem> exams) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppButton(
           label: 'إضافة امتحان',
-          icon: Icons.add,
+          iconName: RaqimIcons.plus,
+          variant: AppButtonVariant.secondary,
           onPressed: () => _addExam(context),
         ),
         const SizedBox(height: 16),
         const SectionHeader(
-          icon: Icons.assignment_outlined,
+          iconName: RaqimIcons.exam,
           title: 'الامتحانات',
         ),
         const SizedBox(height: 8),
         if (exams.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: Text('لا امتحانات')),
+          const EmptyState(
+            iconName: RaqimIcons.clipboard,
+            title: 'لا امتحانات في هذه الدورة',
+            message:
+                'أضف أول امتحان وحدد المادة والنوع والدرجة القصوى ودرجة النجاح.',
           )
         else
-          for (final e in exams) ...[
-            _examCard(context, tokens, e),
-            const SizedBox(height: 8),
+          for (var i = 0; i < exams.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _examCard(context, tokens, exams[i]),
           ],
       ],
     );
@@ -1063,17 +1241,18 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     List<AdminCertificateRow> certificates,
   ) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppButton(
           label: 'إضافة شهادة قرآن',
-          icon: Icons.school_outlined,
+          iconName: RaqimIcons.plus,
+          variant: AppButtonVariant.secondary,
           onPressed: _addCertificate,
         ),
         const SizedBox(height: 16),
         const SectionHeader(
-          icon: Icons.school_outlined,
+          iconName: RaqimIcons.award,
           title: 'شهادات القرآن',
         ),
         const SizedBox(height: 8),
@@ -1083,9 +1262,9 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
             child: Center(child: Text('لا شهادات في هذه الدورة')),
           )
         else
-          for (final c in certificates) ...[
-            _certificateTile(context, tokens, c),
-            const SizedBox(height: 8),
+          for (var i = 0; i < certificates.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _certificateTile(context, tokens, certificates[i]),
           ],
       ],
     );
@@ -1104,14 +1283,12 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: tokens.reward.withValues(alpha: 0.15),
-                child: Icon(
-                  Icons.school_outlined,
-                  size: 22,
-                  color: tokens.reward,
-                ),
+              const IconTile(
+                iconName: RaqimIcons.award,
+                color: AppColors.rewardText,
+                size: 44,
+                iconSize: 22,
+                borderRadius: 16,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1157,7 +1334,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   }
 
   Future<void> _showCertificateDetails(AdminCertificateRow c) async {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     await showAppSheet<void>(
       context: context,
       maxWidth: 560,
@@ -1170,10 +1346,12 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: tokens.reward.withValues(alpha: 0.15),
-                  child: Icon(Icons.school_outlined, color: tokens.reward),
+                const IconTile(
+                  iconName: RaqimIcons.award,
+                  color: AppColors.rewardText,
+                  size: 48,
+                  iconSize: 24,
+                  borderRadius: 16,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1631,31 +1809,30 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     return chips;
   }
 
+  /// Prototype `.rank-badge`: 26px circle, LTR number; first place is amber
+  /// with ink, the rest of the podium amber-tinted, later ranks neutral.
   Widget _rankBadge(AppTokens tokens, int rank, int studentId) {
-    final top = rank >= 1 && rank <= 3;
-    final color = switch (rank) {
-      1 => tokens.reward,
-      2 => const Color(0xFF9AA5B1),
-      3 => const Color(0xFFB08968),
-      _ => tokens.textMuted,
+    final (bg, fg) = switch (rank) {
+      1 => (AppColors.amber, AppColors.textPrimary),
+      2 || 3 => (AppColors.amberTint, AppColors.rewardText),
+      _ => (AppColors.soft, AppColors.textSecondary),
     };
     return Container(
       key: ValueKey('course-rank-$studentId'),
-      width: 28,
-      height: 28,
+      width: 26,
+      height: 26,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: top ? color.withValues(alpha: 0.16) : tokens.brandTint,
-        shape: BoxShape.circle,
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(RaqimRadii.pill),
       ),
       child: Text(
         '$rank',
         textDirection: TextDirection.ltr,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
-          color: top ? color : tokens.textMuted,
-        ),
+        style: RaqimType.styleOf(
+          RaqimType.caption,
+          color: fg,
+        ).copyWith(fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -1693,9 +1870,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   Widget? _filteredStudentMeta(AdminCourseStudentRow row, bool withStats) {
     final filters = _courseStudentFilters;
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final style = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(fontSize: 12, color: tokens.textMuted);
+    final style = RaqimType.styleOf(RaqimType.label, color: tokens.textMuted);
     final parts = <Widget>[];
 
     void add(IconData icon, String value, String label) {
@@ -1827,6 +2002,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
         final selecting = _studentSelection.active;
         final chips = _activeCourseFilterChips(tokens, data.hasStats);
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
               height: 60,
@@ -1838,7 +2014,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                       sortActive: _studentSort != _CourseStudentSort.points,
                     )
                   : Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+                      padding: const EdgeInsets.only(top: 12),
                       child: Row(
                         children: [
                           Expanded(
@@ -1893,7 +2069,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                     ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              padding: const EdgeInsets.only(top: 2, bottom: 6),
               child: TextField(
                 controller: _studentSearch,
                 textInputAction: TextInputAction.search,
@@ -1927,114 +2103,68 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                 height: 40,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(children: chips),
                 ),
               ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: visible.isEmpty
-                        ? Center(
-                            child: Text(
-                              data.rows.isEmpty
-                                  ? 'لا طلاب في هذه الدورة'
-                                  : 'لا نتائج',
-                            ),
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
-                            itemCount: visible.length,
-                            itemBuilder: (context, index) {
-                              final stat = visible[index];
-                              final row = stat.student;
-                              final filteredMeta = _filteredStudentMeta(
-                                stat,
-                                data.hasStats,
-                              );
-                              return AdminStudentTile(
-                                key: ValueKey('course-student-${row.id}'),
-                                student: row,
-                                leading: _rankBadge(tokens, stat.rank, row.id),
-                                meta: filteredMeta == null
-                                    ? _studentMeta(stat, data.hasStats)
-                                    : null,
-                                metaWidget: filteredMeta,
-                                selecting: selecting,
-                                selected: _studentSelection.contains(row.id),
-                                onTap: () {
-                                  if (_studentSelection.active) {
-                                    _studentSelection.toggle(row.id, row);
-                                  } else {
-                                    context.push(
-                                      '/admin/students/${row.id}/courses/'
-                                      '${widget.courseId}',
-                                    );
-                                  }
-                                },
-                                onLongPress: () =>
-                                    _studentSelection.begin(row.id, row),
-                                onBarcode: canBarcode
-                                    ? () => _showBarcodesFor([
-                                        (id: row.id, name: row.name),
-                                      ])
-                                    : null,
-                                onWhatsApp: canMessages
-                                    ? () => _messageStudents(
-                                        [row],
-                                        courseName: courseName,
-                                        pointsById: pointsById,
-                                      )
-                                    : null,
-                              );
-                            },
-                          ),
-                  ),
-                  if (selecting)
-                    PositionedDirectional(
-                      start: 0,
-                      end: 0,
-                      bottom: 0,
-                      child: SelectionActionBar(
-                        barcode: canBarcode
-                            ? SelectionAction(
-                                label: 'باركود',
-                                icon: Icons.qr_code_2,
-                                onPressed: () => _showBarcodesFor([
-                                  for (final row
-                                      in _studentSelection.selectedRows)
-                                    (id: row.id, name: row.name),
-                                ]),
-                              )
-                            : null,
-                        message: canMessages
-                            ? SelectionAction(
-                                label: 'رسالة',
-                                icon: Icons.chat_bubble_outline,
-                                onPressed: () => _showSelectedPhones(
-                                  _studentSelection.selectedRows,
-                                ),
-                              )
-                            : null,
-                        more: [
-                          if (canMessages)
-                            SelectionAction(
-                              label: 'رسالة مخصصة',
-                              subtitle: 'اكتب نصًا وأرسله للمحددين',
-                              icon: Icons.edit_note,
-                              onPressed: () => _messageStudents(
-                                _studentSelection.selectedRows,
-                                courseName: courseName,
-                                pointsById: pointsById,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            if (visible.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
+                child: data.rows.isEmpty
+                    ? const EmptyState(
+                        iconName: RaqimIcons.book,
+                        title: 'لا طلاب في هذه الدورة',
+                        message: 'أضف طلابًا من صفحة الطلاب ثم أعد فتح الدورة.',
+                      )
+                    : const Center(child: Text('لا نتائج')),
+              )
+            else ...[
+              const SizedBox(height: 8),
+              for (var index = 0; index < visible.length; index++)
+                Builder(
+                  builder: (context) {
+                    final stat = visible[index];
+                    final row = stat.student;
+                    final filteredMeta = _filteredStudentMeta(
+                      stat,
+                      data.hasStats,
+                    );
+                    return AdminStudentTile(
+                      key: ValueKey('course-student-${row.id}'),
+                      student: row,
+                      leading: _rankBadge(tokens, stat.rank, row.id),
+                      meta: filteredMeta == null
+                          ? _studentMeta(stat, data.hasStats)
+                          : null,
+                      metaWidget: filteredMeta,
+                      selecting: selecting,
+                      selected: _studentSelection.contains(row.id),
+                      onTap: () {
+                        if (_studentSelection.active) {
+                          _studentSelection.toggle(row.id, row);
+                        } else {
+                          context.push(
+                            '/admin/students/${row.id}/courses/'
+                            '${widget.courseId}',
+                          );
+                        }
+                      },
+                      onLongPress: () => _studentSelection.begin(row.id, row),
+                      onBarcode: canBarcode
+                          ? () => _showBarcodesFor([
+                              (id: row.id, name: row.name),
+                            ])
+                          : null,
+                      onWhatsApp: canMessages
+                          ? () => _messageStudents(
+                              [row],
+                              courseName: courseName,
+                              pointsById: pointsById,
+                            )
+                          : null,
+                    );
+                  },
+                ),
+            ],
           ],
         );
       },
@@ -2275,6 +2405,601 @@ class _CourseStudentFilterSheetState extends State<_CourseStudentFilterSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Cover content for `d2-course` (coverH 274, deep): status badge, course
+/// title, LTR date range, the students/attendance/edit chips and the
+/// `clipboard` character (bob slow, 86 wide, bottom 34).
+class _CourseCover extends StatelessWidget {
+  const _CourseCover({
+    required this.future,
+    this.initialData,
+    this.onEdit,
+  });
+
+  final Future<AdminCourseSummary?> future;
+  final AdminCourseSummary? initialData;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            child: FutureBuilder<AdminCourseSummary?>(
+              future: future,
+              initialData: initialData,
+              builder: (context, snapshot) {
+                final c = snapshot.data;
+                return SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (c != null) ...[
+                        RaqimCoverBadge(
+                          iconName: c.isActive
+                              ? RaqimIcons.play
+                              : RaqimIcons.flag,
+                          label:
+                              '${c.isActive ? 'نشطة' : 'منتهية'} · '
+                              '${formatNumber(c.sessionsCount)} جلسة',
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      RaqimCoverTitle(
+                        text: c?.name ?? 'الدورة',
+                        large: true,
+                        maxLines: 2,
+                      ),
+                      if (c != null && c.hasDates) ...[
+                        const SizedBox(height: 3),
+                        RaqimCoverSub(
+                          text:
+                              '${formatDate(c.startDate)} ← '
+                              '${formatDate(c.endDate)}',
+                          ltr: true,
+                          maxLines: 1,
+                        ),
+                      ],
+                      if (c != null)
+                        RaqimCoverChips(
+                          children: [
+                            RaqimCoverChip(
+                              iconName: RaqimIcons.users,
+                              label: '${formatNumber(c.studentsCount)} طالبًا',
+                            ),
+                            RaqimCoverChip(
+                              iconName: RaqimIcons.checkCircle,
+                              label: 'حضور ${formatNumber(c.attendancePercent)}%',
+                            ),
+                            if (onEdit != null)
+                              _CoverEditChip(onTap: onEdit!),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        // Prototype: `.cv-char.xs` with inline `width:86px;bottom:34px` →
+        // start 10, bottom 34, width 86. [RaqimCoverCharacter] `md` anchors
+        // 86 wide at start 8 / bottom 24, so the slot is nudged (+2, -10).
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Transform.translate(
+              offset: const Offset(2, -10),
+              child: const Stack(
+                children: [
+                  RaqimCoverCharacter(
+                    pose: RaqimPose.clipboard,
+                    size: RaqimCoverCharSize.md,
+                    motion: RaqimCharacterMotion.bob,
+                    slow: true,
+                    semanticLabel: 'شخصية رقيم',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The clickable «تعديل» chip in the cover (prototype `[data-edit-course]`).
+class _CoverEditChip extends StatelessWidget {
+  const _CoverEditChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: 'تعديل الدورة',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: const RaqimCoverChip(iconName: RaqimIcons.edit, label: 'تعديل'),
+      ),
+    );
+  }
+}
+
+/// Prototype `.tabs-slide.sheet-tabs`: soft pill track (radius 25.2) with a
+/// sliding CTA indicator (radius 21, .46s spring) and five 38px tabs.
+class _CourseTabsStrip extends StatelessWidget {
+  const _CourseTabsStrip({required this.selected, required this.onChanged});
+
+  final _CourseTab selected;
+  final ValueChanged<_CourseTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const tabs = _CourseTab.values;
+    const gap = 2.0;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: ShapeDecoration(
+        color: AppColors.soft,
+        shape: RaqimRadii.squircle(25.2),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final tabWidth =
+              (constraints.maxWidth - gap * (tabs.length - 1)) / tabs.length;
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          final offset = selected.index * (tabWidth + gap);
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: RaqimMotion.duration(context, RaqimMotion.t4),
+                curve: RaqimMotion.spring,
+                top: 0,
+                bottom: 0,
+                left: rtl ? null : offset,
+                right: rtl ? offset : null,
+                width: tabWidth,
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: AppColors.cta,
+                    shape: RaqimRadii.squircle(21),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++) ...[
+                    if (i > 0) const SizedBox(width: gap),
+                    Expanded(
+                      child: _CourseTabButton(
+                        key: ValueKey<String>('course-tab-${tabs[i].key}'),
+                        tab: tabs[i],
+                        selected: tabs[i] == selected,
+                        onTap: () => onChanged(tabs[i]),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _CourseTabButton extends StatelessWidget {
+  const _CourseTabButton({
+    super.key,
+    required this.tab,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _CourseTab tab;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RaqimRadii.squircle(21);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: SizedBox(
+            height: 38,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    tab.label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: RaqimType.styleOf(
+                      RaqimType.buttonSm,
+                      color: selected
+                          ? Colors.white
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _StatTone { green, teal, amber }
+
+/// `.t-stat`: 30px icon tile over an 18px w800 LTR value (count-up, optional
+/// `/total` or `%` suffix) and a 10.5px w700 label. All texts scale down via
+/// [FittedBox] so 320px + textScale 1.3 never overflows.
+class _CourseStatTile extends StatelessWidget {
+  const _CourseStatTile({
+    required this.iconName,
+    required this.label,
+    required this.tone,
+    required this.value,
+    this.suffix,
+  });
+
+  final String iconName;
+  final String label;
+  final _StatTone tone;
+  final int value;
+  final String? suffix;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, border, iconBg, iconFg) = switch (tone) {
+      _StatTone.green => (
+        AppColors.paper,
+        AppColors.borderStructural,
+        AppColors.brand,
+        Colors.white,
+      ),
+      _StatTone.teal => (
+        AppColors.tealTint,
+        null,
+        AppColors.paper,
+        AppColors.tealLight,
+      ),
+      _StatTone.amber => (
+        AppColors.amberTint,
+        null,
+        AppColors.paper,
+        AppColors.rewardText,
+      ),
+    };
+    final valueStyle = RaqimType.styleOf(
+      RaqimType.h3,
+      color: AppColors.textPrimary,
+    ).copyWith(fontWeight: FontWeight.w800, height: 1.15);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(
+          22.4,
+          side: border == null
+              ? BorderSide.none
+              : BorderSide(color: border, width: 1.5),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: iconBg,
+              shape: RaqimRadii.squircle(12),
+            ),
+            child: RaqimIcon(iconName, size: 18, color: iconFg),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                RaqimCountUp(value: value, style: valueStyle),
+                if (suffix != null)
+                  Text(
+                    suffix!,
+                    textDirection: TextDirection.ltr,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textMuted,
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 1),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: RaqimType.styleOf(
+                RaqimType.micro,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _SheetButtonVariant { green, ghost, outline }
+
+/// Compact 44px sheet button (prototype `.r-btn--sm`):
+/// * `green` — FAB green fill, white icon/label;
+/// * `ghost` — paper fill, 2px `line3` border, teal content;
+/// * `outline` — paper fill, 2px `brandBorder` border, deep-green content.
+/// With no [label] it is a 44×44 icon button labelled by [tooltip].
+class _SheetButton extends StatelessWidget {
+  const _SheetButton({
+    super.key,
+    required this.variant,
+    required this.iconName,
+    this.label,
+    this.tooltip,
+    this.loading = false,
+    this.onTap,
+  });
+
+  final _SheetButtonVariant variant;
+  final String iconName;
+  final String? label;
+  final String? tooltip;
+  final bool loading;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg, side) = switch (variant) {
+      _SheetButtonVariant.green => (
+        AppColors.greenFab,
+        Colors.white,
+        BorderSide.none,
+      ),
+      _SheetButtonVariant.ghost => (
+        AppColors.paper,
+        AppColors.teal,
+        const BorderSide(color: AppColors.line3, width: 2),
+      ),
+      _SheetButtonVariant.outline => (
+        AppColors.paper,
+        AppColors.greenDeep,
+        const BorderSide(color: AppColors.brandBorder, width: 2),
+      ),
+    };
+    final shape = RaqimRadii.squircle(22.4, side: side);
+    final iconOnly = label == null;
+    final Widget glyph = loading
+        ? SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+          )
+        : RaqimIcon(iconName, size: iconOnly ? 18 : 17, color: fg);
+    final Widget content = iconOnly
+        ? SizedBox(width: 44, height: 44, child: Center(child: glyph))
+        : SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 15),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  glyph,
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label!,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+    final enabled = onTap != null && !loading;
+    Widget button = Opacity(
+      opacity: onTap != null || loading ? 1 : 0.42,
+      child: Material(
+        color: bg,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: enabled ? onTap : null,
+          customBorder: shape,
+          child: content,
+        ),
+      ),
+    );
+    final tip = tooltip;
+    if (tip != null && tip.isNotEmpty) {
+      button = Tooltip(message: tip, child: button);
+    }
+    return button;
+  }
+}
+
+/// `.pa-card` block of the «المزيد» tab: 44px icon tile, bold title, muted
+/// description and a full-width [ _SheetButton ].
+class _MoreCard extends StatelessWidget {
+  const _MoreCard({
+    required this.iconName,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.actionVariant,
+    required this.actionIconName,
+    required this.actionLabel,
+    required this.onAction,
+    this.loading = false,
+  });
+
+  final String iconName;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final _SheetButtonVariant actionVariant;
+  final String actionIconName;
+  final String actionLabel;
+  final VoidCallback? onAction;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      radius: 28,
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconTile(
+                iconName: iconName,
+                color: iconColor,
+                size: 44,
+                iconSize: 21,
+                borderRadius: 16,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: AppColors.textMuted,
+                      ).copyWith(fontWeight: FontWeight.w500),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _SheetButton(
+            variant: actionVariant,
+            iconName: actionIconName,
+            label: actionLabel,
+            loading: loading,
+            onTap: onAction,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Prototype `.r-banner` note at the end of the sessions tab.
+class _SessionInfoNotice extends StatelessWidget {
+  const _SessionInfoNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: ShapeDecoration(
+        color: AppColors.tealTint,
+        shape: RaqimRadii.squircle(25.2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: AppColors.paper,
+              shape: RaqimRadii.squircle(12),
+            ),
+            child: const RaqimIcon(
+              RaqimIcons.info,
+              size: 16,
+              color: AppColors.teal,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'لا يوجد «إغلاق جلسة»',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  'الحضور قابل للتعديل والحذف في أي وقت، ويمكن أكثر من جلسة في '
+                  'اليوم نفسه.',
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textSecondary,
+                  ).copyWith(fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

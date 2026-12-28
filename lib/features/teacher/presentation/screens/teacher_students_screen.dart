@@ -6,11 +6,20 @@ import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/data/admin_repository.dart';
@@ -24,15 +33,21 @@ import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../../data/teacher_roster_service.dart';
 import '../../domain/teacher_models.dart';
+import '../teacher_navigation.dart';
 
-/// Teacher student directory: search + team filter + read-only profile.
+/// C3 — طلابي (teacher root tab, prototype `c3-students`).
 ///
-/// The page has a single data source (the teacher roster), so it is exactly one
-/// [AsyncSection] (`teacher-students-roster`) that owns the team chips, the
-/// result count and the list: search, filtering and scrolling stay one unit and
-/// no section is created per row. The search field is outside the section, so
-/// it is interactive from the first frame and keeps its text while the roster
-/// revalidates.
+/// The prototype frame: green cover (height 258) with the «طلابي» greeting,
+/// the teacher's team chips and the waving `wave-book` character, then the
+/// rounded sheet with search + scan, team filter chips, the alphabetical
+/// count row and the lazy roster. The no-results empty state carries the
+/// `think` character, exactly like the prototype.
+///
+/// The page has a single data source (the teacher roster), so it is exactly
+/// one [AsyncSection] (`teacher-students-roster`) that owns the filter chips,
+/// the result count and the list; loading and errors render inside the same
+/// cover frame. The search field lives in the sheet header, is interactive
+/// from the first frame and keeps its text while the roster revalidates.
 class TeacherStudentsScreen extends StatefulWidget {
   const TeacherStudentsScreen({super.key});
 
@@ -96,6 +111,16 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     return items;
   }
 
+  void _showScanHint() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('المسح متاح من شاشة الجلسة (تسجيل الحضور)'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -104,76 +129,139 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _selection.active) _selection.end();
       },
-      child: ResponsivePage(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'ابحث بالاسم أو المعرّف أو الباركود',
-                prefixIcon: const RaqimIcon(
-                  RaqimIcons.search,
-                  size: 20,
-                  color: AppColors.textSecondary,
-                ),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'مسح',
-                        onPressed: () {
-                          _search.clear();
-                          setState(() {});
-                        },
-                        icon: const RaqimIcon(
-                          RaqimIcons.close,
-                          size: 20,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _refresh,
-                child: AsyncSection<List<TeacherRosterEntry>>(
-                  cacheKey: 'teacher-students-roster',
-                  revision: _revision,
-                  skeleton: ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      Skeleton(width: 180, height: 24, radius: 999),
-                      SizedBox(height: 12),
-                      SectionSkeleton(height: 56, lines: 2),
-                      SizedBox(height: 8),
-                      SectionSkeleton(height: 56, lines: 2),
-                      SizedBox(height: 8),
-                      SectionSkeleton(height: 56, lines: 2),
-                    ],
-                  ),
-                  load: () => TeacherRosterService(_repo).load(),
-                  builder: _body,
-                ),
-              ),
-            ),
-          ],
-        ),
+      child: AsyncSection<List<TeacherRosterEntry>>(
+        cacheKey: 'teacher-students-roster',
+        revision: _revision,
+        skeleton: _frame(context, slivers: _loadingSlivers()),
+        errorBuilder: (context, retry) =>
+            _frame(context, slivers: _errorSlivers(retry)),
+        load: () => TeacherRosterService(_repo).load(),
+        builder: _body,
       ),
     );
   }
 
-  Widget _body(BuildContext context, List<TeacherRosterEntry> roster) {
-    final teams = _teams(roster);
-    final visible = _visible(roster);
-    final visibleRows = [for (final entry in visible) entry.student];
+  /// The prototype frame: green cover, floating bar actions, dock on compact
+  /// and the pull-to-refresh scroll that hosts every sheet sliver.
+  Widget _frame(
+    BuildContext context, {
+    required List<Widget> slivers,
+    List<TeacherRosterEntry>? roster,
+  }) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    return RaqimCoverScaffold(
+      coverHeight: 258,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'طلابي',
+      actions: [
+        RaqimBarButton(
+          iconName: RaqimIcons.calendarCheck,
+          tooltip: 'اليوم',
+          onTap: () => context.go('/teacher/today'),
+        ),
+        RaqimBarAvatar(
+          label: 'م',
+          tooltip: 'حسابي',
+          onTap: () => context.go('/teacher/account'),
+        ),
+      ],
+      cover: _StudentsCover(roster: roster),
+      onRefresh: _refresh,
+      bottomBar: _bottomBar(context, compact),
+      slivers: slivers,
+    );
+  }
 
+  /// The multi-select action bar (when it has anything to show) above the
+  /// dock on compact windows.
+  Widget? _bottomBar(BuildContext context, bool compact) {
+    final bar = _selectionBar(context);
+    final dock = compact ? const TeacherDock(selectedIndex: 1) : null;
+    if (bar == null) return dock;
+    if (dock == null) return bar;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [bar, dock],
+    );
+  }
+
+  List<Widget> _loadingSlivers() => [
+    const SliverToBoxAdapter(child: ConnectivityBanner()),
+    SliverToBoxAdapter(child: _header()),
+    const SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(top: 26),
+        child: Column(
+          children: [
+            AppLoadingView(compact: true),
+            SizedBox(height: 20),
+            Skeleton(width: 180, height: 24, radius: 999),
+            SizedBox(height: 12),
+            SectionSkeleton(height: 56, lines: 2),
+            SizedBox(height: 8),
+            SectionSkeleton(height: 56, lines: 2),
+          ],
+        ),
+      ),
+    ),
+  ];
+
+  List<Widget> _errorSlivers(VoidCallback retry) => [
+    const SliverToBoxAdapter(child: ConnectivityBanner()),
+    SliverToBoxAdapter(child: _header()),
+    SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 24),
+        child: SectionError(onRetry: retry),
+      ),
+    ),
+  ];
+
+  /// Sheet header: search + scan row, the team filter chips and the footer
+  /// (selection header or count + alphabetical note + «تحديد»).
+  Widget _header({
+    List<({int id, String name})> teams = const <({int id, String name})>[],
+    Widget? footer,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'ابحث بالاسم أو المعرّف أو الباركود',
+                  prefixIcon: const RaqimIcon(
+                    RaqimIcons.search,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'مسح',
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                          icon: const RaqimIcon(
+                            RaqimIcons.close,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _ScanButton(onTap: _showScanHint),
+          ],
+        ),
         if (teams.isNotEmpty) ...[
+          const SizedBox(height: 10),
           Wrap(
             spacing: 6,
             runSpacing: 6,
@@ -186,94 +274,142 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               for (final team in teams)
                 AppChip(
                   label: team.name,
+                  iconName: RaqimIcons.team,
                   selected: _teamFilter == team.id,
                   onTap: () => setState(() => _teamFilter = team.id),
                 ),
             ],
           ),
-          const SizedBox(height: 10),
         ],
-        if (_selection.active)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+        if (footer != null) ...[const SizedBox(height: 8), footer],
+      ],
+    );
+  }
+
+  Widget _body(BuildContext context, List<TeacherRosterEntry> roster) {
+    return _frame(
+      context,
+      slivers: _dataSlivers(context, roster),
+      roster: roster,
+    );
+  }
+
+  List<Widget> _dataSlivers(
+    BuildContext context,
+    List<TeacherRosterEntry> roster,
+  ) {
+    final teams = _teams(roster);
+    final visible = _visible(roster);
+    final visibleRows = [for (final entry in visible) entry.student];
+    final query = _search.text.trim();
+    ({int id, String name})? selectedTeam;
+    for (final team in teams) {
+      if (team.id == _teamFilter) selectedTeam = team;
+    }
+    final countLabel = selectedTeam == null
+        ? '${formatNumber(visible.length)} طالبًا'
+        : '${formatNumber(visible.length)} طالبًا · ${selectedTeam.name}';
+
+    final footer = _selection.active
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 8),
             child: StudentSelectionHeader(
               controller: _selection,
               visible: visibleRows,
             ),
           )
-        else
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${visible.length} طالب',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: RaqimType.styleOf(
-                    RaqimType.label,
-                    color: AppColors.textSecondary,
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    countLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
+                ),
+                const _SortNote(),
+                if (visible.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  TextButton(
+                    key: const Key('teacher-select-toggle'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.greenDeep,
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => _enterSelection(visibleRows),
+                    child: const Text('تحديد'),
+                  ),
+                ],
+              ],
+            ),
+          );
+
+    return [
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+      SliverToBoxAdapter(child: _header(teams: teams, footer: footer)),
+      if (roster.isEmpty)
+        const SliverToBoxAdapter(
+          child: _ScrollableEmpty(
+            title: 'لا حلقات مرتبطة بك',
+            message: 'تواصل مع إدارة المسجد لتعيين حلقاتك.',
+            icon: Icons.groups_outlined,
+          ),
+        )
+      else if (visible.isEmpty)
+        SliverToBoxAdapter(
+          child: _ScrollableEmpty(
+            title: query.isEmpty ? 'لا نتائج' : 'لا طالب بهذا الاسم',
+            message: query.isEmpty
+                ? 'جرّب اسمًا آخر أو غيّر فلتر الحلقة.'
+                : 'جرّب كتابة جزء من الاسم أو رقم الطالب.',
+            icon: Icons.search_off,
+            character: true,
+          ),
+        )
+      else ...[
+        SliverList.builder(
+          itemCount: visible.length,
+          itemBuilder: (context, index) {
+            final entry = visible[index];
+            final selecting = _selection.active;
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: index == visible.length - 1 ? 0 : 8,
+              ),
+              child: RaqimReveal(
+                index: index,
+                child: _StudentCard(
+                  entry: entry,
+                  selecting: selecting,
+                  selected: _selection.contains(entry.student.id),
+                  onTap: selecting
+                      ? () => _selection.toggle(entry.student.id, entry.student)
+                      : () => context.push(
+                          '/teacher/students/${entry.student.id}',
+                        ),
+                  onLongPress: selecting
+                      ? () {}
+                      : () => _selection.begin(
+                          entry.student.id,
+                          entry.student,
+                        ),
                 ),
               ),
-              if (visible.isNotEmpty)
-                TextButton(
-                  key: const Key('teacher-select-toggle'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: AppColors.greenDeep,
-                    minimumSize: const Size(0, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: () => _enterSelection(visibleRows),
-                  child: const Text('تحديد'),
-                ),
-            ],
-          ),
-        Expanded(
-          child: roster.isEmpty
-              ? const _ScrollableEmpty(
-                  title: 'لا حلقات مرتبطة بك',
-                  message: 'تواصل مع إدارة المسجد لتعيين حلقاتك.',
-                  icon: Icons.groups_outlined,
-                )
-              : visible.isEmpty
-              ? const _ScrollableEmpty(
-                  title: 'لا نتائج',
-                  message: 'جرّب اسمًا آخر أو غيّر فلتر الحلقة.',
-                  icon: Icons.search_off,
-                )
-              : ListView.separated(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: visible.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final entry = visible[index];
-                    final selecting = _selection.active;
-                    return _StudentCard(
-                      entry: entry,
-                      selecting: selecting,
-                      selected: _selection.contains(entry.student.id),
-                      onTap: selecting
-                          ? () => _selection.toggle(
-                              entry.student.id,
-                              entry.student,
-                            )
-                          : () => context.push(
-                              '/teacher/students/${entry.student.id}',
-                            ),
-                      onLongPress: selecting
-                          ? () {}
-                          : () => _selection.begin(
-                              entry.student.id,
-                              entry.student,
-                            ),
-                    );
-                  },
-                ),
+            );
+          },
         ),
-        if (_selection.active && _selection.count > 0) _selectionBar(context),
+        if (_selectionBar(context) != null)
+          const SliverToBoxAdapter(child: SizedBox(height: 56)),
       ],
-    );
+    ];
   }
 
   /// «تحديد» is a mode switch, not a select-all; long-press enters with one row.
@@ -285,10 +421,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       ..deselect(first.id);
   }
 
-  Widget _selectionBar(BuildContext context) {
+  Widget? _selectionBar(BuildContext context) {
+    if (!_selection.active || _selection.count == 0) return null;
     final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
     final canMessage = hasAnyAbility(context, const ['messagesExport']);
-    if (!canBarcode && !canMessage) return const SizedBox.shrink();
+    if (!canBarcode && !canMessage) return null;
     return SelectionActionBar(
       barcode: canBarcode
           ? SelectionAction(
@@ -373,27 +510,225 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 }
 
-/// Empty state that still scrolls, so pull-to-refresh keeps working (and a
-/// short viewport never overflows).
+/// Cover content for `c3-students`: «طلابي» greeting, the teacher's team chips
+/// (prototype pair before the roster arrives) and the `wave-book` character.
+class _StudentsCover extends StatelessWidget {
+  const _StudentsCover({this.roster});
+
+  final List<TeacherRosterEntry>? roster;
+
+  static const List<String> _fallbackChips = [
+    'حلقة الصفوة · 18',
+    'حلقة الإتقان · 12',
+  ];
+
+  List<String> _chips(int limit) {
+    final data = roster;
+    if (data == null) return _fallbackChips.take(limit).toList();
+    final names = <int, String>{};
+    final counts = <int, int>{};
+    for (final entry in data) {
+      for (final team in entry.teams) {
+        names[team.id] = team.name;
+        counts[team.id] = (counts[team.id] ?? 0) + 1;
+      }
+    }
+    final items = [
+      for (final e in names.entries)
+        (name: e.value, count: counts[e.key] ?? 0),
+    ];
+    items.sort((a, b) {
+      final byCount = b.count.compareTo(a.count);
+      return byCount != 0 ? byCount : a.name.compareTo(b.name);
+    });
+    return [
+      for (final item in items.take(limit))
+        '${item.name} · ${formatNumber(item.count)}',
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
+    final chips = _chips(narrow ? 1 : 2);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const RaqimCoverHello(
+                    kicker: 'طلاب حلقتيك',
+                    kickerIcon: RaqimIcons.users,
+                    title: 'طلابي',
+                    subtitle:
+                        'لكل طالب ملفه الكامل — وكتابة السجلات حسب مفاتيح نوع '
+                        'الحلقة.',
+                  ),
+                  if (chips.isNotEmpty)
+                    RaqimCoverChips(
+                      children: [
+                        for (final chip in chips)
+                          RaqimCoverChip(
+                            iconName: RaqimIcons.team,
+                            label: chip,
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.waveBook,
+          width: 112,
+          bottom: 30,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// Prototype `.r-iconbtn.tint` scan shortcut beside the search field.
+class _ScanButton extends StatelessWidget {
+  const _ScanButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RaqimRadii.squircle(RaqimRadii.sm);
+    return Tooltip(
+      message: 'مسح الباركود',
+      child: Material(
+        color: AppColors.greenTint,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: const SizedBox(
+            width: 48,
+            height: 48,
+            child: Center(
+              child: RaqimIcon(
+                RaqimIcons.scan,
+                size: 21,
+                color: AppColors.greenDeep,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Prototype `.chip-note` alphabetical sort note.
+class _SortNote extends StatelessWidget {
+  const _SortNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const RaqimIcon(
+          RaqimIcons.sort,
+          size: 13,
+          color: AppColors.textSecondary,
+        ),
+        const SizedBox(width: 4),
+        Text(
+          'أبجديًا',
+          maxLines: 1,
+          softWrap: false,
+          style: RaqimType.styleOf(
+            RaqimType.caption,
+            color: AppColors.textSecondary,
+          ).copyWith(fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+  }
+}
+
+/// Empty state laid out inside the sheet slivers, so pull-to-refresh keeps
+/// working (and a short viewport never overflows). With [character] it mirrors
+/// the prototype `.pa-empty`: the `think` character beside the message.
 class _ScrollableEmpty extends StatelessWidget {
   const _ScrollableEmpty({
     required this.title,
     required this.message,
     required this.icon,
+    this.character = false,
   });
 
   final String title;
   final String message;
   final IconData icon;
+  final bool character;
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        const SizedBox(height: 40),
-        EmptyState(title: title, message: message, icon: icon),
-      ],
+    if (!character) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 24),
+        child: EmptyState(title: title, message: message, icon: icon),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 86, bottom: 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 24),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
+                  ).copyWith(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 20),
+              ],
+            ),
+          ),
+          const RaqimCoverCharacter(
+            pose: RaqimPose.think,
+            size: RaqimCoverCharSize.sm,
+            atEnd: true,
+            width: 96,
+            motion: RaqimCharacterMotion.bob,
+            semanticLabel: 'لا نتائج',
+          ),
+        ],
+      ),
     );
   }
 }

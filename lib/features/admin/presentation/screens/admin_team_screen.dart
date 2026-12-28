@@ -1,18 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
-import '../widgets/course_metrics_panel.dart';
 import '../widgets/selection_action_bar.dart';
 import '../widgets/student_selection.dart';
 import '../widgets/student_tile.dart';
@@ -26,6 +36,12 @@ import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet
 ///
 /// Opened from E8, the unified teacher page, and the account teaching page so
 /// the old bottom sheet is replaced by a normal page with an AppBar/back.
+///
+/// Wears the admin detail frame (prototype `d2-course`/`d6-student`/`s3-user`
+/// language): deep-green cover 274 with the team name, type/teacher chips and
+/// the students metric, a floating back bar and the `clipboard` character
+/// (bob slow, xs), then the rounded sheet with the summary, teacher and
+/// members sections.
 class AdminTeamScreen extends StatefulWidget {
   const AdminTeamScreen({
     super.key,
@@ -48,7 +64,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
   /// Bumped after writes and org changes so both sections reload together.
   int _revision = 0;
 
-  /// Last team payload, mirrored for the AppBar and the teacher actions.
+  /// Last team payload, mirrored for the cover, bar and the teacher actions.
   AdminTeamRow? _team;
   bool _saving = false;
   bool _exportingBarcodes = false;
@@ -104,7 +120,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     setState(() => _revision++);
   }
 
-  /// Summary section loader; also keeps [_team] in sync for the AppBar.
+  /// Summary section loader; also keeps [_team] in sync for the cover/bar.
   Future<AdminTeamRow?> _loadTeam() async {
     final team = await AdminRepositoryScope.of(context).team(widget.teamId);
     if (mounted) setState(() => _team = team);
@@ -356,178 +372,207 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     }
   }
 
+  /// Shared detail frame: deep cover 274, floating back bar, `clipboard`
+  /// character and the page slivers.
+  Widget _frame({
+    required BuildContext context,
+    required String title,
+    required String? subtitle,
+    required List<Widget> actions,
+    required Widget cover,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return RaqimCoverScaffold(
+      coverHeight: 274,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: title,
+      subtitle: subtitle,
+      actions: actions,
+      onRefresh: _refresh,
+      cover: cover,
+      slivers: _slivers(context, tokens),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
     final team = _team;
     final title = team?.name ?? widget.initialName ?? 'الحلقة';
+    final typeName = (team?.typeName ?? widget.initialTypeName ?? '').trim();
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final teacherName = (team?.teacherName ?? '').trim();
     return PopScope<void>(
       canPop: !_selection.active,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop && _selection.active) _selection.end();
       },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          actions: [
-            if (hasAnyAbility(context, const ['barcodeExport']))
-              _exportingBarcodes
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 18),
-                      child: Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                      ),
-                    )
-                  : IconButton(
-                      tooltip: 'طباعة الباركودات',
-                      icon: const Icon(Icons.qr_code_2),
-                      onPressed: _exportBarcodes,
-                    ),
-            if (team != null && team.teacherName.isNotEmpty && _canEdit)
-              IconButton(
-                tooltip: 'إزالة معلم الحلقة',
-                icon: Icon(
-                  Icons.person_remove_outlined,
-                  color: tokens.dangerText,
-                ),
-                onPressed: _saving ? null : _removeTeacher,
+      child: _frame(
+        context: context,
+        title: title,
+        subtitle: typeName.isEmpty ? null : typeName,
+        actions: [
+          if (canBarcode)
+            if (_exportingBarcodes)
+              const _BarSpinner()
+            else
+              RaqimBarButton(
+                iconName: RaqimIcons.qr,
+                tooltip: 'طباعة الباركودات',
+                onTap: _exportBarcodes,
               ),
-          ],
-        ),
-        body: ResponsivePage(
-          maxWidth: 900,
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              children: [
-                // Summary + teacher card share the team request; members load
-                // independently so a slow roster never hides the header.
-                AsyncSection<AdminTeamRow?>(
-                  cacheKey: 'admin-team-${widget.teamId}',
-                  revision: _revision,
-                  skeleton: const SectionSkeleton(height: 96, lines: 2),
-                  errorBuilder: (context, retry) => SectionError(
-                    onRetry: retry,
-                    message: 'تعذر تحميل بيانات الحلقة',
-                  ),
-                  load: _loadTeam,
-                  builder: (context, team) {
-                    if (team == null) {
-                      return const EmptyState(
-                        title: 'الحلقة غير موجودة',
-                        message: 'ربما حُذفت أو لم تعد متاحة لحسابك.',
-                        icon: Icons.hub_outlined,
-                      );
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _summaryCard(context, team),
-                        const SizedBox(height: 16),
-                        const SectionHeader(
-                          icon: Icons.school_outlined,
-                          title: 'معلم الحلقة',
-                        ),
-                        const SizedBox(height: 8),
-                        _teacherCard(context, team),
-                        if (_saving) ...[
-                          const SizedBox(height: 12),
-                          LinearProgressIndicator(color: tokens.brand),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                AsyncSection<List<AdminStudentRow>>(
-                  cacheKey: 'admin-team-students-${widget.teamId}',
-                  cacheTtl: const Duration(seconds: 15),
-                  revision: _revision,
-                  delay: const Duration(milliseconds: 80),
-                  skeleton: const SectionSkeleton(height: 52, lines: 3),
-                  errorBuilder: (context, retry) => SectionError(
-                    onRetry: retry,
-                    message: 'تعذر تحميل طلاب الحلقة',
-                  ),
-                  load: () => AdminRepositoryScope.of(
-                    context,
-                  ).teamStudents(widget.teamId),
-                  builder: (context, members) {
-                    _members = members;
-                    final visible = _visibleMembers;
-                    _syncVisible(visible);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SectionHeader(
-                          icon: Icons.groups_outlined,
-                          title: 'الطلاب (${members.length})',
-                          trailing: _selection.active
-                              ? null
-                              : _membersTrailing(context, visible),
-                        ),
-                        if (_selection.active) ...[
-                          const SizedBox(height: 8),
-                          _selectionHeader(context, visible),
-                        ],
-                        if (members.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          _memberSearchField(context),
-                        ],
-                        const SizedBox(height: 8),
-                        if (members.isEmpty)
-                          const EmptyState(
-                            title: 'لا طلاب في الحلقة',
-                            message: 'أضف طلابًا من «إدارة الطلاب».',
-                            icon: Icons.person_add_alt_1_outlined,
-                          )
-                        else if (visible.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 20),
-                            child: Text(
-                              'لا نتائج',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: tokens.textMuted),
-                            ),
-                          )
-                        else
-                          for (final student in visible)
-                            AdminStudentTile(
-                              key: ValueKey('team-member-${student.id}'),
-                              student: student,
-                              selecting: _selection.active,
-                              selected: _selection.contains(student.id),
-                              onTap: () {
-                                if (_selection.active) {
-                                  _selection.toggle(student.id, student);
-                                } else {
-                                  context.push('/admin/students/${student.id}');
-                                }
-                              },
-                              onLongPress: () =>
-                                  _selection.begin(student.id, student),
-                            ),
-                        if (_selection.active && _selection.count > 0) ...[
-                          const SizedBox(height: 8),
-                          _selectionBar(context),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 24),
-              ],
+          if (team != null && teacherName.isNotEmpty && _canEdit)
+            RaqimBarButton(
+              iconName: RaqimIcons.userX,
+              tooltip: 'إزالة معلم الحلقة',
+              onTap: _saving ? null : _removeTeacher,
             ),
-          ),
+        ],
+        cover: _TeamCover(
+          name: title,
+          typeName: typeName,
+          teacherName: teacherName,
+          studentsCount: team?.studentsCount ?? widget.initialStudentsCount,
         ),
       ),
     );
+  }
+
+  List<Widget> _slivers(BuildContext context, AppTokens tokens) {
+    return [
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+      // Summary + teacher card share the team request; members load
+      // independently so a slow roster never hides the header.
+      SliverToBoxAdapter(
+        child: RaqimReveal(
+          index: 0,
+          child: AsyncSection<AdminTeamRow?>(
+            cacheKey: 'admin-team-${widget.teamId}',
+            revision: _revision,
+            skeleton: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(child: AppLoadingView(compact: true)),
+            ),
+            errorBuilder: (context, retry) => SectionError(
+              onRetry: retry,
+              message: 'تعذر تحميل بيانات الحلقة',
+            ),
+            load: _loadTeam,
+            builder: (context, team) {
+              if (team == null) {
+                return const EmptyState(
+                  title: 'الحلقة غير موجودة',
+                  message: 'ربما حُذفت أو لم تعد متاحة لحسابك.',
+                  icon: Icons.hub_outlined,
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _summaryCard(context, team),
+                  const SizedBox(height: 16),
+                  const SectionHeader(
+                    icon: Icons.school_outlined,
+                    title: 'معلم الحلقة',
+                  ),
+                  const SizedBox(height: 8),
+                  _teacherCard(context, team),
+                  if (_saving) ...[
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(color: tokens.brand),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(
+          index: 1,
+          child: AsyncSection<List<AdminStudentRow>>(
+            cacheKey: 'admin-team-students-${widget.teamId}',
+            cacheTtl: const Duration(seconds: 15),
+            revision: _revision,
+            delay: const Duration(milliseconds: 80),
+            skeleton: const SectionSkeleton(height: 52, lines: 3),
+            errorBuilder: (context, retry) => SectionError(
+              onRetry: retry,
+              message: 'تعذر تحميل طلاب الحلقة',
+            ),
+            load: () =>
+                AdminRepositoryScope.of(context).teamStudents(widget.teamId),
+            builder: (context, members) {
+              _members = members;
+              final visible = _visibleMembers;
+              _syncVisible(visible);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SectionHeader(
+                    icon: Icons.groups_outlined,
+                    title: 'الطلاب (${members.length})',
+                    trailing: _selection.active
+                        ? null
+                        : _membersTrailing(context, visible),
+                  ),
+                  if (_selection.active) ...[
+                    const SizedBox(height: 8),
+                    _selectionHeader(context, visible),
+                  ],
+                  if (members.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    _memberSearchField(context),
+                  ],
+                  const SizedBox(height: 8),
+                  if (members.isEmpty)
+                    const EmptyState(
+                      title: 'لا طلاب في الحلقة',
+                      message: 'أضف طلابًا من «إدارة الطلاب».',
+                      icon: Icons.person_add_alt_1_outlined,
+                    )
+                  else if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'لا نتائج',
+                        textAlign: TextAlign.center,
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
+                          color: tokens.textMuted,
+                        ),
+                      ),
+                    )
+                  else
+                    for (final student in visible)
+                      AdminStudentTile(
+                        key: ValueKey('team-member-${student.id}'),
+                        student: student,
+                        selecting: _selection.active,
+                        selected: _selection.contains(student.id),
+                        onTap: () {
+                          if (_selection.active) {
+                            _selection.toggle(student.id, student);
+                          } else {
+                            context.push('/admin/students/${student.id}');
+                          }
+                        },
+                        onLongPress: () =>
+                            _selection.begin(student.id, student),
+                      ),
+                  if (_selection.active && _selection.count > 0) ...[
+                    const SizedBox(height: 8),
+                    _selectionBar(context),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+    ];
   }
 
   Widget _summaryCard(BuildContext context, AdminTeamRow team) {
@@ -550,23 +595,21 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                   children: [
                     Text(
                       team.name.isEmpty ? 'حلقة بدون اسم' : team.name,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                      ),
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: tokens.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w900),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       team.typeName.isEmpty ? 'حلقة' : team.typeName,
-                      style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              IconCount(
-                icon: Icons.groups_outlined,
-                value: team.studentsCount,
-                tooltip: 'عدد الطلاب',
-                color: tokens.infoLight,
               ),
             ],
           ),
@@ -580,12 +623,12 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                   team.teacherName.isEmpty
                       ? 'لا يوجد معلم معيّن لهذه الحلقة'
                       : 'المعلم: ${team.teacherName}',
-                  style: TextStyle(
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
                     color: team.teacherName.isEmpty
                         ? tokens.textMuted
                         : tokens.textPrimary,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (team.teacherName.isNotEmpty)
@@ -609,14 +652,19 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
             children: [
               CircleAvatar(
                 radius: 20,
-                backgroundColor: tokens.accentMatn.withValues(alpha: 0.15),
-                child: Icon(Icons.school, color: tokens.accentMatn),
+                backgroundColor: tokens.infoTint,
+                child: Icon(Icons.school, color: tokens.info),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   team.teacherName.isEmpty ? 'بلا معلم' : team.teacherName,
-                  style: Theme.of(context).textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: tokens.textPrimary,
+                  ),
                 ),
               ),
               if (_canEdit)
@@ -679,7 +727,12 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
             visible.isNotEmpty &&
             visible.every((row) => _selection.contains(row.id));
         return Container(
-          color: tokens.brandTint,
+          decoration: ShapeDecoration(
+            color: tokens.brandTint,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(14)),
+            ),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
@@ -696,10 +749,10 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                   key: StudentSelectionHeader.countKey,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
                     color: tokens.brandText,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  ).copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               if (visible.isNotEmpty)
@@ -822,5 +875,117 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+/// Cover content for the team detail page (prototype `d2-course`/`d6-student`
+/// detail language): team name, type + teacher chips and the students metric
+/// with the `clipboard` character (`.cv-char xs`, bob slow). Scrolls
+/// internally so 320 px + textScale 1.3 clips instead of overflowing.
+class _TeamCover extends StatelessWidget {
+  const _TeamCover({
+    required this.name,
+    required this.typeName,
+    required this.teacherName,
+    required this.studentsCount,
+  });
+
+  final String name;
+  final String typeName;
+  final String teacherName;
+  final int? studentsCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final displayName = name.trim().isEmpty ? 'حلقة بدون اسم' : name.trim();
+    final type = typeName.trim().isEmpty ? 'حلقة' : typeName.trim();
+    final teacher = teacherName.trim().isEmpty
+        ? 'بلا معلم'
+        : teacherName.trim();
+    final count = studentsCount;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverTitle(text: displayName, maxLines: 2),
+                  RaqimCoverChips(
+                    children: [
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.layers,
+                        label: type,
+                      ),
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.teacher,
+                        label: teacher,
+                      ),
+                    ],
+                  ),
+                  if (count != null)
+                    RaqimCoverMetrics(
+                      children: [
+                        Tooltip(
+                          message: 'عدد الطلاب',
+                          child: RaqimCoverMetric(
+                            value: formatNumber(count),
+                            label: 'طالبًا',
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.clipboard,
+          size: RaqimCoverCharSize.xs,
+          motion: RaqimCharacterMotion.bob,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// Branded compact spinner shown in the cover bar while barcodes are loading.
+class _BarSpinner extends StatelessWidget {
+  const _BarSpinner();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = (RaqimCoverBarState.maybeOf(context)?.solid ?? 0).clamp(
+      0.0,
+      1.0,
+    );
+    final color = Color.lerp(Colors.white, AppColors.textPrimary, s)!;
+    return Tooltip(
+      message: 'طباعة الباركودات',
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: Center(
+          child: SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: color),
+          ),
+        ),
+      ),
+    );
   }
 }

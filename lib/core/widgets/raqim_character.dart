@@ -50,10 +50,11 @@ enum RaqimCharacterMotion { none, sway, float, bob }
 /// reusing the same pose across a screen parses it once. When [semanticLabel]
 /// is null the illustration is treated as decorative.
 ///
-/// With the default [motion] (`none`) and an empty [say] the bare SVG is
-/// rendered. [motion] adds the prototype idle loop; [say] and/or [onTap] make
-/// the character tappable — a spring hop and, for [say], a speech bubble
-/// showing the phrases in turn. Loops and effects are skipped when
+/// With the default [motion] (`none`), an empty [say] and `hopOnAppear: false`
+/// the bare SVG is rendered. [motion] adds the prototype idle loop;
+/// [say] and/or [onTap] make the character tappable — a spring hop and, for
+/// [say], a speech bubble showing the phrases in turn. [hopOnAppear] plays the
+/// same spring hop once on first mount. Loops and effects are skipped when
 /// [RaqimMotion.reduced] is true.
 class RaqimCharacter extends StatefulWidget {
   const RaqimCharacter({
@@ -65,6 +66,7 @@ class RaqimCharacter extends StatefulWidget {
     this.slow = false,
     this.say = const <String>[],
     this.onTap,
+    this.hopOnAppear = false,
   });
 
   final RaqimPose pose;
@@ -84,6 +86,11 @@ class RaqimCharacter extends StatefulWidget {
 
   /// Called on every tap, alongside the hop and bubble.
   final VoidCallback? onTap;
+
+  /// Plays the prototype 820 ms spring hop once when the character first
+  /// appears, then settles at rest. Works with or without [say]/[onTap] and
+  /// alongside [motion]; skipped under reduced motion.
+  final bool hopOnAppear;
 
   /// Test hook: the infinite ambient loops ([motion] sway/float/bob) stay off
   /// under the Flutter test binding so `pumpAndSettle` on any screen with a
@@ -121,6 +128,7 @@ class _RaqimCharacterState extends State<RaqimCharacter>
   Timer? _bubbleTimer;
 
   bool _reduced = false;
+  bool _hopAppeared = false;
   bool _bubbleVisible = false;
   String? _bubbleText;
   int _sayIndex = 0;
@@ -141,7 +149,8 @@ class _RaqimCharacterState extends State<RaqimCharacter>
     if (oldWidget.motion != widget.motion ||
         oldWidget.slow != widget.slow ||
         oldWidget.say.isEmpty != widget.say.isEmpty ||
-        (oldWidget.onTap == null) != (widget.onTap == null)) {
+        (oldWidget.onTap == null) != (widget.onTap == null) ||
+        oldWidget.hopOnAppear != widget.hopOnAppear) {
       _sync();
     }
   }
@@ -191,11 +200,18 @@ class _RaqimCharacterState extends State<RaqimCharacter>
     }
 
     final tappable = widget.say.isNotEmpty || widget.onTap != null;
-    if (!_reduced && tappable) {
+    final wantsHop = tappable || widget.hopOnAppear;
+    if (!_reduced && wantsHop) {
       _hop ??= AnimationController(vsync: this, duration: _hopDuration);
     } else {
       _hop?.dispose();
       _hop = null;
+    }
+    // The appear hop is consumed once per State lifetime, even when mounted
+    // under reduced motion (where no controller exists and nothing plays).
+    if (widget.hopOnAppear && !_hopAppeared) {
+      _hopAppeared = true;
+      _startHop();
     }
 
     if (widget.say.isNotEmpty) {
@@ -227,9 +243,15 @@ class _RaqimCharacterState extends State<RaqimCharacter>
     _bubbleText = null;
   }
 
+  /// Restarts the one-shot 820 ms spring hop; no-op under reduced motion.
+  void _startHop() {
+    if (_reduced) return;
+    _hop?.forward(from: 0);
+  }
+
   void _handleTap() {
     widget.onTap?.call();
-    if (!_reduced) _hop?.forward(from: 0);
+    _startHop();
     if (widget.say.isEmpty) return;
 
     final phrase = widget.say[_sayIndex % widget.say.length];

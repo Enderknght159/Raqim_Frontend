@@ -1,18 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_fab.dart';
+import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
+import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -20,12 +33,25 @@ import '../../../admin/presentation/admin_shell.dart';
 import '../../../admin/presentation/screens/record_entry_sheet.dart';
 import '../../data/teacher_roster_service.dart';
 import '../../domain/teacher_models.dart';
+import '../teacher_navigation.dart';
 import '../widgets/teacher_roster_row.dart';
 import '../widgets/teacher_session_picker.dart';
 import '../widgets/teacher_session_records_sheet.dart';
 import '../widgets/teacher_student_actions_sheet.dart';
 
-/// Teacher home: course → session → my students → records.
+/// Prototype c1-today sheet literals: tinted session card (#F3FAF7 on
+/// #B7E3D2) and the green-l chip fill (#E1F5ED).
+const Color _sessionCardBg = Color(0xFFF3FAF7);
+const Color _sessionCardLine = Color(0xFFB7E3D2);
+const Color _greenL = Color(0xFFE1F5ED);
+
+/// Teacher home (root tab, prototype `c1-today`): course → session → my
+/// students → records.
+///
+/// The screen owns its full prototype frame: the green cover with the
+/// `clipboard` and `think` characters, the floating app bar (account switch +
+/// avatar), the sheet, the teacher dock (`TeacherDock`, index 0) on compact
+/// windows and the «إضافة سجل» FAB with its two actions.
 ///
 /// The shell (session card, summary, bulk actions, filters) paints as soon as
 /// the roster is known; the selected-session data then fills in through two
@@ -33,9 +59,9 @@ import '../widgets/teacher_student_actions_sheet.dart';
 /// hides the other one:
 ///
 /// * `teacher-today-attendance-<sessionId>` — the roster rows + attendance.
-/// * `teacher-today-records-<sessionId>` — the session summary chips, driven by
-///   the records request (kept above the fold so «متبقّون» and the row strips
-///   are correct without scrolling).
+/// * `teacher-today-records-<sessionId>` — the session summary stats, driven
+///   by the records request (kept above the fold so «متبقّون» and the row
+///   strips are correct without scrolling).
 ///
 /// Both requests are filtered to the teacher's roster ids, and their joined
 /// maps live in state so a toggle repaints the row immediately instead of
@@ -192,7 +218,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
   /// Attendance request owned by the attendance section. The filtered map is
   /// published to state because row actions, the bulk action and the summary
-  /// chips read it outside that section.
+  /// stats read it outside that section.
   Future<List<AdminAttendanceRow>> _loadAttendance(int sessionId) async {
     final rows = await _repo.sessionAttendance(sessionId);
     if (!mounted || _selection?.session.id != sessionId) return rows;
@@ -357,12 +383,21 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     } else {
       final profile = currentProfile(context);
       final caps = profile?.capabilitiesForMode(teacher: true);
-      if (caps?['memorization']?.canEdit == true) {
-        kinds.add(RecordEntryKind.memorization);
+      bool allowed(String key) => caps?[key]?.canEdit == true;
+      if (kind != null) {
+        final mapped = _toEntryKind(kind);
+        final permitted = switch (kind) {
+          TeacherRecordKind.quranTasmi => allowed('memorization'),
+          TeacherRecordKind.matn => allowed('matn'),
+          TeacherRecordKind.points => allowed('points'),
+          TeacherRecordKind.attendance => false,
+        };
+        if (mapped != null && permitted) kinds.add(mapped);
       }
-      if (caps?['matn']?.canEdit == true) kinds.add(RecordEntryKind.matn);
-      if (caps?['points']?.canEdit == true) {
-        kinds.add(RecordEntryKind.transaction);
+      if (kinds.isEmpty) {
+        if (allowed('memorization')) kinds.add(RecordEntryKind.memorization);
+        if (allowed('matn')) kinds.add(RecordEntryKind.matn);
+        if (allowed('points')) kinds.add(RecordEntryKind.transaction);
       }
     }
     if (kinds.isEmpty) {
@@ -448,43 +483,120 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     return items;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final selection = _selection;
+  // ── Prototype frame (c1-today, coverH 258, green) ───────────────────────
 
-    return ResponsivePage(
-      padding: const EdgeInsets.all(16),
-      child: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _sessionCard(context),
-            const SizedBox(height: 12),
-            if (selection == null)
-              _chooseSessionEmpty(context)
-            else ...[
-              if (_roster.isNotEmpty || _loadingRoster) ...[
-                _summarySection(context, selection),
-                const SizedBox(height: 12),
-              ],
-              _actionsRow(context),
-              const SizedBox(height: 8),
-              _filters(context),
-              const SizedBox(height: 8),
-              _rosterBody(context, selection.session.id),
-              const SizedBox(height: 24),
-            ],
-          ],
+  Widget _frame({required List<Widget> slivers}) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    final selection = _selection;
+    final teacherName = _teacherFirstName(context);
+    final barSub = selection == null
+        ? 'اختر الدورة والجلسة'
+        : '${selection.courseName} · الجلسة ${selection.session.index}';
+    return RaqimCoverScaffold(
+      coverHeight: 258,
+      backdrop: RaqimBackdropVariant.green,
+      title: 'اليوم',
+      subtitle: barSub,
+      actions: [
+        RaqimBarButton(
+          iconName: RaqimIcons.switchIcon,
+          tooltip: 'حسابي',
+          onTap: () => context.go('/teacher/account'),
         ),
+        RaqimBarAvatar(
+          label: teacherName.characters.first,
+          tooltip: 'الحساب',
+          onTap: () => context.go('/teacher/account'),
+        ),
+      ],
+      cover: _TodayCover(
+        teacherName: teacherName,
+        roster: _roster,
+        rosterLoaded: !_loadingRoster && _rosterError == null,
       ),
+      onRefresh: _refresh,
+      bottomBar: compact ? const TeacherDock(selectedIndex: 0) : null,
+      floatingActionButton: RaqimFab(
+        tooltip: 'إضافة سجل',
+        actions: [
+          RaqimFabAction(
+            label: 'تسميع حفظ',
+            iconName: RaqimIcons.book,
+            onPressed: () =>
+                _openComposer(kind: TeacherRecordKind.quranTasmi),
+          ),
+          RaqimFabAction(
+            label: 'معاملة',
+            iconName: RaqimIcons.star,
+            onPressed: () => _openComposer(kind: TeacherRecordKind.points),
+          ),
+        ],
+      ),
+      slivers: slivers,
     );
   }
 
-  /// Records request, rendered above the fold as the session summary card: the
-  /// attendance figure comes from the attendance section (published to state) so
-  /// neither request blocks the other. It must stay in the first screenful —
-  /// rows, the «متبقّون» filter and the row strips all read its result.
+  List<Widget> _slivers(BuildContext context) {
+    final selection = _selection;
+    final slivers = <Widget>[
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+      SliverToBoxAdapter(child: _sessionCard(context)),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+    ];
+    if (selection == null) {
+      slivers.add(SliverToBoxAdapter(child: _chooseSessionEmpty(context)));
+      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 24)));
+      return slivers;
+    }
+    if (_roster.isEmpty) {
+      if (_loadingRoster) {
+        slivers.add(
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: AppLoadingView(compact: true)),
+            ),
+          ),
+        );
+      } else if (_rosterError != null) {
+        slivers.add(SliverToBoxAdapter(child: _errorCard(context)));
+      } else {
+        slivers.add(
+          const SliverToBoxAdapter(
+            child: EmptyState(
+              title: 'لا حلقات مرتبطة بك',
+              message: 'تواصل مع إدارة المسجد لتعيين حلقاتك.',
+              icon: Icons.groups_outlined,
+            ),
+          ),
+        );
+      }
+      slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 24)));
+      return slivers;
+    }
+    slivers.addAll([
+      SliverToBoxAdapter(child: _summarySection(context, selection)),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      SliverToBoxAdapter(child: _bulkRow(context)),
+      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+      SliverToBoxAdapter(child: _filters(context)),
+      const SliverToBoxAdapter(child: SizedBox(height: 10)),
+      SliverToBoxAdapter(child: _rosterBody(context, selection.session.id)),
+      const SliverToBoxAdapter(child: SizedBox(height: 24)),
+    ]);
+    return slivers;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _frame(slivers: _slivers(context));
+  }
+
+  /// Records request, rendered above the fold as the session summary stats:
+  /// the attendance figure comes from the attendance section (published to
+  /// state) so neither request blocks the other. It must stay in the first
+  /// screenful — rows, the «المتبقّون» filter and the row strips all read its
+  /// result.
   Widget _summarySection(
     BuildContext context,
     TeacherSessionSelection selection,
@@ -514,73 +626,20 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     );
   }
 
-  static const Widget _summarySkeleton = Row(
+  Widget _summarySkeletonCard() => const Row(
     children: [
-      Expanded(
-        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
-      ),
-      Expanded(
-        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
-      ),
-      Expanded(
-        child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
-      ),
+      Expanded(child: Skeleton(height: 88, radius: 22)),
+      SizedBox(width: 8),
+      Expanded(child: Skeleton(height: 88, radius: 22)),
+      SizedBox(width: 8),
+      Expanded(child: Skeleton(height: 88, radius: 22)),
     ],
   );
-
-  Widget _summarySkeletonCard() => const AppCard(
-    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-    child: _summarySkeleton,
-  );
-
-  /// One of the three session stats: a tinted icon tile over an ink figure.
-  Widget _statTile({
-    required IconData icon,
-    required String label,
-    required Color tileColor,
-    required Color iconColor,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: ShapeDecoration(
-              color: tileColor,
-              shape: RaqimRadii.squircle(RaqimRadii.xs),
-            ),
-            child: Icon(icon, size: 18, color: iconColor),
-          ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: RaqimType.styleOf(
-                RaqimType.stat,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
   Widget _summary({
     required List<AdminSessionRecord> records,
     VoidCallback? retry,
   }) {
-    final total = _roster.length;
-    final present = _attendance.length;
-    final recorded = {for (final record in records) record.studentId};
-    final remaining = _roster
-        .where((entry) => !recorded.contains(entry.student.id))
-        .length;
     if (retry != null) {
       return AppCard(
         padding: const EdgeInsets.all(12),
@@ -595,68 +654,48 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         ),
       );
     }
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_attendanceReady)
-            Expanded(
-              child: _statTile(
-                icon: Icons.how_to_reg_outlined,
-                label: 'حاضر $present/$total',
-                tileColor: AppColors.greenTint,
-                iconColor: AppColors.greenDeep,
-              ),
-            )
-          else
-            const Expanded(
-              child: Center(child: Skeleton(width: 64, height: 60, radius: 14)),
-            ),
-          Expanded(
-            child: _statTile(
-              icon: Icons.fact_check_outlined,
-              label: 'سجلات ${records.length}',
-              tileColor: AppColors.tealTint,
-              iconColor: AppColors.teal,
-            ),
+    final total = _roster.length;
+    final present = _attendance.length;
+    final pending = (total - present).clamp(0, total).toInt();
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _StatTile(
+            iconName: RaqimIcons.users,
+            label: 'حاضر',
+            tone: _StatTone.green,
+            value: formatNumber(present),
+            suffix: '/${formatNumber(total)}',
+            ready: _attendanceReady,
           ),
-          Expanded(
-            child: _statTile(
-              icon: Icons.pending_actions_outlined,
-              label: 'متبقّون $remaining',
-              tileColor: AppColors.amberTint,
-              iconColor: AppColors.rewardText,
-            ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _StatTile(
+            iconName: RaqimIcons.mic,
+            label: 'سجلات اليوم',
+            tone: _StatTone.teal,
+            value: formatNumber(records.length),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _StatTile(
+            iconName: RaqimIcons.hourglass,
+            label: 'متبقّون',
+            tone: _StatTone.amber,
+            value: formatNumber(pending),
+            ready: _attendanceReady,
+          ),
+        ),
+      ],
     );
   }
 
-  /// Roster shell states (loading / error / no teams) stay page-level; once the
-  /// roster is known the rows become the attendance section.
+  /// Roster shell: background section skeleton then the lazy rows, each inside
+  /// the attendance [AsyncSection] keyed by the selected session.
   Widget _rosterBody(BuildContext context, int sessionId) {
-    if (_roster.isEmpty && _loadingRoster) {
-      return const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionSkeleton(height: 48, lines: 2),
-          SizedBox(height: 8),
-          SectionSkeleton(height: 48, lines: 2),
-        ],
-      );
-    }
-    if (_roster.isEmpty && _rosterError != null) {
-      return _errorCard(context);
-    }
-    if (_roster.isEmpty) {
-      return const EmptyState(
-        title: 'لا حلقات مرتبطة بك',
-        message: 'تواصل مع إدارة المسجد لتعيين حلقاتك.',
-        icon: Icons.groups_outlined,
-      );
-    }
     return AsyncSection<List<AdminAttendanceRow>>(
       cacheKey: _attendanceKey(sessionId),
       cacheTtl: Duration.zero,
@@ -678,11 +717,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             : _attendanceByStudent(rows);
         final visible = _visibleRoster;
         if (visible.isEmpty) {
-          return const EmptyState(
-            title: 'لا طلاب مطابقين',
-            message: 'جرّب تغيير الفلتر أو إلغاء «المتبقّون».',
-            icon: Icons.filter_alt_off_outlined,
-          );
+          return const _RosterEmpty();
         }
         return ListView.builder(
           shrinkWrap: true,
@@ -693,15 +728,18 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             final entry = visible[index];
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: TeacherRosterRow(
-                entry: entry,
-                attendance: byStudent[entry.student.id],
-                records: _records[entry.student.id] ?? const [],
-                attendanceBusy: _attendanceBusy.contains(entry.student.id),
-                onOpen: () => _openStudentActions(entry),
-                onToggleAttendance: () => _toggleAttendance(entry),
-                onRecord: (kind) => _openComposer(entry: entry, kind: kind),
-                onShowRecords: () => _showRecords(entry),
+              child: RaqimReveal(
+                index: index,
+                child: TeacherRosterRow(
+                  entry: entry,
+                  attendance: byStudent[entry.student.id],
+                  records: _records[entry.student.id] ?? const [],
+                  attendanceBusy: _attendanceBusy.contains(entry.student.id),
+                  onOpen: () => _openStudentActions(entry),
+                  onToggleAttendance: () => _toggleAttendance(entry),
+                  onRecord: (kind) => _openComposer(entry: entry, kind: kind),
+                  onShowRecords: () => _showRecords(entry),
+                ),
               ),
             );
           },
@@ -710,53 +748,131 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     );
   }
 
+  /// Session card (prototype `data-session-card`): calendar-check tile, session
+  /// title + course/date, status pill «مفتوحة», the early/late attendance
+  /// thresholds, and the full-width ghost «تبديل الدورة أو الجلسة» button.
   Widget _sessionCard(BuildContext context) {
     final selection = _selection;
+    final session = selection?.session;
+    final isToday = session != null && _sameDay(session.date, DateTime.now());
+    final title = selection == null
+        ? 'اختر الدورة والجلسة'
+        : 'الجلسة ${session!.index}${isToday ? ' · اليوم' : ''}';
     return AppCard(
       onTap: _selectSession,
-      color: AppColors.teal,
-      borderColor: AppColors.teal,
+      color: _sessionCardBg,
+      borderColor: _sessionCardLine,
+      borderWidth: 1.5,
+      radius: 22.4,
+      padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                width: 44,
-                height: 44,
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
                 decoration: ShapeDecoration(
                   color: AppColors.greenTint,
-                  shape: RaqimRadii.squircle(RaqimRadii.sm),
+                  shape: RaqimRadii.squircle(16),
                 ),
-                child: const Icon(
-                  Icons.event_note_outlined,
+                child: const RaqimIcon(
+                  RaqimIcons.calendarCheck,
+                  size: 21,
                   color: AppColors.greenDeep,
                 ),
               ),
-              const Spacer(),
-              AppChip(
-                label: selection == null ? 'اختيار' : 'تبديل',
-                icon: Icons.swap_horiz,
-                tone: ChipTone.neutral,
-                onTap: _selectSession,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 2),
+                    if (selection == null)
+                      Text(
+                        'الدورة أولًا، ثم الجلسة',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.textSecondary,
+                        ),
+                      )
+                    else
+                      Text.rich(
+                        TextSpan(
+                          style: RaqimType.styleOf(
+                            RaqimType.caption,
+                            color: AppColors.textSecondary,
+                          ),
+                          children: [
+                            TextSpan(text: '${selection.courseName} · '),
+                            TextSpan(
+                              text: selection.dateLabel,
+                              style: const TextStyle(
+                                fontFeatures: RaqimType.tabularFigures,
+                              ),
+                            ),
+                          ],
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusBadge(
+                label: selection == null ? 'اختيار' : 'مفتوحة',
+                iconName: selection == null
+                    ? RaqimIcons.switchIcon
+                    : RaqimIcons.play,
+                color: AppColors.brand,
+                tone: StatusBadgeTone.green,
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(
-            selection?.courseName ?? 'اختر الدورة والجلسة',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: RaqimType.styleOf(RaqimType.h2, color: Colors.white),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            selection == null
-                ? 'الدورة أولًا، ثم الجلسة'
-                : 'الجلسة ${selection.session.index} · ${selection.dateLabel}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: RaqimType.styleOf(RaqimType.bodySm, color: Colors.white),
+          if (session != null) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                if (session.earlyUntil.trim().isNotEmpty)
+                  _AttChip(
+                    iconName: RaqimIcons.sunrise,
+                    label:
+                        'إبكار حتى ${_clockLabel(session.earlyUntil)} · '
+                        '+${session.earlyPoints}',
+                    tone: _AttChipTone.green,
+                  ),
+                if (session.lateFrom.trim().isNotEmpty)
+                  _AttChip(
+                    iconName: RaqimIcons.clockAlert,
+                    label:
+                        'تأخير من ${_clockLabel(session.lateFrom)} · '
+                        '+${session.latePoints}',
+                    tone: _AttChipTone.late,
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 10),
+          _SheetButton(
+            label: 'تبديل الدورة أو الجلسة',
+            iconName: RaqimIcons.switchIcon,
+            onTap: _selectSession,
           ),
         ],
       ),
@@ -812,7 +928,10 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     );
   }
 
-  Widget _actionsRow(BuildContext context) {
+  /// Prototype bulk row: «الكل حاضر» outline button at the start and the
+  /// live «N حاضر · M متبقٍّ» hint at the end (plus «عرض الكل» while the
+  /// remaining-only filter is active).
+  Widget _bulkRow(BuildContext context) {
     final visible = _visibleRoster;
     // Never offer a bulk write before attendance is known: the targets are
     // derived from the already-present map.
@@ -820,30 +939,50 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         _attendanceReady &&
         visible.isNotEmpty &&
         visible.any((entry) => entry.attendanceAllowed);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+    final total = _roster.length;
+    final present = _attendance.length;
+    final pending = (total - present).clamp(0, total).toInt();
+    final hint = _attendanceReady
+        ? '${formatNumber(present)} حاضر · ${formatNumber(pending)} متبقٍّ'
+        : '';
+    return Row(
       children: [
-        AppButton(
-          label: 'إضافة سجل',
-          icon: Icons.add,
-          variant: AppButtonVariant.success,
-          expand: false,
-          onPressed: () => _openComposer(),
-        ),
-        AppButton(
+        _SheetButton(
           label: 'الكل حاضر',
-          icon: Icons.done_all,
-          variant: AppButtonVariant.secondary,
+          iconName: RaqimIcons.checkCircle,
+          ghost: false,
           expand: false,
-          onPressed: canBulkAttendance ? _markAllPresent : null,
+          onTap: canBulkAttendance ? _markAllPresent : null,
         ),
-        if (_remainingOnly)
-          AppChip(
-            label: 'عرض الكل',
-            icon: Icons.filter_alt_off_outlined,
-            onTap: () => setState(() => _remainingOnly = false),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (_remainingOnly) ...[
+                AppChip(
+                  label: 'عرض الكل',
+                  icon: Icons.filter_alt_off_outlined,
+                  onTap: () => setState(() => _remainingOnly = false),
+                ),
+                const SizedBox(width: 6),
+              ],
+              if (hint.isNotEmpty)
+                Flexible(
+                  child: Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+            ],
           ),
+        ),
       ],
     );
   }
@@ -936,4 +1075,434 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       ),
     );
   }
+}
+
+// ── Cover (prototype c1-today) ─────────────────────────────────────────────
+
+/// Green cover: date kicker, «أهلًا يا أستاذ …» greeting with the sun-coloured
+/// first name, the «جلسة اليوم جاهزة» line, the team/type chips, and the
+/// `clipboard` (start) + `think` (end) bobbing characters.
+class _TodayCover extends StatelessWidget {
+  const _TodayCover({
+    required this.teacherName,
+    required this.roster,
+    required this.rosterLoaded,
+  });
+
+  final String teacherName;
+  final List<TeacherRosterEntry> roster;
+  final bool rosterLoaded;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final teams = <String>[];
+    final types = <String>[];
+    for (final entry in roster) {
+      for (final team in entry.teams) {
+        final name = team.name.trim();
+        if (name.isNotEmpty && !teams.contains(name)) teams.add(name);
+        final type = team.typeName.trim();
+        if (type.isNotEmpty && !types.contains(type)) types.add(type);
+      }
+    }
+    final chips = <Widget>[
+      if (rosterLoaded && roster.isNotEmpty)
+        RaqimCoverChip(
+          iconName: RaqimIcons.team,
+          label:
+              '${teams.isEmpty ? 'طلابي' : teams.join(' · ')} · '
+              '${formatNumber(roster.length)} طالبًا',
+        ),
+      RaqimCoverChip(
+        iconName: RaqimIcons.book,
+        label: types.isEmpty ? 'قرآن كريم' : types.join(' · '),
+      ),
+    ];
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverHello(
+                    kicker: _todayLabel(DateTime.now()),
+                    kickerIcon: RaqimIcons.calendar,
+                    title: 'أهلًا يا أستاذ $teacherName',
+                    highlight: teacherName,
+                    subtitle:
+                        'جلسة اليوم جاهزة — سجّل الحضور والتسميع لطلاب حلقتك.',
+                  ),
+                  RaqimCoverChips(children: chips),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.clipboard,
+          width: 118,
+          bottom: 30,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.think,
+          size: RaqimCoverCharSize.sm,
+          atEnd: true,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+// ── Prototype sheet pieces ─────────────────────────────────────────────────
+
+enum _AttChipTone { green, late }
+
+/// `.r-attchip`: 30px pill with a 15px icon, 12px w800 label.
+class _AttChip extends StatelessWidget {
+  const _AttChip({
+    required this.iconName,
+    required this.label,
+    required this.tone,
+  });
+
+  final String iconName;
+  final String label;
+  final _AttChipTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (tone) {
+      _AttChipTone.green => (_greenL, AppColors.greenDeep),
+      _AttChipTone.late => (AppColors.amberTint, AppColors.rewardText),
+    };
+    return Container(
+      height: 30,
+      padding: const EdgeInsets.fromLTRB(9, 0, 9, 1),
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(16.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RaqimIcon(iconName, size: 15, color: fg),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(
+                RaqimType.label,
+                color: fg,
+              ).copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.r-btn--sm` sheet button: 44 min height, 2px border, r2 22.4 squircle.
+/// [ghost] is white with teal content (session switch); otherwise white with
+/// greenDeep content and the brand border (outline bulk action).
+class _SheetButton extends StatelessWidget {
+  const _SheetButton({
+    required this.label,
+    required this.iconName,
+    required this.onTap,
+    this.ghost = true,
+    this.expand = true,
+  });
+
+  final String label;
+  final String iconName;
+  final VoidCallback? onTap;
+  final bool ghost;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = ghost ? AppColors.teal : AppColors.greenDeep;
+    final border = ghost ? AppColors.line3 : AppColors.brandBorder;
+    final shape = RaqimRadii.squircle(
+      22.4,
+      side: BorderSide(color: border, width: 2),
+    );
+    final body = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 6),
+        child: Row(
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            RaqimIcon(iconName, size: 16, color: fg),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final content = Material(
+      color: AppColors.surfaceCard,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: onTap == null
+          ? body
+          : InkWell(onTap: onTap, customBorder: shape, child: body),
+    );
+    return onTap == null ? Opacity(opacity: 0.42, child: content) : content;
+  }
+}
+
+enum _StatTone { green, teal, amber }
+
+/// `.t-stat`: session stat tile — 30px icon tile over an 18px w800 LTR value
+/// (with optional small `/total` suffix) and a 10.5px w700 label.
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.iconName,
+    required this.label,
+    required this.tone,
+    this.value,
+    this.suffix,
+    this.ready = true,
+  });
+
+  final String iconName;
+  final String label;
+  final _StatTone tone;
+  final String? value;
+  final String? suffix;
+  final bool ready;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, border, iconBg, iconFg) = switch (tone) {
+      _StatTone.green => (
+        AppColors.paper,
+        AppColors.borderStructural,
+        AppColors.brand,
+        Colors.white,
+      ),
+      _StatTone.teal => (
+        AppColors.tealTint,
+        null,
+        AppColors.paper,
+        AppColors.tealLight,
+      ),
+      _StatTone.amber => (
+        AppColors.amberTint,
+        null,
+        AppColors.paper,
+        AppColors.rewardText,
+      ),
+    };
+    final showValue = ready && value != null;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(
+          22.4,
+          side: border == null
+              ? BorderSide.none
+              : BorderSide(color: border, width: 1.5),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: iconBg,
+              shape: RaqimRadii.squircle(12),
+            ),
+            child: RaqimIcon(iconName, size: 18, color: iconFg),
+          ),
+          const SizedBox(height: 4),
+          if (showValue)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: value,
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: AppColors.textPrimary,
+                      ).copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: RaqimType.tabularFigures,
+                      ),
+                    ),
+                    if (suffix != null)
+                      TextSpan(
+                        text: suffix,
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                textDirection: TextDirection.ltr,
+              ),
+            )
+          else
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Skeleton(width: 38, height: 16, radius: 6),
+            ),
+          const SizedBox(height: 1),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: RaqimType.styleOf(
+                RaqimType.micro,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// `.pa-empty` for the roster: the `think` character (96px, bob) over the bold
+/// title and the soft hint.
+class _RosterEmpty extends StatelessWidget {
+  const _RosterEmpty();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+      child: Column(
+        children: [
+          const RaqimCharacter(
+            pose: RaqimPose.think,
+            size: 96,
+            motion: RaqimCharacterMotion.bob,
+            semanticLabel: 'لا نتائج',
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'لا طلاب في هذا التصنيف',
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.title,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 220),
+            child: Text(
+              'غيّر التصنيف أو أعد ضبط الحضور.',
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
+              ).copyWith(fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+const List<String> _arabicWeekdays = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+const List<String> _arabicMonths = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// Prototype `D.today.label` shape: «الأحد 27 ديسمبر 2026».
+String _todayLabel(DateTime date) =>
+    '${_arabicWeekdays[date.weekday - 1]} ${date.day} '
+    '${_arabicMonths[date.month - 1]} ${date.year}';
+
+/// Converts a 24h `HH:MM[:SS]` threshold into «4:00 م» / «9:30 ص».
+String _clockLabel(String value) {
+  final pieces = value.trim().split(':');
+  if (pieces.isEmpty) return value;
+  final hour24 = int.tryParse(pieces.first);
+  if (hour24 == null) return value;
+  final minute = pieces.length > 1 ? int.tryParse(pieces[1]) ?? 0 : 0;
+  final period = hour24 < 12 ? 'ص' : 'م';
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  return '$hour12:${minute.toString().padLeft(2, '0')} $period';
+}
+
+bool _sameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Teacher's display first name (prototype «محمود»), falling back to «محمود»
+/// when no profile is mounted (standalone tests).
+String _teacherFirstName(BuildContext context) {
+  final raw = currentProfile(context)?.name.trim() ?? '';
+  var cleaned = raw
+      .replaceFirst(RegExp(r'^(?:أ\.|الأستاذ|الاستاذ|الشيخ|د\.)\s*'), '')
+      .trim();
+  if (cleaned.isEmpty) cleaned = raw;
+  if (cleaned.isEmpty) return 'محمود';
+  final first = cleaned.split(RegExp(r'\s+')).first;
+  return first.isEmpty ? 'محمود' : first;
 }

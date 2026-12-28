@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/theme/raqim_type.dart';
 import '../core/widgets/adaptive_sheet.dart';
 import '../core/widgets/app_button.dart';
 import '../core/widgets/app_card.dart';
@@ -155,7 +156,10 @@ class _AccountSwitcherSheetState extends State<_AccountSwitcherSheet> {
               const SizedBox(height: 8),
               Text(
                 _error!,
-                style: TextStyle(color: tokens.dangerText, fontSize: 13),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: tokens.dangerText,
+                ),
               ),
             ],
             const SizedBox(height: 12),
@@ -328,9 +332,9 @@ class _AddAccountDialogState extends State<_AddAccountDialog> {
               alignment: AlignmentDirectional.centerStart,
               child: Text(
                 _error!,
-                style: TextStyle(
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
                   color: Theme.of(context).extension<AppTokens>()!.dangerText,
-                  fontSize: 13,
                 ),
               ),
             ),

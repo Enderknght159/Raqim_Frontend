@@ -14,6 +14,7 @@ import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/domain/admin_capabilities.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/admin/domain/student_filters.dart';
+import 'package:raqim/features/admin/presentation/admin_navigation.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_students_screen.dart';
 import 'package:raqim/features/admin/presentation/widgets/selection_action_bar.dart';
@@ -534,29 +535,31 @@ void main() {
     final repos = _Repos(_StaticListRepo(db), StudentLocalRepository(db));
     await _openScreen(tester, repos);
 
-    ListView listView() => tester.widget<ListView>(find.byType(ListView));
-    double bottomPadding() => (listView().padding! as EdgeInsets).bottom;
+    ScrollableState coverScroll() => tester.state<ScrollableState>(
+      find.byType(Scrollable).first,
+    );
 
-    // At rest nothing is reserved, so the list keeps its usual position.
-    expect(bottomPadding(), 0);
+    // At rest nothing is reserved: no bulk bar and no extra scroll extent.
+    expect(find.byType(SelectionActionBar), findsNothing);
+    final restExtent = coverScroll().position.maxScrollExtent;
 
     await tester.longPress(find.byType(AdminStudentTile).first);
     await tester.pumpAndSettle();
 
-    expect(bottomPadding(), 88.0);
+    // Selecting shows the bar above the dock and extends the cover scroll's
+    // content by the 68px kept clear for it.
+    expect(find.byType(SelectionActionBar), findsOneWidget);
+    expect(coverScroll().position.maxScrollExtent - restExtent, 68.0);
 
-    // Jump to the end: the last tile must sit above the overlaid bar.
-    final scrollable = tester.state<ScrollableState>(
-      find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    // Jump to the end: the last tile must sit above the overlaid bar, which
+    // itself sits above the dock.
+    final scrollable = coverScroll();
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await tester.pumpAndSettle();
 
-    expect(find.byType(SelectionActionBar), findsOneWidget);
     final barTop = tester.getTopLeft(find.byType(SelectionActionBar)).dy;
+    final dockTop = tester.getTopLeft(find.byType(AdminDock)).dy;
+    expect(barTop, lessThanOrEqualTo(dockTop));
     final lastTileBottom = tester
         .getBottomLeft(find.byType(AdminStudentTile).last)
         .dy;
@@ -765,11 +768,10 @@ void main() {
     expect(repo.pageCalls.last.page, 1);
     expect(repo.pageCalls.last.filter!.query, 'طالب');
 
+    // The list lives in the cover's CustomScrollView; scrolling to its end
+    // fires the load-more notification.
     final scrollable = tester.state<ScrollableState>(
-      find.descendant(
-        of: find.byType(ListView),
-        matching: find.byType(Scrollable),
-      ),
+      find.byType(Scrollable).first,
     );
     scrollable.position.jumpTo(scrollable.position.maxScrollExtent);
     await tester.pumpAndSettle();

@@ -102,6 +102,38 @@ typedef _SubjectBundle = ({
 const int _filterAll = -1;
 const int _filterUngrouped = -2;
 
+/// Loads [kind] once and stores its payload in the shared [ScreenCache] under
+/// the same keys [ContentAssetsSection] reads (15s TTL), returning the item
+/// count.
+///
+/// The «المحتوى» cover calls this once per visible family so its chips show
+/// real counts; the mounted section then paints straight from the cache
+/// without issuing a second request.
+Future<int> prefetchContentAssets(
+  AdminRepository repo,
+  ContentAssetKind kind,
+) async {
+  switch (kind) {
+    case ContentAssetKind.matn:
+      final items = await repo.matns();
+      ScreenCache.instance.write('admin-assets-matn', items);
+      return items.length;
+    case ContentAssetKind.subject:
+      final subjects = await repo.subjects();
+      final levels = await repo.levels();
+      ScreenCache.instance.write(
+        'admin-assets-subject',
+        (subjects: subjects, levels: levels),
+      );
+      ScreenCache.instance.write('admin-assets-levels', levels);
+      return subjects.length;
+    case ContentAssetKind.levels:
+      final levels = await repo.levels();
+      ScreenCache.instance.write('admin-assets-levels', levels);
+      return levels.length;
+  }
+}
+
 /// One content family rendered as a header + grid, shared by the «المحتوى»
 /// segments and the standalone `/admin/assets` screen.
 ///
@@ -113,6 +145,7 @@ class ContentAssetsSection extends StatefulWidget {
     required this.kind,
     this.revision = 0,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 32),
+    this.onCountChanged,
   });
 
   final ContentAssetKind kind;
@@ -121,6 +154,10 @@ class ContentAssetsSection extends StatefulWidget {
   final int revision;
 
   final EdgeInsetsGeometry padding;
+
+  /// Called with the loaded item count whenever it changes (used by the
+  /// «المحتوى» cover to keep its per-family chips in sync after edits).
+  final ValueChanged<int>? onCountChanged;
 
   @override
   State<ContentAssetsSection> createState() => _ContentAssetsSectionState();
@@ -133,10 +170,23 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
   /// Subject level filter: [_filterAll], [_filterUngrouped] or a level id.
   int _filter = _filterAll;
 
+  /// Last count reported per family so listeners only see real changes.
+  final Map<ContentAssetKind, int> _reportedCounts = {};
+
   @override
   void didUpdateWidget(covariant ContentAssetsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.kind != widget.kind) _filter = _filterAll;
+  }
+
+  void _reportCount(ContentAssetKind kind, int count) {
+    if (_reportedCounts[kind] == count) return;
+    _reportedCounts[kind] = count;
+    final callback = widget.onCountChanged;
+    if (callback == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) callback(count);
+    });
   }
 
   void _reload() {
@@ -166,40 +216,55 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
     final canEdit = canEditModule(context, kind.module);
     final canDelete = canDeleteModule(context, kind.module);
     final repo = AdminRepositoryScope.of(context);
+    // Inside a parent vertical scroll view (the «المحتوى» cover scaffold
+    // slivers) lay out flat: no nested vertical scrollable or refresh
+    // indicator. Standalone surfaces keep their own pull-to-refresh list.
+    final embedded = Scrollable.maybeOf(context, axis: Axis.vertical) != null;
+    final children = <Widget>[
+      SectionHeader(
+        icon: kind.icon,
+        title: kind.label,
+        trailing: TextButton.icon(
+          onPressed: canEdit ? _add : null,
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('إضافة'),
+        ),
+      ),
+      const SizedBox(height: 8),
+      switch (kind) {
+        ContentAssetKind.matn => _matnsBody(
+          repo,
+          canEdit: canEdit,
+          canDelete: canDelete,
+        ),
+        ContentAssetKind.subject => _subjectsBody(
+          repo,
+          canEdit: canEdit,
+          canDelete: canDelete,
+        ),
+        ContentAssetKind.levels => _levelsBody(
+          repo,
+          canEdit: canEdit,
+          canDelete: canDelete,
+        ),
+      },
+    ];
+    if (embedded) {
+      return Padding(
+        padding: widget.padding,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
+        ),
+      );
+    }
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: widget.padding,
-        children: [
-          SectionHeader(
-            icon: kind.icon,
-            title: kind.label,
-            trailing: TextButton.icon(
-              onPressed: canEdit ? _add : null,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('إضافة'),
-            ),
-          ),
-          const SizedBox(height: 8),
-          switch (kind) {
-            ContentAssetKind.matn => _matnsBody(
-              repo,
-              canEdit: canEdit,
-              canDelete: canDelete,
-            ),
-            ContentAssetKind.subject => _subjectsBody(
-              repo,
-              canEdit: canEdit,
-              canDelete: canDelete,
-            ),
-            ContentAssetKind.levels => _levelsBody(
-              repo,
-              canEdit: canEdit,
-              canDelete: canDelete,
-            ),
-          },
-        ],
+        children: children,
       ),
     );
   }
@@ -219,13 +284,16 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
       errorBuilder: (context, retry) =>
           SectionError(onRetry: retry, message: kind.errorText),
       load: () => kind.load(repo),
-      builder: (context, items) => items.isEmpty
-          ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
-          : _itemsGrid(
-              items,
-              onEdit: canEdit ? _edit : null,
-              onDelete: canDelete ? _delete : null,
-            ),
+      builder: (context, items) {
+        _reportCount(kind, items.length);
+        return items.isEmpty
+            ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
+            : _itemsGrid(
+                items,
+                onEdit: canEdit ? _edit : null,
+                onDelete: canDelete ? _delete : null,
+              );
+      },
     );
   }
 
@@ -249,6 +317,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
         return (subjects: subjects, levels: levels);
       },
       builder: (context, data) {
+        _reportCount(kind, data.subjects.length);
         final levels = _sortLevels(data.levels);
         // No levels yet: keep the original flat list untouched.
         if (levels.isEmpty) {
@@ -286,6 +355,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
           SectionError(onRetry: retry, message: kind.errorText),
       load: () => repo.levels(),
       builder: (context, levels) {
+        _reportCount(kind, levels.length);
         if (levels.isEmpty) {
           return AdminEmptyHint(icon: kind.icon, message: kind.emptyText);
         }

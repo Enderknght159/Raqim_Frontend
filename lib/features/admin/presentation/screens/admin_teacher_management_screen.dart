@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -18,6 +25,10 @@ import '../widgets/course_metrics_panel.dart';
 /// Unified teacher page (merges the old teacher profile and teaching
 /// permissions pages): account/teacher identity, his teams, assignment,
 /// removal, and navigation to each team page.
+///
+/// Pushed detail screen, so it uses the detail cover frame (`s3-user` family:
+/// 236px deep cover, floating back bar) with the same identity/teams sections
+/// in the sheet.
 class AdminTeacherManagementScreen extends StatefulWidget {
   const AdminTeacherManagementScreen({
     super.key,
@@ -390,99 +401,94 @@ class _AdminTeacherManagementScreenState
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final title = _name.isEmpty ? 'صلاحيات التدريس' : _name;
+    final username = _username.trim();
+    final isTeacher = (_teacherId ?? 0) > 0 || _detail != null;
     final identityKey =
         widget.userId?.toString() ??
         widget.initialTeacherId?.toString() ??
         widget.teacherName ??
         widget.initialName ??
         'unknown';
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: [
-          if ((_teacherId ?? 0) > 0 && _canRemoveTeacher)
-            IconButton(
-              tooltip: 'إزالة حساب المدرس',
-              icon: Icon(
-                Icons.person_remove_outlined,
-                color: tokens.dangerText,
-              ),
-              onPressed: _saving ? null : _removeTeacher,
-            ),
-        ],
+    return RaqimCoverScaffold(
+      coverHeight: 236,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: title,
+      subtitle: username.isEmpty ? null : username,
+      actions: [
+        if ((_teacherId ?? 0) > 0 && _canRemoveTeacher)
+          RaqimBarButton(
+            iconName: RaqimIcons.userX,
+            tooltip: 'إزالة حساب المدرس',
+            onTap: _saving ? null : _removeTeacher,
+          ),
+      ],
+      onRefresh: _refresh,
+      cover: _TeacherCover(
+        name: _name,
+        username: username,
+        isTeacher: isTeacher,
+        teamsCount: _detail?.teams.length ?? 0,
       ),
-      body: ResponsivePage(
-        maxWidth: 760,
-        child: RefreshIndicator(
-          onRefresh: _refresh,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
-            children: [
-              AsyncSection<_TeacherIdentity>(
-                cacheKey: 'admin-teacher-$identityKey-identity',
-                revision: _revision,
-                skeleton: const SectionSkeleton(height: 64, lines: 2),
-                errorBuilder: (context, retry) => SectionError(
-                  onRetry: retry,
-                  message: 'تعذر تحميل بيانات المعلم',
-                ),
-                load: _identity,
-                builder: (context, identity) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _accountCard(context, identity),
-                    const SizedBox(height: 16),
-                    const SectionHeader(
-                      icon: Icons.school_outlined,
-                      title: 'صلاحيات التدريس',
-                    ),
-                    const SizedBox(height: 8),
-                    if (identity.teacherId == null)
-                      _notTeacherCard(context)
-                    else ...[
-                      _teacherHeaderCard(context, identity),
-                      if ((identity.teacherId ?? 0) > 0 &&
-                          _canRemoveTeacher) ...[
-                        const SizedBox(height: 12),
-                        AppButton(
-                          label: 'إزالة حساب المدرس',
-                          icon: Icons.person_remove_outlined,
-                          variant: AppButtonVariant.dangerOutline,
-                          loading: _saving,
-                          onPressed: _saving ? null : _removeTeacher,
-                        ),
-                      ],
-                    ],
-                    if (_saving) ...[
-                      const SizedBox(height: 12),
-                      LinearProgressIndicator(color: tokens.brand),
-                    ],
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 0,
+            child: AsyncSection<_TeacherIdentity>(
+              cacheKey: 'admin-teacher-$identityKey-identity',
+              revision: _revision,
+              skeleton: const SectionSkeleton(height: 64, lines: 2),
+              errorBuilder: (context, retry) => SectionError(
+                onRetry: retry,
+                message: 'تعذر تحميل بيانات المعلم',
+              ),
+              load: _identity,
+              builder: (context, identity) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _accountCard(context, identity),
+                  const SizedBox(height: 16),
+                  const SectionHeader(
+                    icon: Icons.school_outlined,
+                    title: 'صلاحيات التدريس',
+                  ),
+                  const SizedBox(height: 8),
+                  if (identity.teacherId == null)
+                    _notTeacherCard(context),
+                  if (_saving) ...[
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(color: tokens.brand),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 12),
-              // Depends on the identity above; waits for the same shared
-              // request instead of firing a second one.
-              AsyncSection<_TeacherTeams?>(
-                cacheKey: 'admin-teacher-$identityKey-teams',
-                revision: _revision,
-                delay: const Duration(milliseconds: 80),
-                skeleton: const SectionSkeleton(height: 64, lines: 2),
-                errorBuilder: (context, retry) => SectionError(
-                  onRetry: retry,
-                  message: 'تعذر تحميل حلقات المعلم',
-                ),
-                load: _loadTeams,
-                builder: (context, data) => data == null
-                    ? const SizedBox.shrink()
-                    : _teamsCard(context, data),
-              ),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
         ),
-      ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        // Depends on the identity above; waits for the same shared
+        // request instead of firing a second one.
+        SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 1,
+            child: AsyncSection<_TeacherTeams?>(
+              cacheKey: 'admin-teacher-$identityKey-teams',
+              revision: _revision,
+              delay: const Duration(milliseconds: 80),
+              skeleton: const SectionSkeleton(height: 64, lines: 2),
+              errorBuilder: (context, retry) => SectionError(
+                onRetry: retry,
+                message: 'تعذر تحميل حلقات المعلم',
+              ),
+              load: _loadTeams,
+              builder: (context, data) => data == null
+                  ? const SizedBox.shrink()
+                  : _teamsCard(context, data),
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
     );
   }
 
@@ -493,8 +499,8 @@ class _AdminTeacherManagementScreenState
         children: [
           CircleAvatar(
             radius: 24,
-            backgroundColor: tokens.accentMatn.withValues(alpha: 0.15),
-            child: Icon(Icons.person_outline, color: tokens.accentMatn),
+            backgroundColor: AppColors.tealTint,
+            child: const Icon(Icons.person_outline, color: AppColors.teal),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -508,15 +514,31 @@ class _AdminTeacherManagementScreenState
                 if (identity.username.isNotEmpty)
                   Text(
                     '@${identity.username}',
-                    style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: tokens.textMuted,
+                    ),
                   ),
                 if (identity.username.isEmpty && identity.teacherId != null)
                   Text(
                     identity.row == null
                         ? 'ملف معلم غير مرتبط بحساب مستخدم'
                         : 'حساب مرتبط بملف معلم',
-                    style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: tokens.textMuted,
+                    ),
                   ),
+                if (identity.teacherId != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'هذا الحساب مرتبط بملف معلم ويمكنه إدارة الحلقات المسندة إليه.',
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: tokens.textSecondary,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -546,7 +568,10 @@ class _AdminTeacherManagementScreenState
           const SizedBox(height: 6),
           Text(
             'أنشئ ملف معلم واربطه بهذا الحساب لإتاحة إدارة حلقاته.',
-            style: TextStyle(color: tokens.textSecondary, fontSize: 13),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: tokens.textSecondary,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
@@ -557,38 +582,6 @@ class _AdminTeacherManagementScreenState
             onPressed: _saving || _userId == null || !_canManageAccounts
                 ? null
                 : _assignTeacher,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _teacherHeaderCard(BuildContext context, _TeacherIdentity identity) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.badge_outlined, color: tokens.accentMatn),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  identity.detail?.name.trim().isNotEmpty == true
-                      ? identity.detail!.name
-                      : (identity.name.isEmpty
-                            ? 'ملف المعلم مرتبط'
-                            : identity.name),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'هذا الحساب مرتبط بملف معلم ويمكنه إدارة الحلقات المسندة إليه.',
-            style: TextStyle(color: tokens.textSecondary, fontSize: 13),
           ),
         ],
       ),
@@ -659,7 +652,10 @@ class _AdminTeacherManagementScreenState
               children: [
                 Text(
                   team.name.isEmpty ? 'حلقة بدون اسم' : team.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
+                  style: RaqimType.styleOf(
+                    RaqimType.body,
+                    color: tokens.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Wrap(
@@ -670,7 +666,10 @@ class _AdminTeacherManagementScreenState
                     if (team.typeName.isNotEmpty)
                       Text(
                         team.typeName,
-                        style: TextStyle(color: tokens.textMuted, fontSize: 12),
+                        style: RaqimType.styleOf(
+                          RaqimType.label,
+                          color: tokens.textMuted,
+                        ),
                       ),
                     IconCount(
                       icon: Icons.groups_outlined,
@@ -873,6 +872,63 @@ class _TeamPickerDialogState extends State<_TeamPickerDialog> {
           child: const Text('إلغاء'),
         ),
       ],
+    );
+  }
+}
+
+/// Detail cover for the teaching page (same family as `s3-user`: 236px deep
+/// cover, `cv-badge` + `cv-title` + `cv-sub` + one `cv-chip`). Scrolls
+/// internally so 320px + textScale 1.3 clips instead of overflowing.
+class _TeacherCover extends StatelessWidget {
+  const _TeacherCover({
+    required this.name,
+    required this.username,
+    required this.isTeacher,
+    required this.teamsCount,
+  });
+
+  final String name;
+  final String username;
+  final bool isTeacher;
+  final int teamsCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final displayName = name.trim().isEmpty ? 'صلاحيات التدريس' : name.trim();
+    final sub = username.isNotEmpty
+        ? '@$username'
+        : (isTeacher ? 'ملف معلم غير مرتبط بحساب مستخدم' : 'حساب بدون اسم');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const RaqimCoverBadge(
+              iconName: RaqimIcons.teacher,
+              label: 'ملف المعلم',
+            ),
+            const SizedBox(height: 8),
+            RaqimCoverTitle(text: displayName, maxLines: 2),
+            RaqimCoverSub(
+              text: sub,
+              ltr: username.isNotEmpty,
+              maxLines: 1,
+            ),
+            RaqimCoverChips(
+              children: [
+                RaqimCoverChip(
+                  iconName: RaqimIcons.team,
+                  label: teamsCount == 0 ? 'بلا حلقات' : '$teamsCount حلقة',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

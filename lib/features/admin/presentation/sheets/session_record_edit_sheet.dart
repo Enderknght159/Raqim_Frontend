@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/rating_bar.dart';
-import '../../../../core/theme/app_theme.dart';
 import '../../../student/domain/models/student_models.dart';
 import '../../../student/domain/transaction_type_style.dart';
 import '../../domain/admin_models.dart';
@@ -215,11 +216,9 @@ class _SessionRecordEditSheetState extends State<_SessionRecordEditSheet> {
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
-                  color: tokens.danger.withValues(alpha: 0.08),
+                  color: AppColors.dangerTint,
                   borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  border: Border.all(
-                    color: tokens.danger.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: tokens.danger),
                 ),
                 child: Row(
                   children: [

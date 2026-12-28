@@ -160,7 +160,7 @@ void main() {
     await _pumpAt(tester, repos, cubit, '/admin/teachers');
 
     expect(find.byType(AdminTeachersScreen), findsNothing);
-    expect(find.text('لا تملك الصلاحية'), findsOneWidget);
+    expect(find.textContaining('لا تملك الصلاحية'), findsOneWidget);
   });
 
   testWidgets('teachers list fits a 320px window without overflow', (

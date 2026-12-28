@@ -62,6 +62,7 @@ import '../../features/whatsapp/presentation/screens/whatsapp_settings_screen.da
 import '../../shared/no_access_screen.dart';
 import '../../shared/splash_screen.dart';
 import '../../shared/teacher_soon_screen.dart';
+import '../widgets/raqim_page_transitions.dart';
 import 'route_guards.dart';
 
 /// Central go_router configuration with auth + section guards.
@@ -83,21 +84,26 @@ class AppRouter {
       GoRoute(
         path: '/',
         name: 'splash',
-        builder: (context, state) => const SplashScreen(),
+        pageBuilder: (context, state) =>
+            _raqimPage(state, const SplashScreen()),
       ),
       GoRoute(
         path: '/welcome',
         name: 'welcome',
-        builder: (context, state) => const WelcomeScreen(),
+        pageBuilder: (context, state) =>
+            _raqimPage(state, const WelcomeScreen()),
       ),
       GoRoute(
         path: '/login',
         name: 'login',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final extra = state.extra;
-          return LoginScreen(
-            username: state.uri.queryParameters['username'] ?? '',
-            initialLookup: extra is UsernameLookup ? extra : null,
+          return _raqimPage(
+            state,
+            LoginScreen(
+              username: state.uri.queryParameters['username'] ?? '',
+              initialLookup: extra is UsernameLookup ? extra : null,
+            ),
           );
         },
       ),
@@ -105,39 +111,47 @@ class AppRouter {
       GoRoute(
         path: '/register-mosque',
         name: 'registerMosque',
-        builder: (context, state) => const MosqueRegisterScreen(),
+        pageBuilder: (context, state) =>
+            _raqimPage(state, const MosqueRegisterScreen()),
       ),
       GoRoute(
         path: '/application-status',
         name: 'applicationStatus',
-        builder: (context, state) {
+        pageBuilder: (context, state) {
           final extra = state.extra;
           if (extra is ApplicationStatusQuery) {
-            return ApplicationStatusScreen(
-              initialApplicationId: extra.applicationId,
-              initialEmail: extra.email,
+            return _raqimPage(
+              state,
+              ApplicationStatusScreen(
+                initialApplicationId: extra.applicationId,
+                initialEmail: extra.email,
+              ),
             );
           }
-          return const ApplicationStatusScreen();
+          return _raqimPage(state, const ApplicationStatusScreen());
         },
       ),
       GoRoute(
         path: '/not-allowed',
         name: 'notAllowed',
-        builder: (context, state) => const NoAccessScreen(),
+        pageBuilder: (context, state) =>
+            _raqimPage(state, const NoAccessScreen()),
       ),
       GoRoute(
         path: '/teacher-soon',
         name: 'teacherSoon',
         redirect: (context, state) => '/teacher/today',
-        builder: (context, state) => const TeacherSoonScreen(),
+        pageBuilder: (context, state) =>
+            _raqimPage(state, const TeacherSoonScreen()),
       ),
       // ── Shared group links: public, outside the role shells ──
       GoRoute(
         path: '/g/:token',
         name: 'deepLink',
-        builder: (context, state) =>
-            DeepLinkScreen(token: state.pathParameters['token'] ?? ''),
+        pageBuilder: (context, state) => _raqimPage(
+          state,
+          DeepLinkScreen(token: state.pathParameters['token'] ?? ''),
+        ),
       ),
       ShellRoute(
         builder: (context, state, child) {
@@ -165,134 +179,176 @@ class AppRouter {
           GoRoute(
             path: '/my-progress/courses/:id',
             name: 'studentCourseDetail',
-            builder: (context, state) => CourseDetailScreen(
-              courseId: int.parse(state.pathParameters['id']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              CourseDetailScreen(
+                courseId: int.parse(state.pathParameters['id']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/my-progress/courses/:id/points',
             name: 'studentPoints',
-            builder: (context, state) => StudentPointsScreen(
-              courseId: int.parse(state.pathParameters['id']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              StudentPointsScreen(
+                courseId: int.parse(state.pathParameters['id']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/my-progress/notifications',
             name: 'notifications',
-            builder: (context, state) => const NotificationsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const NotificationsScreen()),
           ),
           GoRoute(
             path: '/admin/notifications',
             name: 'adminNotifications',
-            builder: (context, state) => const AdminNotificationsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminNotificationsScreen()),
           ),
           // ── Admin detail pages ──
           GoRoute(
             path: '/admin/courses/:id',
             name: 'adminCourseDetail',
-            builder: (context, state) => AdminCourseDetailScreen(
-              courseId: int.parse(state.pathParameters['id']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminCourseDetailScreen(
+                courseId: int.parse(state.pathParameters['id']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/sessions/:id',
             name: 'adminSession',
-            builder: (context, state) => AdminSessionScreen(
-              sessionId: int.parse(state.pathParameters['id']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminSessionScreen(
+                sessionId: int.parse(state.pathParameters['id']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/courses/:courseId/exams/:examId',
             name: 'adminExam',
-            builder: (context, state) => AdminExamScreen(
-              courseId: int.parse(state.pathParameters['courseId']!),
-              examId: int.parse(state.pathParameters['examId']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminExamScreen(
+                courseId: int.parse(state.pathParameters['courseId']!),
+                examId: int.parse(state.pathParameters['examId']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/sessions/:sessionId/attendance',
             name: 'adminSessionAttendance',
-            builder: (context, state) => SessionAttendanceScreen(
-              sessionId: int.parse(state.pathParameters['sessionId']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              SessionAttendanceScreen(
+                sessionId: int.parse(state.pathParameters['sessionId']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/scan-student',
             name: 'adminScanStudent',
-            builder: (context, state) => const StudentBarcodeScanScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const StudentBarcodeScanScreen()),
           ),
           GoRoute(
             path: '/admin/students',
             name: 'adminStudents',
-            builder: (context, state) => const AdminStudentsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminStudentsScreen()),
           ),
           GoRoute(
             path: '/admin/students/:id',
             name: 'adminStudentProfile',
-            builder: (context, state) => AdminStudentProfileScreen(
-              studentId: int.parse(state.pathParameters['id']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminStudentProfileScreen(
+                studentId: int.parse(state.pathParameters['id']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/teams',
             name: 'adminTeams',
-            builder: (context, state) => const AdminTeamsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminTeamsScreen()),
           ),
           GoRoute(
             path: '/admin/teams/:id',
             name: 'adminTeam',
-            builder: (context, state) =>
-                AdminTeamScreen(teamId: int.parse(state.pathParameters['id']!)),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminTeamScreen(teamId: int.parse(state.pathParameters['id']!)),
+            ),
           ),
           GoRoute(
             path: '/admin/teachers',
             name: 'adminTeachers',
             redirect: _adminTeachersRedirect,
-            builder: (context, state) => const AdminTeachersScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminTeachersScreen()),
           ),
           GoRoute(
             path: '/admin/teachers/:name',
             name: 'adminTeacher',
             // go_router already percent-decodes path parameters — do not decode
             // again (double-decoding non-ASCII names throws).
-            builder: (context, state) =>
-                AdminTeacherScreen(teacherName: state.pathParameters['name']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminTeacherScreen(teacherName: state.pathParameters['name']!),
+            ),
           ),
           GoRoute(
             path: '/admin/students/:id/courses/:courseId',
             name: 'adminStudentCourse',
-            builder: (context, state) => AdminStudentCourseScreen(
-              studentId: int.parse(state.pathParameters['id']!),
-              courseId: int.parse(state.pathParameters['courseId']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminStudentCourseScreen(
+                studentId: int.parse(state.pathParameters['id']!),
+                courseId: int.parse(state.pathParameters['courseId']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/students/:id/courses/:courseId/points',
             name: 'adminStudentPoints',
-            builder: (context, state) => AdminStudentPointsScreen(
-              studentId: int.parse(state.pathParameters['id']!),
-              courseId: int.parse(state.pathParameters['courseId']!),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminStudentPointsScreen(
+                studentId: int.parse(state.pathParameters['id']!),
+                courseId: int.parse(state.pathParameters['courseId']!),
+              ),
             ),
           ),
           GoRoute(
             path: '/admin/assets',
             name: 'adminAssets',
-            builder: (context, state) => const AdminAssetsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminAssetsScreen()),
           ),
           GoRoute(
             path: '/admin/users',
             name: 'adminUsers',
-            builder: (context, state) => const AdminUsersScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminUsersScreen()),
           ),
           GoRoute(
             path: '/admin/users/:userId/teaching',
             name: 'adminUserTeaching',
-            builder: (context, state) => AdminUserTeachingScreen(
-              userId: int.parse(state.pathParameters['userId']!),
-              initialName: state.uri.queryParameters['name'],
-              initialUsername: state.uri.queryParameters['username'],
-              initialTeacherId: int.tryParse(
-                state.uri.queryParameters['teacherId'] ?? '',
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminUserTeachingScreen(
+                userId: int.parse(state.pathParameters['userId']!),
+                initialName: state.uri.queryParameters['name'],
+                initialUsername: state.uri.queryParameters['username'],
+                initialTeacherId: int.tryParse(
+                  state.uri.queryParameters['teacherId'] ?? '',
+                ),
               ),
             ),
           ),
@@ -301,145 +357,196 @@ class AppRouter {
             path: '/admin/import',
             name: 'adminImport',
             redirect: (context, state) => '/admin/excel',
-            builder: (context, state) => const ExcelCenterScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const ExcelCenterScreen()),
           ),
           // Excel import/export center (admin or `excelImportExport` ability).
           GoRoute(
             path: '/admin/excel',
             name: 'adminExcel',
             redirect: adminExcelRedirect,
-            builder: (context, state) => const ExcelCenterScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const ExcelCenterScreen()),
           ),
           GoRoute(
             path: '/admin/audit',
             name: 'adminAudit',
-            builder: (context, state) => const AdminAuditScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminAuditScreen()),
           ),
           GoRoute(
             path: '/admin/change-requests',
             name: 'adminChangeRequests',
-            builder: (context, state) => const AdminChangeRequestsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminChangeRequestsScreen()),
           ),
           GoRoute(
             path: '/admin/tools',
             name: 'adminTools',
-            builder: (context, state) => const AdminToolsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminToolsScreen()),
           ),
           GoRoute(
             path: '/admin/sync-kiosk',
             name: 'adminSyncKiosk',
-            builder: (context, state) => const AdminSyncKioskScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminSyncKioskScreen()),
           ),
           GoRoute(
             path: '/admin/settings',
             name: 'adminSettings',
             redirect: adminOnlyRedirect,
-            builder: (context, state) => const AdminSettingsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminSettingsScreen()),
           ),
           // ── Student tabs ──
           GoRoute(
             path: '/my-progress',
             name: 'myProgress',
-            builder: (context, state) => const MyCoursesScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const MyCoursesScreen()),
           ),
           GoRoute(
             path: '/my-progress/quran',
             name: 'quran',
-            builder: (context, state) => const QuranScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const QuranScreen()),
           ),
           GoRoute(
             path: '/my-progress/achievement',
             name: 'achievement',
-            builder: (context, state) => const AchievementScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AchievementScreen()),
           ),
           GoRoute(
             path: '/my-progress/teams',
             name: 'myTeams',
-            builder: (context, state) => const MyTeamsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const MyTeamsScreen()),
           ),
           GoRoute(
             path: '/my-progress/profile',
             name: 'profile',
-            builder: (context, state) => const ProfileScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const ProfileScreen()),
           ),
           // ── Teacher tabs ──
           GoRoute(
             path: '/teacher',
             redirect: (context, state) => '/teacher/today',
-            builder: (context, state) => const TeacherTodayScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const TeacherTodayScreen()),
           ),
           GoRoute(
             path: '/teacher/today',
             name: 'teacherToday',
             redirect: teacherOnlyRedirect,
-            builder: (context, state) => const TeacherTodayScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const TeacherTodayScreen()),
           ),
           GoRoute(
             path: '/teacher/students',
             name: 'teacherStudents',
             redirect: teacherOnlyRedirect,
-            builder: (context, state) => const TeacherStudentsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const TeacherStudentsScreen()),
           ),
           GoRoute(
             path: '/teacher/students/:id',
             name: 'teacherStudentProfile',
             redirect: teacherOnlyRedirect,
-            builder: (context, state) => AdminStudentProfileScreen(
-              studentId: int.parse(state.pathParameters['id']!),
-              teacherMode: true,
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              AdminStudentProfileScreen(
+                studentId: int.parse(state.pathParameters['id']!),
+                teacherMode: true,
+              ),
             ),
           ),
           GoRoute(
             path: '/teacher/account',
             name: 'teacherAccount',
             redirect: teacherOnlyRedirect,
-            builder: (context, state) => const TeacherAccountScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const TeacherAccountScreen()),
           ),
           // ── Admin tabs ──
           GoRoute(
             path: '/admin/courses',
             name: 'adminCourses',
-            builder: (context, state) => const AdminCoursesScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminCoursesScreen()),
           ),
           GoRoute(
             path: '/admin/content',
             name: 'adminContent',
-            builder: (context, state) => const AdminContentScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminContentScreen()),
           ),
           GoRoute(
             path: '/admin/system',
             name: 'adminSystem',
-            builder: (context, state) => const AdminSystemScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminSystemScreen()),
           ),
           GoRoute(
             path: '/admin/account',
             name: 'adminAccount',
-            builder: (context, state) => const AdminAccountScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const AdminAccountScreen()),
           ),
           // ── WhatsApp follow-up screens (reached from send sheets) ──
           GoRoute(
             path: '/admin/whatsapp-queue',
             name: 'adminWhatsAppQueue',
-            builder: (context, state) {
+            pageBuilder: (context, state) {
               final extra = state.extra;
-              return WhatsAppQueueScreen(
-                recipients: extra is List<WhatsAppRecipient> ? extra : const [],
+              return _raqimPage(
+                state,
+                WhatsAppQueueScreen(
+                  recipients: extra is List<WhatsAppRecipient>
+                      ? extra
+                      : const [],
+                ),
               );
             },
           ),
           GoRoute(
             path: '/admin/whatsapp-log',
             name: 'adminWhatsAppLog',
-            builder: (context, state) => const WhatsAppLogScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const WhatsAppLogScreen()),
           ),
           GoRoute(
             path: '/admin/whatsapp-settings',
             name: 'adminWhatsAppSettings',
-            builder: (context, state) => const WhatsAppSettingsScreen(),
+            pageBuilder: (context, state) =>
+                _raqimPage(state, const WhatsAppSettingsScreen()),
           ),
         ],
       ),
     ],
+  );
+}
+
+/// Builds a pushed route as a 500ms [RaqimPageTransitionsBuilder] page
+/// (prototype `.pa-page.is-entering` push motion). Every [GoRoute] uses this
+/// through `pageBuilder` instead of `builder` (which would give a 300ms
+/// [MaterialPage]).
+Page<void> _raqimPage(GoRouterState state, Widget child) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    transitionDuration: const Duration(milliseconds: 500),
+    reverseTransitionDuration: const Duration(milliseconds: 500),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        const RaqimPageTransitionsBuilder().buildTransitions(
+          null,
+          context,
+          animation,
+          secondaryAnimation,
+          child,
+        ),
+    child: child,
   );
 }
 

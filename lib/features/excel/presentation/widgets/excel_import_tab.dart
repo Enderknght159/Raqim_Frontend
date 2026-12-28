@@ -14,12 +14,17 @@ class ExcelImportTab extends StatefulWidget {
     required this.saver,
     required this.picker,
     required this.entities,
+    this.sliver = false,
   });
 
   final ExcelRepository repository;
   final ExcelFileSaver saver;
   final ExcelFilePicker picker;
   final List<ExcelEntity> entities;
+
+  /// When true, renders a sliver for [RaqimCoverScaffold]'s CustomScrollView
+  /// instead of an independent [ListView].
+  final bool sliver;
 
   @override
   State<ExcelImportTab> createState() => _ExcelImportTabState();
@@ -30,25 +35,31 @@ class _ExcelImportTabState extends State<ExcelImportTab> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ExcelImportWizard(
-          repository: widget.repository,
-          saver: widget.saver,
-          picker: widget.picker,
-          entities: widget.entities,
-          onHistoryChanged: () {
-            if (!mounted) return;
-            setState(() => _historyRevision++);
-          },
+    final children = <Widget>[
+      ExcelImportWizard(
+        repository: widget.repository,
+        saver: widget.saver,
+        picker: widget.picker,
+        entities: widget.entities,
+        onHistoryChanged: () {
+          if (!mounted) return;
+          setState(() => _historyRevision++);
+        },
+      ),
+      const SizedBox(height: 20),
+      ExcelImportHistory(
+        repository: widget.repository,
+        revision: _historyRevision,
+      ),
+    ];
+    if (widget.sliver) {
+      return SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
-        const SizedBox(height: 20),
-        ExcelImportHistory(
-          repository: widget.repository,
-          revision: _historyRevision,
-        ),
-      ],
-    );
+      );
+    }
+    return ListView(padding: const EdgeInsets.all(16), children: children);
   }
 }

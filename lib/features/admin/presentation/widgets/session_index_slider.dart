@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 
 /// A right-edge quick-jump rail for long session lists (contacts-app style).
 ///
@@ -126,21 +128,24 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                               ],
                             );
                           }
-                          final fontSize = itemHeight < 9
-                              ? itemHeight * 0.75
-                              : 8.5;
                           return Column(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
                               for (final label in labels)
-                                Text(
-                                  label,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontSize: fontSize,
-                                    height: 1,
-                                    fontWeight: FontWeight.w800,
-                                    color: tokens.brandText,
+                                SizedBox(
+                                  height: itemHeight,
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        label,
+                                        maxLines: 1,
+                                        style: RaqimType.styleOf(
+                                          RaqimType.micro,
+                                          color: tokens.brandText,
+                                        ).copyWith(height: 1),
+                                      ),
+                                    ),
                                   ),
                                 ),
                             ],
@@ -160,24 +165,23 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                       width: 58,
                       height: 58,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(
+                      decoration: ShapeDecoration(
                         color: tokens.brand,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x22000000),
-                            blurRadius: 14,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
+                        shape: RaqimRadii.squircle(16.8),
                       ),
-                      child: Text(
-                        bubble,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          height: 1,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            bubble,
+                            maxLines: 1,
+                            textDirection: TextDirection.ltr,
+                            style: RaqimType.styleOf(
+                              RaqimType.h2,
+                              color: Colors.white,
+                            ).copyWith(fontWeight: FontWeight.w800, height: 1),
+                          ),
                         ),
                       ),
                     ),

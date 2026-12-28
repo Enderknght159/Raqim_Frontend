@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -311,7 +312,7 @@ class _StudentPickerSheetState extends State<_StudentPickerSheet> {
             ].join(' · '),
           ),
           trailing: selected
-              ? const Icon(Icons.check_circle, color: Color(0xFF00A572))
+              ? const Icon(Icons.check_circle, color: AppColors.brand)
               : Icon(Icons.chevron_left, color: tokens.borderStructural),
           onTap: () => Navigator.of(context).pop(student),
         );

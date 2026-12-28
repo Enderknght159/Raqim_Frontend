@@ -8,8 +8,15 @@ import 'package:raqim/core/theme/raqim_radii.dart';
 import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
+import 'package:raqim/core/widgets/app_loading.dart';
+import 'package:raqim/core/widgets/connectivity_banner.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
 import 'package:raqim/core/widgets/number_stepper.dart';
+import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
+import 'package:raqim/core/widgets/raqim_cover_character.dart';
+import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/responsive_page.dart';
 import 'package:raqim/core/widgets/section_header.dart';
@@ -31,24 +38,15 @@ final TextStyle _rowSubtitleStyle = RaqimType.styleOf(
   color: AppColors.textSecondary,
 );
 
+/// Detail route of the prototype `d9-messages` hub: the WhatsApp delivery
+/// settings (activation, message links, absence threshold, country code and
+/// quiet hours) under the shared 240 deep-green cover.
 class WhatsAppSettingsScreen extends StatelessWidget {
   const WhatsAppSettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('إعدادات واتساب'),
-        actions: [
-          TextButton(
-            onPressed: () => context.push('/admin/whatsapp-log'),
-            child: const Text('السجل'),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: const _SettingsForm(),
-    );
+    return const _SettingsForm();
   }
 }
 
@@ -178,255 +176,379 @@ class _SettingsFormState extends State<_SettingsForm> {
     return '$hour:$minute';
   }
 
+  /// Shared `d9-messages` cover frame: loading and loaded states render in the
+  /// same scaffold so the cover never flickers away.
+  Widget _frame(List<Widget> slivers) {
+    return RaqimCoverScaffold(
+      coverHeight: 240,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: 'إعدادات واتساب',
+      subtitle: 'إرسال يدوي عبر wa.me — لا إرسال تلقائي',
+      actions: [
+        Tooltip(
+          message: 'السجل',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => context.push('/admin/whatsapp-log'),
+            child: const RaqimBarPill(
+              label: 'السجل',
+              iconName: RaqimIcons.receipt,
+            ),
+          ),
+        ),
+      ],
+      cover: const _SettingsCover(),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        ...slivers,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    return ResponsivePage(
-      maxWidth: 640,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          const SectionHeader(
-            title: 'التفعيل',
-            iconName: RaqimIcons.whatsapp,
-            color: AppColors.greenDeep,
+      return _frame(const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(child: AppLoadingView(compact: true)),
           ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: EdgeInsets.zero,
-            borderColor: AppColors.line2,
-            child: SwitchListTile(
-              contentPadding: _rowPadding,
-              horizontalTitleGap: 12,
-              shape: RaqimRadii.squircle(RaqimRadii.lg),
-              value: _enabled,
-              onChanged: (value) => setState(() => _enabled = value),
-              secondary: const IconTile(
+        ),
+      ]);
+    }
+    return _frame([
+      SliverToBoxAdapter(
+        child: ResponsivePage(
+          maxWidth: 640,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(
+                title: 'التفعيل',
                 iconName: RaqimIcons.whatsapp,
                 color: AppColors.greenDeep,
-                size: 40,
-                iconSize: 20,
               ),
-              title: Text('تفعيل واتساب', style: _rowTitleStyle),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionHeader(
-            title: 'الرسائل',
-            iconName: RaqimIcons.chat,
-            color: AppColors.teal,
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: EdgeInsets.zero,
-            borderColor: AppColors.line2,
-            child: Column(
-              children: [
-                SwitchListTile(
+              const SizedBox(height: 8),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
+                child: SwitchListTile(
                   contentPadding: _rowPadding,
                   horizontalTitleGap: 12,
                   shape: RaqimRadii.squircle(RaqimRadii.lg),
-                  value: _linksEnabled,
-                  onChanged: (value) => setState(() => _linksEnabled = value),
+                  value: _enabled,
+                  onChanged: (value) => setState(() => _enabled = value),
                   secondary: const IconTile(
-                    iconName: RaqimIcons.link,
-                    color: AppColors.teal,
-                    size: 40,
-                    iconSize: 20,
-                  ),
-                  title: Text('روابط الملخص', style: _rowTitleStyle),
-                ),
-                const Divider(height: 1, color: AppColors.borderStructural),
-                SwitchListTile(
-                  contentPadding: _rowPadding,
-                  horizontalTitleGap: 12,
-                  shape: RaqimRadii.squircle(RaqimRadii.lg),
-                  value: _allPhonesDefault,
-                  onChanged: (value) =>
-                      setState(() => _allPhonesDefault = value),
-                  secondary: const IconTile(
-                    iconName: RaqimIcons.users,
+                    iconName: RaqimIcons.whatsapp,
                     color: AppColors.greenDeep,
                     size: 40,
                     iconSize: 20,
                   ),
-                  title: Text('كل الأرقام', style: _rowTitleStyle),
-                  subtitle: Text('ولي الأمر والطالب', style: _rowSubtitleStyle),
+                  title: Text('تفعيل واتساب', style: _rowTitleStyle),
+                  subtitle: Text(
+                    'فتح wa.me وإدارة الطابور والسجل',
+                    style: _rowSubtitleStyle,
+                  ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionHeader(
-            title: 'الغياب',
-            iconName: RaqimIcons.clockAlert,
-            color: AppColors.amber,
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: EdgeInsets.zero,
-            borderColor: AppColors.line2,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const IconTile(
-                        iconName: RaqimIcons.clockAlert,
-                        color: AppColors.amber,
+              ),
+              const SizedBox(height: 18),
+              const SectionHeader(
+                title: 'الرسائل',
+                iconName: RaqimIcons.chat,
+                color: AppColors.teal,
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: _rowPadding,
+                      horizontalTitleGap: 12,
+                      shape: RaqimRadii.squircle(RaqimRadii.lg),
+                      value: _linksEnabled,
+                      onChanged: (value) =>
+                          setState(() => _linksEnabled = value),
+                      secondary: const IconTile(
+                        iconName: RaqimIcons.link,
+                        color: AppColors.teal,
                         size: 40,
                         iconSize: 20,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('الغياب المتتالي', style: _rowTitleStyle),
-                            const SizedBox(height: 2),
-                            Text('0 = تعطيل', style: _rowSubtitleStyle),
-                          ],
-                        ),
+                      title: Text('روابط الملخص', style: _rowTitleStyle),
+                      subtitle: Text(
+                        'رابط /g/:token صالح 14 يومًا لكل طالب',
+                        style: _rowSubtitleStyle,
+                      ),
+                    ),
+                    const Divider(height: 1, color: AppColors.borderStructural),
+                    SwitchListTile(
+                      contentPadding: _rowPadding,
+                      horizontalTitleGap: 12,
+                      shape: RaqimRadii.squircle(RaqimRadii.lg),
+                      value: _allPhonesDefault,
+                      onChanged: (value) =>
+                          setState(() => _allPhonesDefault = value),
+                      secondary: const IconTile(
+                        iconName: RaqimIcons.users,
+                        color: AppColors.greenDeep,
+                        size: 40,
+                        iconSize: 20,
+                      ),
+                      title: Text('كل الأرقام', style: _rowTitleStyle),
+                      subtitle: Text(
+                        'ولي الأمر والطالب',
+                        style: _rowSubtitleStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              const SectionHeader(
+                title: 'الغياب',
+                iconName: RaqimIcons.clockAlert,
+                color: AppColors.amber,
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const IconTile(
+                            iconName: RaqimIcons.clockAlert,
+                            color: AppColors.amber,
+                            size: 40,
+                            iconSize: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('الغياب المتتالي', style: _rowTitleStyle),
+                                const SizedBox(height: 2),
+                                Text('0 = تعطيل', style: _rowSubtitleStyle),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      NumberStepper(
+                        value: _maxAbsences,
+                        min: 0,
+                        max: 30,
+                        editable: true,
+                        color: AppColors.teal,
+                        semanticLabel: 'عتبة الغياب المتتالي',
+                        onChanged: (value) =>
+                            setState(() => _maxAbsences = value),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  NumberStepper(
-                    value: _maxAbsences,
-                    min: 0,
-                    max: 30,
-                    editable: true,
-                    color: AppColors.teal,
-                    semanticLabel: 'عتبة الغياب المتتالي',
-                    onChanged: (value) => setState(() => _maxAbsences = value),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionHeader(
-            title: 'الأرقام',
-            iconName: RaqimIcons.phone,
-            color: AppColors.teal,
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: EdgeInsets.zero,
-            borderColor: AppColors.line2,
-            child: ListTile(
-              contentPadding: const EdgeInsetsDirectional.only(
-                start: 12,
-                end: 12,
-              ),
-              horizontalTitleGap: 12,
-              shape: RaqimRadii.squircle(RaqimRadii.lg),
-              leading: const IconTile(
-                iconName: RaqimIcons.phone,
-                color: AppColors.teal,
-                size: 40,
-                iconSize: 20,
-              ),
-              title: Text('رمز الدولة', style: _rowTitleStyle),
-              trailing: SizedBox(
-                width: 96,
-                child: TextField(
-                  controller: _countryCodeController,
-                  keyboardType: TextInputType.phone,
-                  textAlign: TextAlign.center,
-                  textDirection: TextDirection.ltr,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
-                  ],
-                  decoration: const InputDecoration(
-                    hintText: '+963',
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 10,
-                    ),
-                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const SectionHeader(
-            title: 'التوقيت',
-            iconName: RaqimIcons.clock,
-            color: AppColors.teal,
-          ),
-          const SizedBox(height: 8),
-          AppCard(
-            padding: EdgeInsets.zero,
-            borderColor: AppColors.line2,
-            child: Column(
-              children: [
-                SwitchListTile(
-                  contentPadding: _rowPadding,
+              const SizedBox(height: 18),
+              const SectionHeader(
+                title: 'الأرقام',
+                iconName: RaqimIcons.phone,
+                color: AppColors.teal,
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
+                child: ListTile(
+                  contentPadding: const EdgeInsetsDirectional.only(
+                    start: 12,
+                    end: 12,
+                  ),
                   horizontalTitleGap: 12,
                   shape: RaqimRadii.squircle(RaqimRadii.lg),
-                  value: _quietHoursEnabled,
-                  onChanged: (value) =>
-                      setState(() => _quietHoursEnabled = value),
-                  secondary: const IconTile(
-                    iconName: RaqimIcons.bell,
+                  leading: const IconTile(
+                    iconName: RaqimIcons.phone,
                     color: AppColors.teal,
                     size: 40,
                     iconSize: 20,
                   ),
-                  title: Text('ساعات الهدوء', style: _rowTitleStyle),
-                ),
-                if (_quietHoursEnabled) ...[
-                  const Divider(height: 1, color: AppColors.borderStructural),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _TimeButton(
-                            label: 'من',
-                            value: _quietStart,
-                            onTap: () => _pickQuietTime(start: true),
-                          ),
-                        ),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: RaqimIcon(
-                            RaqimIcons.arrowLeft,
-                            size: 18,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                        Expanded(
-                          child: _TimeButton(
-                            label: 'إلى',
-                            value: _quietEnd,
-                            onTap: () => _pickQuietTime(start: false),
-                          ),
-                        ),
+                  title: Text('رمز الدولة', style: _rowTitleStyle),
+                  trailing: SizedBox(
+                    width: 96,
+                    child: TextField(
+                      controller: _countryCodeController,
+                      keyboardType: TextInputType.phone,
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.ltr,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
                       ],
+                      decoration: const InputDecoration(
+                        hintText: '+963',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                      ),
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const SectionHeader(
+                title: 'التوقيت',
+                iconName: RaqimIcons.clock,
+                color: AppColors.teal,
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      contentPadding: _rowPadding,
+                      horizontalTitleGap: 12,
+                      shape: RaqimRadii.squircle(RaqimRadii.lg),
+                      value: _quietHoursEnabled,
+                      onChanged: (value) =>
+                          setState(() => _quietHoursEnabled = value),
+                      secondary: const IconTile(
+                        iconName: RaqimIcons.bell,
+                        color: AppColors.teal,
+                        size: 40,
+                        iconSize: 20,
+                      ),
+                      title: Text('ساعات الهدوء', style: _rowTitleStyle),
+                    ),
+                    if (_quietHoursEnabled) ...[
+                      const Divider(
+                        height: 1,
+                        color: AppColors.borderStructural,
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _TimeButton(
+                                label: 'من',
+                                value: _quietStart,
+                                onTap: () => _pickQuietTime(start: true),
+                              ),
+                            ),
+                            const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 6),
+                              child: RaqimIcon(
+                                RaqimIcons.arrowLeft,
+                                size: 18,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                            Expanded(
+                              child: _TimeButton(
+                                label: 'إلى',
+                                value: _quietEnd,
+                                onTap: () => _pickQuietTime(start: false),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  'ساعات الهدوء ($_quietStart – $_quietEnd): تُمنع الإرسالات '
+                  'الجماعية خلالها، ويُسمح بالفردي بعد تأكيد صريح. تغيير العتبة '
+                  'لا يعدّل طابورًا محفوظًا.',
+                  style: _rowSubtitleStyle,
+                ),
+              ),
+              const SizedBox(height: 20),
+              AppButton(
+                label: 'حفظ',
+                iconName: RaqimIcons.save,
+                loading: _saving,
+                onPressed: _save,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Cover content for `d9-messages` (shared with the queue/log detail routes):
+/// chat badge, «مركز الرسائل» title, subtitle and the pointing character
+/// (`point` · `bob slow`, xs slot).
+class _SettingsCover extends StatelessWidget {
+  const _SettingsCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  RaqimCoverBadge(
+                    iconName: RaqimIcons.chat,
+                    label: 'رسائل الجلسة والدورة',
+                  ),
+                  SizedBox(height: 8),
+                  RaqimCoverTitle(
+                    text: 'مركز الرسائل',
+                    large: true,
+                    maxLines: 2,
+                  ),
+                  RaqimCoverSub(
+                    text:
+                        'جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.',
+                    maxLines: 3,
+                  ),
                 ],
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 20),
-          AppButton(
-            label: 'حفظ',
-            iconName: RaqimIcons.save,
-            loading: _saving,
-            onPressed: _save,
-          ),
-          const SizedBox(height: 8),
-        ],
-      ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.point,
+          size: RaqimCoverCharSize.xs,
+          motion: RaqimCharacterMotion.bob,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
     );
   }
 }
@@ -474,13 +596,14 @@ class _TimeButton extends StatelessWidget {
                   Text(
                     value,
                     textDirection: TextDirection.ltr,
-                    style: RaqimType.styleOf(
-                      RaqimType.bodySm,
-                      color: AppColors.textPrimary,
-                    ).copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: RaqimType.tabularFigures,
-                    ),
+                    style:
+                        RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: AppColors.textPrimary,
+                        ).copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: RaqimType.tabularFigures,
+                        ),
                   ),
                 ],
               ),

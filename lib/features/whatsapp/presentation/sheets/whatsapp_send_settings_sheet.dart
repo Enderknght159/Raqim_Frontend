@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:raqim/core/icons/raqim_icons.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
+import 'package:raqim/core/widgets/icon_tile.dart';
 import 'package:raqim/core/widgets/number_stepper.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_models.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 
 Future<WhatsAppSettings?> showWhatsAppSendSettingsSheet(
   BuildContext context, {
@@ -110,12 +114,7 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        0,
-        20,
-        20 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -123,26 +122,21 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: WhatsAppColors.tint,
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: WhatsAppColors.border),
-                  ),
-                  child: const Icon(
-                    Icons.tune,
-                    size: 18,
-                    color: WhatsAppColors.dark,
-                  ),
+                const IconTile(
+                  iconName: RaqimIcons.sliders,
+                  color: AppColors.teal,
+                  size: 40,
+                  iconSize: 20,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     'إعدادات الإرسال',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.h3,
                       color: tokens.textPrimary,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
@@ -159,21 +153,29 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else ...[
+              const SizedBox(height: 8),
               AppCard(
                 padding: EdgeInsets.zero,
+                borderColor: AppColors.line2,
                 child: Column(
                   children: [
                     _SwitchRow(
-                      icon: Icons.link,
+                      iconName: RaqimIcons.link,
                       label: 'روابط الملخص',
+                      subtitle: 'رابط /g/:token صالح 14 يومًا لكل طالب',
                       value: _linksEnabled,
                       onChanged: (value) =>
                           setState(() => _linksEnabled = value),
                     ),
-                    Divider(height: 1, color: tokens.borderStructural),
+                    const Divider(
+                      height: 1,
+                      color: AppColors.borderStructural,
+                    ),
                     _SwitchRow(
-                      icon: Icons.phone_iphone,
+                      iconName: RaqimIcons.phone,
                       label: 'كل الأرقام',
+                      subtitle:
+                          'إرسال إلى ولي الأمر والطالب — أطفئه لرقم ولي الأمر فقط',
                       value: _allPhones,
                       onChanged: (value) => setState(() => _allPhones = value),
                     ),
@@ -194,47 +196,75 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
                 decoration: InputDecoration(
                   labelText: 'رمز الدولة',
                   hintText: '+963',
-                  prefixIcon: const Icon(Icons.dialpad, size: 20),
-                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.flag_outlined, size: 20),
                   isDense: true,
                   errorText: _error.isEmpty ? null : _error,
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.repeat,
-                    size: 18,
-                    color: WhatsAppColors.dark,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'غياب متتالٍ',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: tokens.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
+              AppCard(
+                padding: const EdgeInsets.all(12),
+                borderColor: AppColors.line2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const IconTile(
+                          iconName: RaqimIcons.clockAlert,
+                          color: AppColors.amber,
+                          size: 40,
+                          iconSize: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'غياب متتالٍ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: RaqimType.styleOf(
+                                  RaqimType.body,
+                                  color: tokens.textPrimary,
+                                ).copyWith(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '0 = تعطيل',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: RaqimType.styleOf(
+                                  RaqimType.caption,
+                                  color: tokens.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  NumberStepper(
-                    value: _threshold,
-                    min: 0,
-                    max: 30,
-                    editable: true,
-                    label: 'غياب',
-                    semanticLabel: 'عتبة الغياب المتتالي',
-                    color: WhatsAppColors.dark,
-                    onChanged: (value) =>
-                        setState(() => _threshold = value.clamp(0, 30)),
-                  ),
-                ],
+                    const SizedBox(height: 10),
+                    NumberStepper(
+                      value: _threshold,
+                      min: 0,
+                      max: 30,
+                      editable: true,
+                      label: 'غياب',
+                      semanticLabel: 'عتبة الغياب المتتالي',
+                      color: AppColors.teal,
+                      onChanged: (value) =>
+                          setState(() => _threshold = value.clamp(0, 30)),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 20),
               AppButton(
                 label: 'حفظ',
-                icon: Icons.check,
+                iconName: RaqimIcons.save,
                 loading: _saving,
                 onPressed: _save,
               ),
@@ -248,14 +278,16 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
 
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
-    required this.icon,
+    required this.iconName,
     required this.label,
     required this.value,
     required this.onChanged,
+    this.subtitle,
   });
 
-  final IconData icon;
+  final String iconName;
   final String label;
+  final String? subtitle;
   final bool value;
   final ValueChanged<bool> onChanged;
 
@@ -265,10 +297,31 @@ class _SwitchRow extends StatelessWidget {
     return SwitchListTile(
       value: value,
       onChanged: onChanged,
-      dense: true,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      secondary: Icon(icon, size: 20, color: tokens.textSecondary),
-      title: Text(label),
+      contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+      horizontalTitleGap: 12,
+      shape: RaqimRadii.squircle(RaqimRadii.lg),
+      secondary: IconTile(
+        iconName: iconName,
+        color: AppColors.teal,
+        size: 40,
+        iconSize: 20,
+      ),
+      title: Text(
+        label,
+        style: RaqimType.styleOf(
+          RaqimType.body,
+          color: tokens.textPrimary,
+        ).copyWith(fontWeight: FontWeight.w700),
+      ),
+      subtitle: subtitle == null
+          ? null
+          : Text(
+              subtitle!,
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: tokens.textSecondary,
+              ),
+            ),
     );
   }
 }

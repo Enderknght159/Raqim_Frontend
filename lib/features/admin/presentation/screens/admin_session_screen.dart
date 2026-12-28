@@ -5,16 +5,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/router/route_guards.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/metric_charts.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../auth/presentation/cubits/auth_state.dart';
@@ -164,6 +174,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     return canEdit(profile, 'attendance');
   }
 
+  Future<void> _refresh() async {
+    _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final canSendAbsence = _canSendAbsenceNotice(context);
@@ -175,9 +189,19 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     return AsyncView<AdminSessionRow>(
       future: _sessionFuture,
       cacheKey: 'admin-session-row-${widget.sessionId}',
-      frame: (context, child) => Scaffold(
-        appBar: AppBar(title: const Text('الجلسة')),
-        body: child,
+      onRetry: _reload,
+      loading: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 36),
+        child: Center(child: AppLoadingView(compact: true)),
+      ),
+      frame: (context, child) => _frame(
+        context,
+        session: null,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(padding: const EdgeInsets.all(24), child: child),
+          ),
+        ],
       ),
       builder: (context, session) => ListenableBuilder(
         listenable: _selection,
@@ -187,127 +211,205 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
           onPopInvokedWithResult: (didPop, result) {
             if (!didPop && _selection.active) _selection.end();
           },
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text('جلسة #${session.index}'),
-              actions: [
-                if (hasAnyAbility(context, const ['barcodeExport']))
-                  _exportingBarcodes
-                      ? const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 18),
-                          child: Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          ),
-                        )
-                      : IconButton(
-                          tooltip: 'طباعة الباركودات',
-                          icon: const Icon(Icons.qr_code_2),
-                          onPressed: _exportBarcodes,
-                        ),
-                if (canEditModule(context, 'courses'))
-                  IconButton(
-                    tooltip: 'تعديل الجلسة',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _editSession(context, session),
-                  ),
-              ],
-            ),
-            body: ResponsivePage(
-              maxWidth: 1100,
-              child: Stack(
-                children: [
-                  Column(
-                    children: [
-                      Expanded(
-                        child: RefreshIndicator(
-                          onRefresh: () async => _reload(),
-                          child: ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                            children: [
-                              if (canViewAttendance || canViewRecords) ...[
-                                AsyncSection<_AttendanceData>(
-                                  cacheKey:
-                                      'admin-session-attendance-${widget.sessionId}',
-                                  cacheTtl: Duration.zero,
-                                  revision: _revision,
-                                  skeleton: const SectionSkeleton(
-                                    height: 96,
-                                    lines: 3,
-                                  ),
-                                  load: _loadAttendance,
-                                  builder: (context, data) =>
-                                      _recordOnly(data, canViewAttendance)
-                                      ? _recordOnlySection(context, data)
-                                      : Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.stretch,
-                                          children: [
-                                            _attendanceBar(
-                                              context,
-                                              data,
-                                              canSendAbsence: canSendAbsence,
-                                              canRegister: canEditModule(
-                                                context,
-                                                'attendance',
-                                              ),
-                                            ),
-                                            const SizedBox(height: 12),
-                                            _attendanceList(context, data),
-                                            const SizedBox(height: 12),
-                                            _summarySection(context, data),
-                                          ],
-                                        ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              _recordSection(context),
-                              if (canViewAttendance || canViewRecords) ...[
-                                const SizedBox(height: 12),
-                                AsyncSection<List<AdminSessionRecord>>(
-                                  cacheKey:
-                                      'admin-session-records-${widget.sessionId}',
-                                  cacheTtl: Duration.zero,
-                                  revision: _revision,
-                                  delay: const Duration(milliseconds: 80),
-                                  skeleton: const SectionSkeleton(
-                                    height: 64,
-                                    lines: 2,
-                                  ),
-                                  load: () => _loadBundle().then(
-                                    (bundle) => bundle.records,
-                                  ),
-                                  builder: (context, records) =>
-                                      SessionRecordsSection(
-                                        records: records,
-                                        onEdit: _editRecord,
-                                        onDelete: _deleteRecord,
-                                      ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  PositionedDirectional(
-                    start: 0,
-                    end: 0,
-                    bottom: 0,
-                    child: _selectionActionBar(context),
-                  ),
-                ],
-              ),
+          child: _frame(
+            context,
+            session: session,
+            bottomBar: _selectionBottomBar(context),
+            slivers: _sessionSlivers(
+              context,
+              session,
+              canSendAbsence: canSendAbsence,
+              canViewAttendance: canViewAttendance,
+              canViewRecords: canViewRecords,
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// Prototype `d3-session` frame: a 272 deep-green cover (no character) with
+  /// the floating back bar, the session pill and the staff avatar. Loading and
+  /// error states render inside this same frame through [AsyncView.frame].
+  Widget _frame(
+    BuildContext context, {
+    required AdminSessionRow? session,
+    required List<Widget> slivers,
+    Widget? bottomBar,
+  }) {
+    final profile = currentProfile(context);
+    final isAdmin = profile == null || profile.isAdmin;
+    final rawName = profile?.name.trim() ?? '';
+    final letter = rawName.isEmpty
+        ? (isAdmin ? 'ع' : 'س')
+        : rawName.characters.first;
+    final index = session?.index;
+    final courseName = session?.courseName.trim() ?? '';
+    return RaqimCoverScaffold(
+      coverHeight: 272,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: index == null ? 'الجلسة' : 'الجلسة $index',
+      subtitle: courseName.isEmpty ? null : courseName,
+      actions: [
+        RaqimBarPill(
+          label: index == null ? 'جلسة' : 'جلسة #$index',
+          iconName: RaqimIcons.calendarCheck,
+        ),
+        RaqimBarAvatar(
+          label: letter,
+          tooltip: 'حسابي',
+          onTap: () => context.push('/admin/account'),
+        ),
+      ],
+      cover: _SessionCover(session: session),
+      onRefresh: _refresh,
+      bottomBar: bottomBar,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        ...slivers,
+      ],
+    );
+  }
+
+  List<Widget> _sessionSlivers(
+    BuildContext context,
+    AdminSessionRow session, {
+    required bool canSendAbsence,
+    required bool canViewAttendance,
+    required bool canViewRecords,
+  }) {
+    final showAttendance = canViewAttendance || canViewRecords;
+    return [
+      if (showAttendance) ...[
+        SliverToBoxAdapter(
+          child: AsyncSection<_AttendanceData>(
+            cacheKey: 'admin-session-attendance-${widget.sessionId}',
+            cacheTtl: Duration.zero,
+            revision: _revision,
+            skeleton: const SectionSkeleton(height: 96, lines: 3),
+            load: _loadAttendance,
+            builder: (context, data) => RaqimReveal(
+              index: 0,
+              child: _recordOnly(data, canViewAttendance)
+                  ? _recordOnlySection(context, data, session)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _attendanceBar(
+                          context,
+                          data,
+                          session: session,
+                          canSendAbsence: canSendAbsence,
+                          canRegister: canEditModule(context, 'attendance'),
+                        ),
+                        const SizedBox(height: 12),
+                        _attendanceList(context, data),
+                        const SizedBox(height: 12),
+                        _summarySection(context, data),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      ],
+      SliverToBoxAdapter(
+        child: RaqimReveal(index: 1, child: _recordSection(context)),
+      ),
+      if (showAttendance) ...[
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        SliverToBoxAdapter(
+          child: AsyncSection<List<AdminSessionRecord>>(
+            cacheKey: 'admin-session-records-${widget.sessionId}',
+            cacheTtl: Duration.zero,
+            revision: _revision,
+            delay: const Duration(milliseconds: 80),
+            skeleton: const SectionSkeleton(height: 64, lines: 2),
+            load: () => _loadBundle().then((bundle) => bundle.records),
+            builder: (context, records) => RaqimReveal(
+              index: 2,
+              child: SessionRecordsSection(
+                records: records,
+                onEdit: _editRecord,
+                onDelete: _deleteRecord,
+              ),
+            ),
+          ),
+        ),
+      ],
+    ];
+  }
+
+  /// Selection action bar shown as the scaffold's bottom bar while selecting;
+  /// null otherwise so the sheet keeps the prototype bottom padding.
+  Widget? _selectionBottomBar(BuildContext context) {
+    if (!_selection.active) return null;
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final canMessage = hasAnyAbility(context, const ['messagesExport']);
+    if (!canBarcode && !canMessage) return null;
+    return SelectionActionBar(
+      barcode: canBarcode
+          ? SelectionAction(
+              label: 'باركود',
+              icon: Icons.qr_code_2,
+              onPressed: _exportSelectedBarcodes,
+            )
+          : null,
+      message: canMessage
+          ? SelectionAction(
+              label: 'رسالة',
+              icon: Icons.chat_bubble_outline,
+              onPressed: _showSelectedPhones,
+            )
+          : null,
+      more: [
+        if (canMessage)
+          SelectionAction(
+            label: 'رسالة مخصصة',
+            subtitle: 'اكتب نصًا وأرسله للمحددين',
+            icon: Icons.edit_note,
+            onPressed: _messageSelected,
+          ),
+      ],
+    );
+  }
+
+  /// Compact sheet actions that used to live in the old app bar (edit the
+  /// session setup, print the session barcodes), gated by the same
+  /// capabilities so no existing action is lost in the cover frame.
+  List<Widget> _sessionActions(BuildContext context, AdminSessionRow? session) {
+    if (session == null) return const [];
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
+    final canEdit = canEditModule(context, 'courses');
+    return [
+      if (canBarcode)
+        _exportingBarcodes
+            ? const Padding(
+                padding: EdgeInsetsDirectional.only(start: 6),
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            : _SheetIconAction(
+                key: const ValueKey('session-barcode-action'),
+                tooltip: 'طباعة الباركودات',
+                icon: Icons.qr_code_2,
+                color: tokens.textMuted,
+                onTap: _exportBarcodes,
+              ),
+      if (canEdit)
+        _SheetIconAction(
+          key: const ValueKey('session-edit-action'),
+          tooltip: 'تعديل الجلسة',
+          icon: Icons.edit_outlined,
+          color: tokens.textMuted,
+          onTap: () => _editSession(context, session),
+        ),
+    ];
   }
 
   List<AdminSessionMember> _roster(_AttendanceData data) =>
@@ -320,7 +422,11 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   /// Record-only supervisor (G7): the bundle is a 200 with empty
   /// roster/attendance, so the attendance UI is replaced by a quiet state and
   /// the session records. No retry, no 403, no empty-looking roster.
-  Widget _recordOnlySection(BuildContext context, _AttendanceData data) {
+  Widget _recordOnlySection(
+    BuildContext context,
+    _AttendanceData data,
+    AdminSessionRow session,
+  ) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final counts = data.summary?.records;
     final entries = <({String label, int count})>[
@@ -364,6 +470,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                   ],
                 ),
               ),
+              ..._sessionActions(context, session),
             ],
           ),
         ),
@@ -420,9 +527,14 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
         AttendanceCategory.absent => tokens.textMuted,
       };
 
+  /// Prototype `d3-session` attendance block: `.r-attbar` tiles (early ·
+  /// on-time · late · absent), the `att-line` + attendance-percent note and the
+  /// two action buttons (scan attendance · absence notices), plus the WhatsApp
+  /// session summary action kept from the existing flow.
   Widget _attendanceBar(
     BuildContext context,
     _AttendanceData data, {
+    required AdminSessionRow session,
     required bool canSendAbsence,
     required bool canRegister,
   }) {
@@ -430,86 +542,206 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final roster = _roster(data);
     int countOf(AttendanceCategory c) =>
         roster.where((m) => _categoryOf(m, data) == c).length;
+    final early = countOf(AttendanceCategory.early);
+    final onTime = countOf(AttendanceCategory.onTime);
+    final late = countOf(AttendanceCategory.late);
     final absent = _absentCount(data);
     final absentees = roster.where((m) => !m.present).toList();
-    final date = _sessionDate;
+    final total = roster.length;
+    final present = early + onTime + late;
+    final none = math.max(0, total - present - absent);
+    final percent = total == 0 ? 0 : ((present / total) * 100).round();
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'الحضور اللحظي',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: SectionHeader(
+                icon: Icons.how_to_reg_outlined,
+                title: 'الحضور اللحظي',
               ),
-              if (date != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  formatDate(date),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              for (final c in const [
-                AttendanceCategory.early,
-                AttendanceCategory.onTime,
-                AttendanceCategory.late,
-                AttendanceCategory.absent,
-              ])
-                AttendanceStatusChip(
-                  category: c,
-                  count: c == AttendanceCategory.absent ? absent : countOf(c),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          AppButton(
-            label: 'تسجيل الحضور (مسح + يدوي)',
-            icon: Icons.qr_code_scanner,
-            onPressed: !canRegister
-                ? null
-                : () async {
-                    await context.push(
-                      '/admin/sessions/${widget.sessionId}/attendance',
-                    );
-                    if (!mounted) return;
-                    _reload();
-                  },
-          ),
-          if (canSendAbsence) ...[
-            const SizedBox(height: 8),
-            AppButton(
-              label: 'إشعارات الغياب (${absentees.length})',
-              icon: Icons.campaign_outlined,
-              variant: AppButtonVariant.secondary,
-              onPressed: () => _sendAbsenceNotices(absentees, data),
             ),
-            const SizedBox(height: 8),
-            AppButton(
-              label: _sessionSummaryLoading ? 'جارِ التجهيز…' : 'ملخص الجلسة',
-              icon: Icons.chat_bubble_outline,
-              variant: AppButtonVariant.secondary,
-              loading: _sessionSummaryLoading,
-              onPressed: () => _sendSessionSummaryWhatsApp(data),
+            ..._sessionActions(context, session),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _attTile(
+                context,
+                iconName: RaqimIcons.sunrise,
+                background: AppColors.greenTint,
+                iconColor: AppColors.greenDeep,
+                count: early,
+                label: 'مبكر',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _attTile(
+                context,
+                iconName: RaqimIcons.checkCircle,
+                background: AppColors.tealTint,
+                iconColor: AppColors.tealLight,
+                count: onTime,
+                label: 'في الوقت',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _attTile(
+                context,
+                iconName: RaqimIcons.clockAlert,
+                background: AppColors.amberTint,
+                iconColor: AppColors.rewardText,
+                count: late,
+                label: 'متأخر',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _attTile(
+                context,
+                iconName: RaqimIcons.absent,
+                background: AppColors.dangerTint,
+                iconColor: AppColors.danger,
+                count: absent,
+                label: 'غائب',
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              'حاضر $present · لم يُسجَّل $none · من أصل $total طالبًا',
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: tokens.textMuted,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+            Text(
+              'نسبة الحضور $percent%',
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: AppColors.greenDeep,
+              ).copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: RaqimType.tabularFigures,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: AppButton(
+                label: 'تسجيل الحضور (مسح + يدوي)',
+                icon: Icons.qr_code_scanner,
+                variant: AppButtonVariant.success,
+                onPressed: !canRegister
+                    ? null
+                    : () async {
+                        await context.push(
+                          '/admin/sessions/${widget.sessionId}/attendance',
+                        );
+                        if (!mounted) return;
+                        _reload();
+                      },
+              ),
+            ),
+            if (canSendAbsence) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton(
+                  label: 'إشعارات الغياب (${absentees.length})',
+                  icon: Icons.campaign_outlined,
+                  variant: AppButtonVariant.secondary,
+                  onPressed: () => _sendAbsenceNotices(absentees, data),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (canSendAbsence) ...[
+          const SizedBox(height: 8),
+          AppButton(
+            label: _sessionSummaryLoading ? 'جارِ التجهيز…' : 'ملخص الجلسة',
+            icon: Icons.chat_bubble_outline,
+            variant: AppButtonVariant.secondary,
+            loading: _sessionSummaryLoading,
+            onPressed: () => _sendSessionSummaryWhatsApp(data),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// One `.r-att` tile: icon in a white squircle chip, tabular count and label.
+  Widget _attTile(
+    BuildContext context, {
+    required String iconName,
+    required Color background,
+    required Color iconColor,
+    required int count,
+    required String label,
+  }) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 10, 6, 9),
+      decoration: ShapeDecoration(
+        color: background,
+        shape: RaqimRadii.squircle(RaqimRadii.md),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: Colors.white,
+                shape: RaqimRadii.squircle(RaqimRadii.xs),
+              ),
+              child: RaqimIcon(iconName, size: 18, color: iconColor),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            formatNumber(count),
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: RaqimType.styleOf(
+              RaqimType.h3,
+              color: AppColors.textPrimary,
+            ).copyWith(
+              fontWeight: FontWeight.w800,
+              fontFeatures: RaqimType.tabularFigures,
+            ),
+          ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: tokens.textSecondary,
+            ).copyWith(fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );
@@ -987,43 +1219,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     });
   }
 
-  Widget _selectionActionBar(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _selection,
-      builder: (context, _) {
-        if (!_selection.active) return const SizedBox.shrink();
-        final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
-        final canMessage = hasAnyAbility(context, const ['messagesExport']);
-        if (!canBarcode && !canMessage) return const SizedBox.shrink();
-        return SelectionActionBar(
-          barcode: canBarcode
-              ? SelectionAction(
-                  label: 'باركود',
-                  icon: Icons.qr_code_2,
-                  onPressed: _exportSelectedBarcodes,
-                )
-              : null,
-          message: canMessage
-              ? SelectionAction(
-                  label: 'رسالة',
-                  icon: Icons.chat_bubble_outline,
-                  onPressed: _showSelectedPhones,
-                )
-              : null,
-          more: [
-            if (canMessage)
-              SelectionAction(
-                label: 'رسالة مخصصة',
-                subtitle: 'اكتب نصًا وأرسله للمحددين',
-                icon: Icons.edit_note,
-                onPressed: _messageSelected,
-              ),
-          ],
-        );
-      },
-    );
-  }
-
   AdminStudentRow _memberAsRow(AdminSessionMember member) => AdminStudentRow(
     id: member.studentId,
     name: member.name,
@@ -1217,8 +1412,8 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                       statLine,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontSize: 12,
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
                         color: tokens.textMuted,
                       ),
                     ),
@@ -1385,9 +1580,9 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                           present
                               ? 'مسجّل حضور${m.arrivalTime == null ? '' : ' · ${formatTime(m.arrivalTime!)}'}'
                               : 'غائب عن هذه الجلسة',
-                          style: TextStyle(
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
                             color: tokens.textMuted,
-                            fontSize: 13,
                           ),
                         ),
                       ],
@@ -1753,6 +1948,147 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     if (!mounted) return;
     HapticFeedback.lightImpact();
     _reload();
+  }
+}
+
+const List<String> _arWeekdays = <String>[
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+const List<String> _arMonths = <String>[
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/// Prototype `D.today.label`: «الأحد 27 ديسمبر 2026».
+String _arabicDate(DateTime date) =>
+    '${_arWeekdays[date.weekday - 1]} ${date.day} '
+    '${_arMonths[date.month - 1]} ${date.year}';
+
+/// `16:00[:00]` → «4:00 م» (prototype clock spans inside the cover subtitle).
+String _arabicClock(String value) {
+  final trimmed = value.trim();
+  final parts = trimmed.split(':');
+  final hour = parts.isEmpty ? null : int.tryParse(parts[0]);
+  final minute = parts.length > 1 ? int.tryParse(parts[1]) : null;
+  if (hour == null || minute == null) {
+    return trimmed.length >= 5 ? trimmed.substring(0, 5) : trimmed;
+  }
+  final period = hour < 12 ? 'ص' : 'م';
+  final hour12 = hour % 12 == 0 ? 12 : hour % 12;
+  return '$hour12:${minute.toString().padLeft(2, '0')} $period';
+}
+
+/// Cover content for `d3-session`: date badge, «الجلسة N · الدورة» title,
+/// the thresholds subtitle (early until · on-time until · late after) and the
+/// three attendance-point chips. Wrapped in a non-scrollable view so 320px +
+/// textScale 1.3 clips inside the fixed 272 cover instead of overflowing.
+class _SessionCover extends StatelessWidget {
+  const _SessionCover({this.session});
+
+  final AdminSessionRow? session;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    final s = session;
+    final courseName = s?.courseName.trim() ?? '';
+    final title = s == null
+        ? 'صفحة الجلسة'
+        : courseName.isEmpty
+        ? 'الجلسة ${s.index}'
+        : 'الجلسة ${s.index} · $courseName';
+    final hasEarly = s != null && s.earlyUntil.trim().isNotEmpty;
+    final hasLate = s != null && s.lateFrom.trim().isNotEmpty;
+    final subParts = <String>[
+      if (hasEarly) 'إبكار حتى ${_arabicClock(s.earlyUntil)}',
+      if (hasLate) 'في الوقت حتى ${_arabicClock(s.lateFrom)}',
+      if (hasEarly || hasLate) 'تأخير بعدها',
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            RaqimCoverBadge(
+              iconName: RaqimIcons.calendar,
+              label: _arabicDate(s?.date ?? DateTime.now()),
+            ),
+            const SizedBox(height: 8),
+            RaqimCoverTitle(text: title, maxLines: 2),
+            if (subParts.isNotEmpty)
+              RaqimCoverSub(text: subParts.join(' · '), maxLines: 3),
+            if (s != null)
+              RaqimCoverChips(
+                children: [
+                  RaqimCoverChip(
+                    iconName: RaqimIcons.sunrise,
+                    label: 'مبكر +${formatNumber(s.earlyPoints)}',
+                  ),
+                  RaqimCoverChip(
+                    iconName: RaqimIcons.checkCircle,
+                    label: 'في الوقت +${formatNumber(s.midPoints)}',
+                  ),
+                  RaqimCoverChip(
+                    iconName: RaqimIcons.clockAlert,
+                    label: 'متأخر +${formatNumber(s.latePoints)}',
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact 36px icon action used inside the sheet (the old app-bar actions).
+class _SheetIconAction extends StatelessWidget {
+  const _SheetIconAction({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.color,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      icon: Icon(icon, size: 20, color: color),
+    );
   }
 }
 

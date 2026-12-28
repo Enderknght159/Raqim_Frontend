@@ -511,8 +511,10 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
                           const SizedBox(width: 8),
                         ],
                         Expanded(
+                          // Titles are decorative overlays: never let them
+                          // intercept taps aimed at content scrolled beneath
+                          // the floating bar.
                           child: IgnorePointer(
-                            ignoring: !always && s <= 0,
                             child: Opacity(
                               opacity: titleOpacity,
                               child: Transform.translate(

@@ -4,14 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/adaptive_data_table.dart';
+import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_fab.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/search_picker_field.dart';
+import '../../../../shared/permissions.dart';
 import '../../../barcodes/domain/barcode_student.dart';
 import '../../../barcodes/presentation/barcode_export_sheet.dart';
 import '../../../student/presentation/widgets/qr_code_view.dart';
@@ -20,9 +32,9 @@ import '../../../whatsapp/data/credentials_message_builder.dart';
 import '../../../whatsapp/presentation/sheets/credentials_send_sheet.dart';
 import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
-import '../../../../shared/permissions.dart';
 import '../../domain/admin_models.dart';
 import '../../domain/student_filters.dart';
+import '../admin_navigation.dart';
 import '../admin_shell.dart';
 import '../widgets/people_directory.dart';
 import '../widgets/selection_action_bar.dart';
@@ -32,6 +44,16 @@ import '../widgets/student_selection.dart';
 import '../widgets/student_team_actions_sheet.dart';
 import '../widgets/student_tile.dart';
 
+/// D5 — «الطلاب والحلقات» root tab (prototype `d5-students`): green cover
+/// (260) with the students/teams counts kicker, the «الطلاب والحلقات» title
+/// (highlight in sun), the two chips and the `wave-hi` character (bob), the
+/// staff floating bar (notifications bell + account avatar), the «طالب جديد /
+/// استيراد Excel» FAB on the students tab and the compact [AdminDock].
+///
+/// The sheet hosts the people switcher (students / teams), the students
+/// search + quick filters + sort/filter buttons, the contextual selection
+/// header, the lazy student list and the shared teams pane. Loading, error and
+/// empty states render inside the same cover frame.
 class AdminStudentsScreen extends StatefulWidget {
   const AdminStudentsScreen({
     super.key,
@@ -48,7 +70,6 @@ class AdminStudentsScreen extends StatefulWidget {
 
 class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   final _search = TextEditingController();
-  final _scroll = ScrollController();
   final _selection = StudentSelectionController();
   Timer? _debounce;
   final _items = <AdminStudentRow>[];
@@ -56,6 +77,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   StudentFilter _filter = const StudentFilter();
   List<AdminTeamRow> _teams = const [];
   Future<List<AdminTeamRow>>? _teamsFuture;
+  GeneralStats? _stats;
+  int? _matchingStudents;
   int _clientWindow = 30;
   bool _capped = false;
   int _page = 1;
@@ -105,17 +128,42 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_onScroll);
     _load(reset: true);
+    unawaited(_loadStats());
+    unawaited(_ensureTeams());
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
-    _scroll.dispose();
     _search.dispose();
     _selection.dispose();
     super.dispose();
+  }
+
+  /// Mosque totals for the cover kicker («N من M طالبًا · K من H حلقات»).
+  /// Decorative: a failure simply keeps the loaded counts.
+  Future<void> _loadStats() async {
+    try {
+      final stats = await AdminRepositoryScope.of(context)
+          .generalStats()
+          .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      setState(() => _stats = stats);
+    } catch (_) {}
+  }
+
+  List<AdminPeopleSegment> _segments(BuildContext context) => [
+    if (canViewModule(context, 'students')) AdminPeopleSegment.students,
+    if (canViewModule(context, 'teams')) AdminPeopleSegment.teams,
+  ];
+
+  /// Switches the people segment; leaving the students view also ends any
+  /// bulk selection, so no hidden selection lingers behind the teams pane.
+  void _switchSegment(AdminPeopleSegment segment) {
+    if (segment == _segment) return;
+    if (_selection.active) _selection.end();
+    setState(() => _segment = segment);
   }
 
   void _syncVisible() {
@@ -240,6 +288,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           _items
             ..clear()
             ..addAll(result.items);
+          _matchingStudents = result.total;
         } else {
           _items.addAll(result.items);
         }
@@ -274,6 +323,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       for (final row in _allRows)
         if (_filter.matches(row)) row,
     ]..sort(_filter.compare);
+    _matchingStudents = filtered.length;
     final visible = filtered.take(_clientWindow).toList(growable: false);
     _items
       ..clear()
@@ -281,12 +331,16 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     _hasMore = filtered.length > visible.length;
   }
 
-  void _onScroll() {
-    if (!_scroll.hasClients || _loadMoreError != null) return;
-    if (_scroll.position.maxScrollExtent <= 0) return;
-    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 240) {
-      _load(reset: false);
-    }
+  /// Lazy loading over the cover scroll: the next page (or the next client
+  /// window) is requested once the user scrolls within 240 px of the end.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    if (notification is! ScrollUpdateNotification) return false;
+    if ((notification.scrollDelta ?? 0) <= 0) return false;
+    if (_loading || _refreshing || _loadMoreError != null) return false;
+    if (notification.metrics.extentAfter > 240) return false;
+    _load(reset: false);
+    return false;
   }
 
   void _onSearchChanged(String value) {
@@ -316,7 +370,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     });
   }
 
-  void _reload() => _load(reset: true);
+  Future<void> _reload() => _load(reset: true);
 
   void _applyFilter(StudentFilter next) {
     // Rows carry team names, not ids, so resolve the selected team before the
@@ -374,7 +428,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     final future = repo
         .teams()
         .then((teams) {
-          if (mounted) _teams = teams;
+          if (mounted) setState(() => _teams = teams);
           return teams;
         })
         .catchError((_) => const <AdminTeamRow>[]);
@@ -384,17 +438,21 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final segments = <AdminPeopleSegment>[
-      if (canViewModule(context, 'students')) AdminPeopleSegment.students,
-      if (canViewModule(context, 'teams')) AdminPeopleSegment.teams,
-    ];
+    final segments = _segments(context);
     if (segments.isEmpty) {
-      return const Scaffold(
-        body: EmptyState(
-          title: 'لا صلاحية',
-          icon: Icons.lock_outline,
-          message: 'لا صلاحية للعرض',
-        ),
+      return _frame(
+        context,
+        slivers: const [
+          SliverToBoxAdapter(child: ConnectivityBanner()),
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: EmptyState(
+              title: 'لا صلاحية',
+              icon: Icons.lock_outline,
+              message: 'لا صلاحية للعرض',
+            ),
+          ),
+        ],
       );
     }
     final selected = segments.contains(_segment) ? _segment : segments.first;
@@ -406,95 +464,258 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop && _selection.active) _selection.end();
         },
-        child: Scaffold(
-          body: Column(
-            children: [
-              if (segments.length > 1)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-                  child: AdminPeopleSwitcher(
-                    segments: segments,
-                    selected: selected,
-                    onChanged: (segment) => setState(() => _segment = segment),
-                  ),
-                ),
-              Expanded(
-                child: switch (selected) {
-                  AdminPeopleSegment.students => _studentsView(context),
-                  AdminPeopleSegment.teams => AdminPeopleTeamsPane(
-                    revision: _revision,
-                    openRoute: _openRoute,
-                  ),
-                },
-              ),
-            ],
-          ),
+        child: _frame(
+          context,
+          slivers: selected == AdminPeopleSegment.students
+              ? _studentSlivers(context, segments, selected)
+              : _teamSlivers(context, segments, selected),
         ),
       ),
     );
   }
+
+  /// Pull-to-refresh: reloads the students page (when visible), the mosque
+  /// counts, the cached team list and bumps the teams pane revision.
+  Future<void> _refresh() async {
+    _teamsFuture = null;
+    unawaited(_ensureTeams());
+    final stats = _loadStats();
+    if (mounted) setState(() => _revision++);
+    await Future.wait(<Future<void>>[_load(reset: true), stats]);
+  }
+
+  /// Prototype `d5-students` frame: green cover 260, staff floating bar,
+  /// compact dock, students FAB and every sheet sliver.
+  Widget _frame(BuildContext context, {required List<Widget> slivers}) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    final segments = _segments(context);
+    final selected = segments.contains(_segment)
+        ? _segment
+        : (segments.isEmpty ? null : segments.first);
+    final profile = adminProfileOf(context);
+    final rawName = profile?.name.trim() ?? '';
+    final isAdmin = profile == null || profile.isAdmin;
+    final avatarLetter = rawName.isEmpty
+        ? (isAdmin ? 'ع' : 'س')
+        : rawName.characters.first;
+    final loadingCover = _loading && _items.isEmpty && _teams.isEmpty;
+
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: RaqimCoverScaffold(
+        coverHeight: 260,
+        backdrop: RaqimBackdropVariant.green,
+        title: 'الطلاب والحلقات',
+        actions: [
+          RaqimBarButton(
+            iconName: RaqimIcons.bell,
+            dot: true,
+            tooltip: 'الإشعارات الإدارية',
+            onTap: () => context.push('/admin/notifications'),
+          ),
+          RaqimBarAvatar(
+            label: avatarLetter,
+            tooltip: 'حسابي',
+            onTap: () => context.go('/admin/account'),
+          ),
+        ],
+        cover: _StudentsCover(
+          kicker: loadingCover
+              ? 'دليل الطلاب والحلقات'
+              : _coverKicker(
+                  shownStudents: _items.length,
+                  totalStudents: _stats?.students ?? _matchingStudents,
+                  shownTeams: _teams.length,
+                  totalTeams: _stats?.teams,
+                ),
+        ),
+        onRefresh: _refresh,
+        // The shared teams pane brings its own 16 px side padding, so the
+        // teams sheet spans the full width (same geometry as before; keeps
+        // its section header fitting at 320 px).
+        sheetPadding: selected == AdminPeopleSegment.teams
+            ? _teamsSheetPadding(context, compact)
+            : null,
+        bottomBar: _bottomBar(context, compact, selected),
+        floatingActionButton:
+            !_selection.active &&
+                selected == AdminPeopleSegment.students &&
+                canEditModule(context, 'students')
+            ? _buildFab()
+            : null,
+        slivers: slivers,
+      ),
+    );
+  }
+
+  /// Prototype cover kicker: «N من M طالبًا · K من H حلقات».
+  String _coverKicker({
+    required int shownStudents,
+    required int? totalStudents,
+    required int shownTeams,
+    required int? totalTeams,
+  }) {
+    final String students;
+    if (totalStudents != null && totalStudents > shownStudents) {
+      students =
+          '${formatNumber(shownStudents)} من ${formatNumber(totalStudents)} طالبًا';
+    } else {
+      students = '${formatNumber(shownStudents)} طالبًا';
+    }
+    final String teams;
+    if (totalTeams != null && totalTeams > shownTeams) {
+      teams = '${formatNumber(shownTeams)} من ${formatNumber(totalTeams)} حلقات';
+    } else {
+      teams = '${formatNumber(shownTeams)} حلقات';
+    }
+    return '$students · $teams';
+  }
+
+  /// Sheet padding for the teams segment: zero side padding (the pane pads
+  /// itself) and the same bottom inset [RaqimCoverScaffold] would use.
+  EdgeInsets _teamsSheetPadding(BuildContext context, bool compact) {
+    final bottom =
+        (compact ? 118.0 : 44.0) + MediaQuery.paddingOf(context).bottom;
+    return EdgeInsets.fromLTRB(0, 12, 0, bottom);
+  }
+
+  /// Bulk selection bar above the dock on compact windows, or alone on wide
+  /// ones. Only shown while the students segment is in view.
+  Widget? _bottomBar(
+    BuildContext context,
+    bool compact,
+    AdminPeopleSegment? selected,
+  ) {
+    final dock = compact
+        ? const AdminDock(selectedPath: '/admin/students')
+        : null;
+    final bar = selected == AdminPeopleSegment.students && _selection.active
+        ? _selectionBar(context)
+        : null;
+    if (bar == null) return dock;
+    if (dock == null) return bar;
+    return Column(mainAxisSize: MainAxisSize.min, children: [bar, dock]);
+  }
+
+  /// Prototype FAB (`إضافة`): «طالب جديد» + «استيراد Excel».
+  Widget _buildFab() => RaqimFab(
+    tooltip: 'إضافة',
+    actions: [
+      RaqimFabAction(
+        label: 'طالب جديد',
+        iconName: RaqimIcons.userPlus,
+        onPressed: _addStudent,
+      ),
+      RaqimFabAction(
+        label: 'استيراد Excel',
+        iconName: RaqimIcons.fileIn,
+        onPressed: () => context.push('/admin/excel'),
+      ),
+    ],
+  );
 
   Future<void> _openRoute(String path) async {
     await context.push(path);
     if (mounted) setState(() => _revision++);
   }
 
-  Widget _studentsView(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _selection,
-      builder: (context, _) {
-        final visible = _items;
-        return Column(
+  List<Widget> _studentSlivers(
+    BuildContext context,
+    List<AdminPeopleSegment> segments,
+    AdminPeopleSegment selected,
+  ) {
+    final visible = _items;
+    return [
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+      if (segments.length > 1)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: AdminPeopleSwitcher(
+              segments: segments,
+              selected: selected,
+              onChanged: _switchSegment,
+            ),
+          ),
+        ),
+      SliverToBoxAdapter(child: _searchRow(context)),
+      // The contextual header replaces the toolbar in place: the bar keeps
+      // its height (Visibility maintainSize) so entering selection never
+      // pushes the list down. Search stays usable.
+      SliverToBoxAdapter(
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            _searchRow(context),
-            // The contextual header replaces the toolbar in place: the bar
-            // keeps its height (Visibility maintainSize) so entering
-            // selection never pushes the list down. Search stays usable.
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Visibility(
-                  visible: !_selection.active,
-                  maintainSize: true,
-                  maintainAnimation: true,
-                  maintainState: true,
-                  child: _toolbar(context),
-                ),
-                if (_selection.active) _selectionHeader(visible),
-              ],
+            Visibility(
+              visible: !_selection.active,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: _toolbar(context),
             ),
-            if (_filter.activeCount > 0) _summaryRow(context),
-            SizedBox(
-              height: 3,
-              child: _refreshing
-                  ? LinearProgressIndicator(
-                      minHeight: 3,
-                      color: Theme.of(context).extension<AppTokens>()!.brand,
-                      backgroundColor: Theme.of(
-                        context,
-                      ).extension<AppTokens>()!.surfaceSubtle,
-                    )
-                  : null,
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(child: _body(context)),
-                  // Overlay the bar so the list never resizes when selection
-                  // starts; tiles keep their positions.
-                  if (_selection.active)
-                    PositionedDirectional(
-                      start: 0,
-                      end: 0,
-                      bottom: 0,
-                      child: _selectionBar(context),
-                    ),
-                ],
-              ),
-            ),
+            if (_selection.active) _selectionHeader(visible),
           ],
-        );
-      },
+        ),
+      ),
+      if (_filter.activeCount > 0)
+        SliverToBoxAdapter(child: _summaryRow(context)),
+      SliverToBoxAdapter(child: _progressBar(context)),
+      ..._bodySlivers(context),
+    ];
+  }
+
+  List<Widget> _teamSlivers(
+    BuildContext context,
+    List<AdminPeopleSegment> segments,
+    AdminPeopleSegment selected,
+  ) {
+    final compact = ResponsiveScope.of(context).isCompact;
+    // Keep the pane's own scrollable list clear of the floating dock.
+    final dockInset = compact
+        ? 82.0 + MediaQuery.paddingOf(context).bottom
+        : 0.0;
+    return [
+      const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16),
+          child: ConnectivityBanner(),
+        ),
+      ),
+      if (segments.length > 1)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: AdminPeopleSwitcher(
+              segments: segments,
+              selected: selected,
+              onChanged: _switchSegment,
+            ),
+          ),
+        ),
+      SliverFillRemaining(
+        hasScrollBody: true,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: dockInset),
+          child: AdminPeopleTeamsPane(
+            revision: _revision,
+            openRoute: _openRoute,
+          ),
+        ),
+      ),
+    ];
+  }
+
+  Widget _progressBar(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return SizedBox(
+      height: 3,
+      child: _refreshing
+          ? LinearProgressIndicator(
+              minHeight: 3,
+              color: tokens.brand,
+              backgroundColor: tokens.surfaceSubtle,
+            )
+          : null,
     );
   }
 
@@ -506,30 +727,16 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
   Widget _searchRow(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _search,
-              onChanged: _onSearchChanged,
-              // Neither the server nor the full-read path exposes phones, so
-              // the hint must not promise a phone search that cannot match.
-              decoration: const InputDecoration(
-                hintText: 'ابحث: اسم / باركود / حلقة',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-          ),
-          if (canEditModule(context, 'students')) ...[
-            const SizedBox(width: 4),
-            IconButton(
-              tooltip: _addingStudent ? 'جارٍ تجهيز النموذج…' : 'إضافة طالب',
-              icon: const Icon(Icons.person_add_alt),
-              onPressed: _addingStudent ? null : _addStudent,
-            ),
-          ],
-        ],
+      padding: const EdgeInsets.only(top: 2, bottom: 8),
+      child: TextField(
+        controller: _search,
+        onChanged: _onSearchChanged,
+        // Neither the server nor the full-read path exposes phones, so
+        // the hint must not promise a phone search that cannot match.
+        decoration: const InputDecoration(
+          hintText: 'ابحث: اسم / باركود / حلقة',
+          prefixIcon: Icon(Icons.search),
+        ),
       ),
     );
   }
@@ -537,14 +744,14 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   Widget _toolbar(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final sortActive = _filter.sort != StudentSort.name;
-    return SizedBox(
-      height: 44,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
       child: Row(
         children: [
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              padding: const EdgeInsetsDirectional.only(start: 0, end: 4),
               child: Row(
                 children: [
                   _quickChip(
@@ -688,7 +895,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       );
     }
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 6),
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 6),
       child: Row(
         children: [
           Expanded(
@@ -774,82 +981,122 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     }
   }
 
-  Widget _body(BuildContext context) {
-    if (_loading && _items.isEmpty) return const AppLoadingView();
+  /// Loading, error, empty and data states as slivers inside the same sheet.
+  List<Widget> _bodySlivers(BuildContext context) {
+    if (_loading && _items.isEmpty) {
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Center(child: AppLoadingView(compact: true)),
+          ),
+        ),
+      ];
+    }
     if (_error != null && _items.isEmpty) {
-      return AppErrorView(error: _error, onRetry: _reload);
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: SectionError(
+              onRetry: _reload,
+              message: 'تعذر تحميل الطلاب',
+            ),
+          ),
+        ),
+      ];
     }
     if (_items.isEmpty) {
       if (_filter.activeCount > 0 || _filter.query.trim().isNotEmpty) {
-        return EmptyState(
-          title: 'لا نتائج',
-          message: 'جرّب تعديل الفلاتر أو البحث',
-          icon: Icons.search_off,
-          actionLabel: 'مسح الفلاتر',
-          onAction: _clearFilters,
-        );
+        return [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 24),
+              child: EmptyState(
+                title: 'لا طلاب بهذا البحث',
+                message: 'جرّب اسمًا آخر أو امسح التصفية لعرض كل الطلاب.',
+                icon: Icons.search_off,
+                actionLabel: 'مسح الفلاتر',
+                onAction: _clearFilters,
+              ),
+            ),
+          ),
+        ];
       }
-      return const EmptyState(
-        title: 'لا طلاب',
-        icon: Icons.groups_outlined,
-        message: 'أضف أول طالب',
-      );
+      return const [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(top: 24),
+            child: EmptyState(
+              title: 'لا طلاب',
+              icon: Icons.groups_outlined,
+              message: 'أضف أول طالب',
+            ),
+          ),
+        ),
+      ];
     }
-    final footer = _footer(context);
-    // The action bar is overlaid while selecting, so reserve its height plus
-    // the bottom safe area here; at rest the list padding stays as it was.
-    final bottomInset = _selection.active
-        ? 88.0 + MediaQuery.viewPaddingOf(context).bottom
-        : 0.0;
-    final listPadding = EdgeInsets.fromLTRB(12, 0, 12, bottomInset);
-    return AdaptiveDataTable(
-      table: ListView(
-        controller: _scroll,
-        padding: listPadding,
-        children: [
-          _tableCaption(context),
-          for (final student in _items) _studentTile(context, student),
-          if (_capped) _cappedHint(context),
-          footer,
-        ],
+    final compact = ResponsiveScope.of(context).isCompact;
+    return [
+      SliverToBoxAdapter(child: _tableCaption(context)),
+      SliverList.builder(
+        itemCount: _items.length,
+        itemBuilder: (context, index) => _studentTile(context, _items[index]),
       ),
-      cards: ListView.builder(
-        controller: _scroll,
-        padding: listPadding,
-        itemCount: _items.length + (_capped ? 2 : 1),
-        itemBuilder: (context, i) {
-          if (_capped && i == _items.length) return _cappedHint(context);
-          if (i >= _items.length + (_capped ? 1 : 0)) return footer;
-          return _studentTile(context, _items[i]);
-        },
-      ),
-    );
+      if (_capped) SliverToBoxAdapter(child: _cappedHint(context)),
+      SliverToBoxAdapter(child: _footer(context)),
+      // While selecting, the bulk bar sits above the dock (compact) or alone
+      // at the bottom (wide): reserve room so the last row stays reachable.
+      if (_selection.active)
+        SliverToBoxAdapter(child: SizedBox(height: compact ? 68 : 0)),
+    ];
   }
 
   Widget _tableCaption(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final countStyle = RaqimType.styleOf(
+      RaqimType.label,
+      color: tokens.textMuted,
+    ).copyWith(fontWeight: FontWeight.w700);
+    final noteStyle = RaqimType.styleOf(RaqimType.caption, color: tokens.textMuted);
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
       child: Row(
         children: [
-          Text(
-            'الطلاب (${_items.length})',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: tokens.textMuted,
-              fontWeight: FontWeight.w700,
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    'الطلاب (${_items.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: countStyle,
+                  ),
+                ),
+                if (_fullMode) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'فلترة محلية',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: noteStyle,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
-          if (_fullMode) ...[
-            const SizedBox(width: 8),
-            Text(
-              'فلترة محلية',
-              style: TextStyle(color: tokens.textMuted, fontSize: 11),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              'الطالب · الحلقة · الباركود',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: noteStyle,
             ),
-          ],
-          const Spacer(),
-          Text(
-            'الطالب · الحلقة · الباركود',
-            style: TextStyle(color: tokens.textMuted, fontSize: 11),
           ),
         ],
       ),
@@ -863,7 +1110,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       child: Text(
         'تُعرض أول 1000 نتيجة فقط. ضيّق الفلاتر لرؤية الباقي.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: tokens.textMuted, fontSize: 12),
+        style: RaqimType.styleOf(RaqimType.label, color: tokens.textMuted),
       ),
     );
   }
@@ -1353,9 +1600,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
                   const SizedBox(height: 10),
                   Text(
                     error,
-                    style: TextStyle(
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
                       color: Theme.of(context).colorScheme.error,
-                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -1427,4 +1674,71 @@ Future<void> _sendStudentWhatsApp(
   return showStudentPhonesSheet(context, AdminRepositoryScope.of(context), [
     student,
   ]);
+}
+
+/// Cover content for `d5-students`: students/teams count kicker, the «الطلاب
+/// والحلقات» title (highlight in sun), the unified-directory subtitle, the two
+/// chips and the waving `wave-hi` character (bob).
+class _StudentsCover extends StatelessWidget {
+  const _StudentsCover({required this.kicker});
+
+  final String kicker;
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            // Never throws on short/narrow covers: content is clipped, not
+            // overflowed, at 320 px with 1.3 text scale.
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverHello(
+                    kicker: kicker,
+                    kickerIcon: RaqimIcons.users,
+                    title: 'الطلاب والحلقات',
+                    highlight: 'والحلقات',
+                    subtitle:
+                        'بحث موحّد، باركود وواتساب بجانب كل طالب، وإدارة كاملة '
+                        'للحلقات وأنواعها.',
+                  ),
+                  const RaqimCoverChips(
+                    children: [
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.qr,
+                        label: 'باركود لكل طالب',
+                      ),
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.team,
+                        label: 'نوع الحلقة إلزامي',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.waveHi,
+          width: 116,
+          bottom: 30,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
 }

@@ -6,12 +6,15 @@ import 'package:go_router/go_router.dart';
 import '../core/icons/raqim_icons.dart';
 import '../core/router/route_guards.dart';
 import '../core/theme/app_colors.dart';
-import '../core/theme/raqim_contrast.dart';
 import '../core/theme/raqim_radii.dart';
 import '../core/theme/raqim_type.dart';
 import '../core/widgets/app_button.dart';
 import '../core/widgets/app_card.dart';
+import '../core/widgets/raqim_backdrop.dart';
 import '../core/widgets/raqim_character.dart';
+import '../core/widgets/raqim_cover.dart';
+import '../core/widgets/raqim_cover_character.dart';
+import '../core/widgets/raqim_cover_scaffold.dart';
 import '../core/widgets/raqim_icon.dart';
 import '../features/auth/domain/models/user_profile.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
@@ -39,12 +42,18 @@ void goHome(BuildContext context) {
   context.go(target);
 }
 
+/// Rejects the action with the prototype `a7-no-access` heading and paragraph.
+const String _forbiddenTitle = 'لا تملك الصلاحية لعمل هذا الإجراء';
+const String _forbiddenMessage =
+    'هذا الإجراء غير متاح لحسابك الحالي. إن كنت تعتقد أن ذلك خطأ فتواصل مع '
+    'مشرف المسجد لمراجعة حزم صلاحياتك.';
+
 /// Arabic, scaffolded "no permission" page with retry and a safe way back.
 ///
-/// Identity «و»: flat deep-cta cover (access-guard pill, white title and
-/// subtitle, sad character peeking above the sheet) over a cream sheet that
-/// carries the paper status card and its actions. Every callback, route and
-/// text is unchanged.
+/// Prototype `a7-no-access`: ink cover (`coverH` 260) with the access-guard
+/// badge, the white title and subtitle, and the sad character breathing slowly
+/// at the start edge; the cream sheet carries the status card and its actions.
+/// Every callback, route and text is unchanged.
 class NoAccessScreen extends StatelessWidget {
   const NoAccessScreen({super.key, this.onRetry, this.message});
 
@@ -61,7 +70,6 @@ class NoAccessScreen extends StatelessWidget {
       // Widget tests may mount a page without an AuthCubit.
     }
     final accountPath = profile == null ? null : accountPathFor(profile);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -72,62 +80,32 @@ class NoAccessScreen extends StatelessWidget {
         value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: Colors.transparent,
         ),
-        child: Scaffold(
-          backgroundColor: AppColors.surfacePage,
-          body: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _NoAccessCover(
-                  onBack: () => goHome(context),
-                  onProfile: accountPath == null
-                      ? null
-                      : () => context.go(accountPath),
-                ),
-                Transform.translate(
-                  offset: const Offset(0, -24),
-                  child: Container(
-                    decoration: const ShapeDecoration(
-                      color: AppColors.surfacePage,
-                      shape: RoundedSuperellipseBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(36),
-                        ),
-                      ),
-                    ),
-                    padding: EdgeInsetsDirectional.fromSTEB(
-                      18,
-                      20,
-                      18,
-                      24 + bottomInset,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 520),
-                        child: _NoAccessCard(
-                          title: 'لا تملك الصلاحية',
-                          message: message,
-                          onRetry: onRetry == null
-                              ? null
-                              : () {
-                                  onRetry!();
-                                },
-                          onBack: () => goHome(context),
-                          backLabel: 'العودة للرئيسية',
-                          onProfile: accountPath == null
-                              ? null
-                              : () => context.go(accountPath),
-                          onLogout: profile == null
-                              ? null
-                              : () => _logout(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+        child: RaqimCoverScaffold(
+          coverHeight: 260,
+          backdrop: RaqimBackdropVariant.ink,
+          title: 'حالة الوصول',
+          showBack: true,
+          onBack: () => goHome(context),
+          cover: const _NoAccessCover(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: _NoAccessSheet(
+                title: _forbiddenTitle,
+                message: message,
+                onRetry: onRetry == null
+                    ? null
+                    : () {
+                        onRetry!();
+                      },
+                onBack: () => goHome(context),
+                backLabel: 'العودة للرئيسية',
+                onProfile: accountPath == null
+                    ? null
+                    : () => context.go(accountPath),
+                onLogout: profile == null ? null : () => _logout(context),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -140,8 +118,8 @@ class NoAccessScreen extends StatelessWidget {
   }
 }
 
-/// Content-only variant reused by async error states (forbidden 403) inside
-/// their own scaffold.
+/// Content variant reused by async error states (forbidden 403). Renders the
+/// same `a7-no-access` cover frame with the caller's own callbacks.
 class NoAccessView extends StatelessWidget {
   const NoAccessView({
     super.key,
@@ -165,13 +143,17 @@ class NoAccessView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: _NoAccessCard(
-            title: 'لا تملك الصلاحية لعمل هذا الإجراء',
+    return RaqimCoverScaffold(
+      coverHeight: 260,
+      backdrop: RaqimBackdropVariant.ink,
+      title: 'حالة الوصول',
+      showBack: true,
+      onBack: onBack,
+      cover: const _NoAccessCover(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: _NoAccessSheet(
+            title: _forbiddenTitle,
             message: message,
             onRetry: onRetry,
             onBack: onBack,
@@ -180,136 +162,117 @@ class NoAccessView extends StatelessWidget {
             onLogout: onLogout,
           ),
         ),
-      ),
+      ],
     );
   }
 }
 
-/// Flat deep-cta cover: white back + profile actions, the paper access-guard
-/// pill, the white title and subtitle, and the sad character above the sheet.
+/// Cover content for `a7-no-access`: access-guard badge, white title and
+/// subtitle, and the sad character anchored at the bottom-start slot with the
+/// slow idle sway (`sad`, `idle slow`).
 class _NoAccessCover extends StatelessWidget {
-  const _NoAccessCover({required this.onBack, required this.onProfile});
-
-  final VoidCallback onBack;
-  final VoidCallback? onProfile;
+  const _NoAccessCover();
 
   @override
   Widget build(BuildContext context) {
-    final white = RaqimSurface.cta.on;
-    return ColoredBox(
-      color: AppColors.cta,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(18, 16, 18, 142),
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        // Same padding as RaqimCoverBody (18, topInset + 74, 18, 30) stretched
+        // to the cover; the inner view never scrolls and only clips when the
+        // system text scale outgrows the cover.
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'العودة',
-                        onPressed: onBack,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 44,
-                          height: 44,
-                        ),
-                        icon: RaqimIcon(
-                          RaqimIcons.arrowRight,
-                          size: 22,
-                          color: white,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: _CoverBadge(),
-                        ),
-                      ),
-                      if (onProfile != null)
-                        IconButton(
-                          tooltip: 'ملفي الشخصي',
-                          onPressed: onProfile,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
-                            width: 44,
-                            height: 44,
-                          ),
-                          icon: RaqimIcon(
-                            RaqimIcons.user,
-                            size: 22,
-                            color: white,
-                          ),
-                        ),
-                    ],
+                children: const [
+                  RaqimCoverBadge(
+                    iconName: RaqimIcons.shield,
+                    label: 'حارس الوصول',
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'نصل إلى ما يخصّك فقط',
-                    style: RaqimType.styleOf(RaqimType.h2, color: white),
+                  SizedBox(height: 8),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: RaqimCoverTitle(
+                      text: 'لنصل إلى ما يخصّك فقط',
+                      large: true,
+                      maxLines: 1,
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'الوصول يُمنح فقط لمن يملك ارتباطًا أو صلاحية — لا قوائم فارغة.',
-                    style: RaqimType.styleOf(RaqimType.bodySm, color: white),
+                  RaqimCoverSub(
+                    text: 'Deny by default — لا وصول بلا ارتباط أو منحة',
                   ),
                 ],
               ),
             ),
-            const PositionedDirectional(
-              start: 18,
-              bottom: 26,
-              child: RaqimCharacter(pose: RaqimPose.sad, size: 108),
-            ),
-          ],
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.sad,
+          width: 108,
+          bottom: 26,
+          motion: RaqimCharacterMotion.sway,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// Sheet wrapper: centers the status card with the old 520 px cap.
+class _NoAccessSheet extends StatelessWidget {
+  const _NoAccessSheet({
+    required this.title,
+    this.message,
+    this.onRetry,
+    this.onBack,
+    this.backLabel = 'رجوع',
+    this.onProfile,
+    this.onLogout,
+  });
+
+  final String title;
+  final String? message;
+  final VoidCallback? onRetry;
+  final VoidCallback? onBack;
+  final String backLabel;
+  final VoidCallback? onProfile;
+  final VoidCallback? onLogout;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: _NoAccessCard(
+          title: title,
+          message: message,
+          onRetry: onRetry,
+          onBack: onBack,
+          backLabel: backLabel,
+          onProfile: onProfile,
+          onLogout: onLogout,
         ),
       ),
     );
   }
 }
 
-/// Paper pill on the cover: shield glyph + «حارس الوصول» in teal.
-class _CoverBadge extends StatelessWidget {
-  const _CoverBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: ShapeDecoration(
-        color: AppColors.paper,
-        shape: RaqimRadii.squircle(RaqimRadii.pill),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const RaqimIcon(RaqimIcons.shield, size: 14, color: AppColors.teal),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              'حارس الوصول',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: RaqimType.styleOf(
-                RaqimType.buttonSm,
-                color: AppColors.teal,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// Flat paper status card (squircle 22): danger-tinted shield tile, ink title,
-/// the existing explanation and the recovery actions. The first available
-/// recovery action leads as the full-width cta button; the rest stay
-/// secondary pills, and sign-out keeps its destructive tone.
+/// the explanation, the prototype 403 example strip, and the recovery actions.
+/// The first available recovery action leads as the full-width cta button; the
+/// rest stay secondary pills, and sign-out keeps its destructive tone.
 class _NoAccessCard extends StatelessWidget {
   const _NoAccessCard({
     required this.title,
@@ -448,15 +411,15 @@ class _NoAccessCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            message ??
-                'هذا الإجراء غير متاح لحسابك. راجع المشرف العام إذا كنت '
-                    'تعتقد أن لديك الصلاحية.',
+            message ?? _forbiddenMessage,
             textAlign: TextAlign.center,
             style: RaqimType.styleOf(
               RaqimType.bodySm,
               color: AppColors.textSecondary,
             ),
           ),
+          const SizedBox(height: 14),
+          const _ForbiddenExampleCard(),
           if (primaryButtons.isNotEmpty) ...[
             const SizedBox(height: 20),
             ...primaryButtons,
@@ -470,6 +433,68 @@ class _NoAccessCard extends StatelessWidget {
               children: secondaryButtons,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Prototype `.pa-card.tint-teal` 403 example: white "403" tile, bold example
+/// title and the mosque-settings explanation.
+class _ForbiddenExampleCard extends StatelessWidget {
+  const _ForbiddenExampleCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: ShapeDecoration(
+        color: AppColors.tealTint,
+        shape: RaqimRadii.squircle(RaqimRadii.lg),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: AppColors.paper,
+              shape: RaqimRadii.squircle(14),
+            ),
+            child: Text(
+              '403',
+              maxLines: 1,
+              textDirection: TextDirection.ltr,
+              style: RaqimType.styleOf(
+                RaqimType.label,
+                color: AppColors.teal,
+              ).copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'مثال: فتح الإعدادات بصلاحية مشرف',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'إعدادات المسجد متاحة للمشرف العام فقط.',
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textSecondary,
+                  ).copyWith(fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

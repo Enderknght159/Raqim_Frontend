@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/sheet_search_field.dart';
@@ -463,9 +464,9 @@ class _LayoutChip extends StatelessWidget {
             ),
             Text(
               '${option.cols}×${option.rows} · ${option.perPage}',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              style: RaqimType.styleOf(
+                RaqimType.caption,
                 color: tokens.textMuted,
-                fontSize: 11,
               ),
             ),
           ],

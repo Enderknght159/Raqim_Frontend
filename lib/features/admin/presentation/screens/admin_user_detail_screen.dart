@@ -4,12 +4,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -22,8 +31,11 @@ import '../widgets/permission_editor.dart';
 /// Kind of a local account in the users list (E11).
 enum AdminUserKind { admin, teacher, student }
 
-/// Account detail page: role info, linked student/teacher, permissions
-/// entry point, password reset, deactivate/delete options.
+/// Account detail page (prototype `s3-user`): deep-green cover (236) with the
+/// account avatar, name, username/badges and status chips, a floating back bar
+/// with the role pill, and the sheet holding role info, the permissions entry
+/// point (shared permission editor sheet), the teaching entry point, and the
+/// account management actions.
 class AdminUserDetailScreen extends StatefulWidget {
   const AdminUserDetailScreen({
     super.key,
@@ -57,11 +69,15 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
   /// Bumped after writes (permissions/teaching) so the access section reloads.
   int _revision = 0;
   AdminUserPermissions? _permissions;
+  AdminUserRow? _row;
   int? _teacherId;
   bool _saving = false;
 
   bool get _isSupervisor =>
       _permissions?.isSupervisor ?? widget.kind == AdminUserKind.admin;
+
+  bool get _isAdmin =>
+      _permissions?.isAdmin ?? widget.kind == AdminUserKind.admin;
 
   bool get _canManagePermissions {
     final profile = currentProfile(context);
@@ -92,6 +108,19 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
     setState(() => _revision++);
   }
 
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _revision++);
+  }
+
+  /// Repaint the cover/pill once the access payload updates [_permissions]
+  /// and [_row]; the section's own AsyncSection rebuilds itself.
+  void _syncHeader() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   /// One request for supervision permissions and the linked teacher row.
   /// The values are also kept on the state so the header and the permission
   /// editor can read them without racing the section rebuild.
@@ -101,19 +130,20 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
     if (!_canManagePermissions) {
       final row = await repo.user(widget.userId);
       final teacherId = row?.teacherId ?? _teacherId;
+      _row = row;
       _teacherId = teacherId;
+      _syncHeader();
       return teacherId;
     }
     final stored = await repo.userPermissions(widget.userId);
-    var teacherId = _teacherId;
-    if (teacherId == null) {
-      final row = await repo.user(widget.userId);
-      teacherId = row?.teacherId;
-    }
+    final row = _row ?? await repo.user(widget.userId);
+    final teacherId = _teacherId ?? row?.teacherId;
     _permissions = stored.copyWith(
       isAdmin: stored.isAdmin || widget.kind == AdminUserKind.admin,
     );
+    _row = row;
     _teacherId = teacherId;
+    _syncHeader();
     return teacherId;
   }
 
@@ -173,261 +203,251 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.name)),
-      body: ResponsivePage(
-        maxWidth: 720,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    final username = widget.username?.trim();
+    final isTeacher =
+        widget.isTeacher || _teacherId != null || (_row?.isTeacher ?? false);
+    return RaqimCoverScaffold(
+      coverHeight: 236,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: widget.name,
+      subtitle: username == null || username.isEmpty ? null : username,
+      actions: [
+        RaqimBarPill(
+          label: _isAdmin ? 'مدير عام' : 'مستخدم',
+          iconName: RaqimIcons.shieldCheck,
+        ),
+      ],
+      onRefresh: _refresh,
+      cover: _UserCover(
+        name: widget.name,
+        username: username,
+        roleLabel: _roleLabel,
+        isSupervisor: _isSupervisor,
+        isTeacher: isTeacher,
+        active: _row?.active ?? true,
+      ),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverList.list(
           children: [
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: _isSupervisor
-                            ? tokens.infoTint
-                            : tokens.brandTint,
-                        child: Icon(
-                          switch (widget.kind) {
-                            AdminUserKind.admin => Icons.admin_panel_settings,
-                            AdminUserKind.teacher => Icons.school,
-                            AdminUserKind.student => Icons.person,
-                          },
-                          color: _isSupervisor ? tokens.info : tokens.brandText,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.name,
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(fontWeight: FontWeight.w900),
-                            ),
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                StatusBadge(
-                                  label: _roleLabel,
-                                  color: switch (widget.kind) {
-                                    AdminUserKind.admin => tokens.info,
-                                    AdminUserKind.teacher => tokens.accentMatn,
-                                    AdminUserKind.student => tokens.brand,
-                                  },
-                                ),
-                                if (_isSupervisor && _roleLabel != 'أدمن') ...[
-                                  const SizedBox(width: 6),
-                                  StatusBadge(
-                                    label: 'مشرف',
-                                    color: tokens.info,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (widget.username != null) ...[
-                    const SizedBox(height: 10),
-                    _infoRow(context, 'اسم المستخدم', widget.username!),
-                  ],
-                  if (widget.teams.isNotEmpty)
-                    _infoRow(context, 'حلقاته', widget.teams.join(' · ')),
-                  if (widget.studentId != null)
-                    _infoRow(
-                      context,
-                      'الملف المرتبط',
-                      'طالب #${widget.studentId}',
-                    ),
-                ],
-              ),
-            ),
+            RaqimReveal(index: 0, child: _profileCard(context, tokens)),
             const SizedBox(height: 16),
-            const SectionHeader(
-              icon: Icons.security_outlined,
-              title: 'الصلاحيات والوصول',
+            const RaqimReveal(
+              index: 1,
+              child: SectionHeader(
+                icon: Icons.security_outlined,
+                title: 'الصلاحيات والوصول',
+              ),
             ),
             const SizedBox(height: 8),
-            AsyncSection<int?>(
-              cacheKey: 'admin-user-detail-access-${widget.userId}',
-              revision: _revision,
-              skeleton: const _AccessSkeleton(),
-              errorBuilder: (context, retry) => SectionError(
-                onRetry: retry,
-                message: 'تعذر تحميل الصلاحيات والتدريس',
+            RaqimReveal(index: 2, child: _accessSection(context, tokens)),
+            const SizedBox(height: 16),
+            const RaqimReveal(
+              index: 3,
+              child: SectionHeader(
+                icon: Icons.manage_accounts_outlined,
+                title: 'إدارة الحساب',
               ),
-              load: _loadAccess,
-              builder: (context, teacherId) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_canManagePermissions)
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      onTap: _saving ? null : _openPermissions,
-                      child: Row(
-                        children: [
-                          Icon(Icons.rule, color: tokens.textPrimary),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Text(
-                                'صلاحيات الإشراف',
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_saving)
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          else
-                            StatusBadge(
-                              label: _isSupervisor ? 'مشرف' : 'بلا صلاحيات',
-                              color: _isSupervisor
-                                  ? tokens.info
-                                  : tokens.textMuted,
-                            ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            Icons.chevron_left,
-                            color: tokens.borderStructural,
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.lock_outline, color: tokens.textMuted),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Text(
-                                'صلاحيات الإشراف — للمدير العام فقط',
-                                style: TextStyle(
-                                  color: tokens.textMuted,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+            ),
+            const SizedBox(height: 8),
+            RaqimReveal(index: 4, child: _accountActions(context, tokens)),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _profileCard(BuildContext context, AppTokens tokens) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 26,
+                backgroundColor: _isSupervisor
+                    ? tokens.infoTint
+                    : tokens.brandTint,
+                child: Icon(
+                  switch (widget.kind) {
+                    AdminUserKind.admin => Icons.admin_panel_settings,
+                    AdminUserKind.teacher => Icons.school,
+                    AdminUserKind.student => Icons.person,
+                  },
+                  color: _isSupervisor ? tokens.info : tokens.brandText,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.name,
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w900),
                     ),
-                  const SizedBox(height: 8),
-                  AppCard(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    onTap: _saving ? null : _openTeaching,
-                    child: Row(
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
-                        Icon(Icons.school_outlined, color: tokens.accentMatn),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Text(
-                              'صلاحيات التدريس',
-                              style: TextStyle(
-                                color: tokens.textPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
                         StatusBadge(
-                          label: teacherId == null ? 'غير معيّن' : 'مدرّس',
-                          color: teacherId == null
-                              ? tokens.textMuted
-                              : tokens.accentMatn,
+                          label: _roleLabel,
+                          color: switch (widget.kind) {
+                            AdminUserKind.admin => tokens.info,
+                            AdminUserKind.teacher => tokens.accentMatn,
+                            AdminUserKind.student => tokens.brand,
+                          },
                         ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          Icons.chevron_left,
-                          color: tokens.borderStructural,
-                        ),
+                        if (_isSupervisor && _roleLabel != 'أدمن')
+                          StatusBadge(label: 'مشرف', color: tokens.info),
                       ],
                     ),
-                  ),
-                  if (widget.studentId != null) ...[
-                    const SizedBox(height: 8),
-                    AppCard(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      onTap: () =>
-                          context.push('/admin/students/${widget.studentId}'),
-                      child: Row(
-                        children: [
-                          Icon(Icons.person_outline, color: tokens.brandText),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Text(
-                                'ملف الطالب',
-                                style: TextStyle(
-                                  color: tokens.textPrimary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_left,
-                            color: tokens.borderStructural,
-                          ),
-                        ],
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const SectionHeader(
-              icon: Icons.manage_accounts_outlined,
-              title: 'إدارة الحساب',
-            ),
-            const SizedBox(height: 8),
+            ],
+          ),
+          if (widget.username != null) ...[
+            const SizedBox(height: 10),
+            _infoRow(context, 'اسم المستخدم', widget.username!),
+          ],
+          if (widget.teams.isNotEmpty)
+            _infoRow(context, 'حلقاته', widget.teams.join(' · ')),
+          if (widget.studentId != null)
+            _infoRow(context, 'الملف المرتبط', 'طالب #${widget.studentId}'),
+        ],
+      ),
+    );
+  }
+
+  Widget _accessSection(BuildContext context, AppTokens tokens) {
+    return AsyncSection<int?>(
+      cacheKey: 'admin-user-detail-access-${widget.userId}',
+      revision: _revision,
+      skeleton: const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: AppLoadingView(compact: true)),
+      ),
+      errorBuilder: (context, retry) => SectionError(
+        onRetry: retry,
+        message: 'تعذر تحميل الصلاحيات والتدريس',
+      ),
+      load: _loadAccess,
+      builder: (context, teacherId) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_canManagePermissions)
             AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              onTap: _saving ? null : _resetPassword,
+              onTap: _saving ? null : _openPermissions,
               child: Row(
                 children: [
-                  Icon(Icons.lock_reset, color: tokens.textPrimary),
+                  Icon(Icons.rule, color: tokens.textPrimary),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(
-                        'إعادة ضبط كلمة المرور',
+                        'صلاحيات الإشراف',
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (_saving)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    Flexible(
+                      child: StatusBadge(
+                        label: _isSupervisor ? 'مشرف' : 'بلا صلاحيات',
+                        color: _isSupervisor ? tokens.info : tokens.textMuted,
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_left, color: tokens.borderStructural),
+                ],
+              ),
+            )
+          else
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline, color: tokens.textMuted),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'صلاحيات الإشراف — للمدير العام فقط',
+                        style: TextStyle(
+                          color: tokens.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 8),
+          AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            onTap: _saving ? null : _openTeaching,
+            child: Row(
+              children: [
+                Icon(Icons.school_outlined, color: tokens.accentMatn),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Text(
+                      'صلاحيات التدريس',
+                      style: TextStyle(
+                        color: tokens.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: StatusBadge(
+                    label: teacherId == null ? 'غير معيّن' : 'مدرّس',
+                    color: teacherId == null
+                        ? tokens.textMuted
+                        : tokens.accentMatn,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Icon(Icons.chevron_left, color: tokens.borderStructural),
+              ],
+            ),
+          ),
+          if (widget.studentId != null) ...[
+            const SizedBox(height: 8),
+            AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              onTap: () => context.push('/admin/students/${widget.studentId}'),
+              child: Row(
+                children: [
+                  Icon(Icons.person_outline, color: tokens.brandText),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: Text(
+                        'ملف الطالب',
                         style: TextStyle(
                           color: tokens.textPrimary,
                           fontWeight: FontWeight.w600,
@@ -439,34 +459,62 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            AppButton(
-              label: 'إلغاء تفعيل الحساب',
-              variant: AppButtonVariant.secondary,
-              icon: Icons.block,
-              onPressed: () => _confirmAction(
-                title: 'إلغاء تفعيل الحساب',
-                message:
-                    'سيتوقف الدخول للحساب مع بقاء بياناته. يمكن إعادة التفعيل لاحقًا.',
-                confirmLabel: 'إلغاء التفعيل',
-              ),
-            ),
-            const SizedBox(height: 8),
-            AppButton(
-              label: 'حذف الحساب',
-              variant: AppButtonVariant.destructive,
-              icon: Icons.delete_outline,
-              onPressed: () => _confirmAction(
-                title: 'حذف الحساب',
-                message:
-                    'سيُحذف الحساب نهائيًا وتبقى السجلات في التدقيق. متابعة؟',
-                confirmLabel: 'حذف',
-              ),
-            ),
-            const SizedBox(height: 24),
           ],
-        ),
+        ],
       ),
+    );
+  }
+
+  Widget _accountActions(BuildContext context, AppTokens tokens) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          onTap: _saving ? null : _resetPassword,
+          child: Row(
+            children: [
+              Icon(Icons.lock_reset, color: tokens.textPrimary),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                    'إعادة ضبط كلمة المرور',
+                    style: TextStyle(
+                      color: tokens.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_left, color: tokens.borderStructural),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: 'إلغاء تفعيل الحساب',
+          variant: AppButtonVariant.secondary,
+          icon: Icons.block,
+          onPressed: () => _confirmAction(
+            title: 'إلغاء تفعيل الحساب',
+            message: 'سيتوقف الدخول للحساب مع بقاء بياناته. يمكن إعادة التفعيل لاحقًا.',
+            confirmLabel: 'إلغاء التفعيل',
+          ),
+        ),
+        const SizedBox(height: 8),
+        AppButton(
+          label: 'حذف الحساب',
+          variant: AppButtonVariant.destructive,
+          icon: Icons.delete_outline,
+          onPressed: () => _confirmAction(
+            title: 'حذف الحساب',
+            message: 'سيُحذف الحساب نهائيًا وتبقى السجلات في التدقيق. متابعة؟',
+            confirmLabel: 'حذف',
+          ),
+        ),
+      ],
     );
   }
 
@@ -499,11 +547,10 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               password,
               textDirection: TextDirection.ltr,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontWeight: FontWeight.w800,
-                fontSize: 18,
-              ),
+              style: RaqimType.styleOf(
+                RaqimType.h3,
+                color: AppColors.textPrimary,
+              ).copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 10),
             Text(
@@ -553,7 +600,10 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: tokens.textMuted, fontSize: 13)),
+          Text(
+            label,
+            style: RaqimType.styleOf(RaqimType.bodySm, color: tokens.textMuted),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -561,7 +611,10 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
               textAlign: TextAlign.end,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: tokens.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ],
@@ -602,20 +655,116 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
   }
 }
 
-/// Matches the two access tiles (supervision + teaching) so the section does
-/// not jump when the real cards arrive.
-class _AccessSkeleton extends StatelessWidget {
-  const _AccessSkeleton();
+/// Cover content for `s3-user` (`.pa-row` avatar + name, username · badges and
+/// the status/role chips). Scrolls internally so 320px + textScale 1.3 clips
+/// instead of overflowing the fixed 236 cover box.
+class _UserCover extends StatelessWidget {
+  const _UserCover({
+    required this.name,
+    required this.username,
+    required this.roleLabel,
+    required this.isSupervisor,
+    required this.isTeacher,
+    required this.active,
+  });
+
+  final String name;
+  final String? username;
+  final String roleLabel;
+  final bool isSupervisor;
+  final bool isTeacher;
+  final bool active;
+
+  String _initial() {
+    final n = name.trim();
+    if (n.isNotEmpty) return n.characters.first;
+    final u = username?.trim() ?? '';
+    if (u.isNotEmpty) return u.characters.first;
+    return 'ح';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionSkeleton(height: 44, lines: 1),
-        SizedBox(height: 8),
-        SectionSkeleton(height: 44, lines: 1),
-      ],
+    final topInset = MediaQuery.paddingOf(context).top;
+    final displayName = name.trim().isEmpty ? 'حساب بدون اسم' : name.trim();
+    final badges = <String>[
+      roleLabel,
+      if (isSupervisor && roleLabel != 'أدمن') 'مشرف',
+      if (isTeacher) 'معلم',
+    ];
+    final subParts = <String>[
+      if (username != null && username!.isNotEmpty) username!,
+      ...badges,
+    ];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                shape: RaqimRadii.squircle(
+                  RaqimRadii.pill,
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    _initial(),
+                    style: RaqimType.styleOf(RaqimType.h2, color: Colors.white)
+                        .copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RaqimCoverTitle(text: displayName, maxLines: 2),
+                  if (subParts.isNotEmpty)
+                    RaqimCoverSub(
+                      text: subParts.join(' · '),
+                      maxLines: 2,
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        RaqimCoverChip(
+                          iconName: active
+                              ? RaqimIcons.checkCircle
+                              : RaqimIcons.lock,
+                          label: active ? 'نشط' : 'حساب موقوف',
+                        ),
+                        RaqimCoverChip(
+                          iconName: RaqimIcons.key,
+                          label: badges.join(' + '),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -749,7 +898,10 @@ class _ResetPasswordSheetState extends State<_ResetPasswordSheet> {
             const SizedBox(height: 10),
             Text(
               _error!,
-              style: TextStyle(color: tokens.dangerText, fontSize: 12),
+              style: RaqimType.styleOf(
+                RaqimType.label,
+                color: tokens.dangerText,
+              ),
             ),
           ],
           const SizedBox(height: 16),

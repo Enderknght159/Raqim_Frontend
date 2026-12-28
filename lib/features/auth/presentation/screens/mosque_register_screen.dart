@@ -11,16 +11,23 @@ import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/section_header.dart';
-import '../../../../core/widgets/skeleton.dart';
 import '../../data/mosque_application_repository.dart';
 import '../../domain/auth_failures.dart';
 import '../../domain/models/mosque_application.dart';
 import 'application_status_screen.dart';
 
-/// F2 — public «تسجيل مسجد جديد» form (`/register-mosque`).
+/// F2 — public «تسجيل مسجد جديد» form (`/register-mosque`),
+/// prototype `a4-register`: deep cover (250) with a back button, subtitle
+/// «إضافة مسجدي», clipboard character (bob slow) on the form and a thumbs-up
+/// character on the success state.
 class MosqueRegisterScreen extends StatefulWidget {
   const MosqueRegisterScreen({super.key, this.repository});
 
@@ -288,316 +295,301 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
       ),
-      child: Scaffold(
-        backgroundColor: AppColors.surfacePage,
-        body: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _RegisterCover(
-                badge: isSuccess ? 'الخطوة الأخيرة' : 'تسجيل مسجد جديد',
-                badgeIcon: isSuccess
-                    ? RaqimIcons.checkCircle
-                    : RaqimIcons.mosque,
-                title: isSuccess ? 'تم إرسال الطلب' : 'أضف مسجدك إلى منصة رقيم',
-                subtitle: isSuccess
-                    ? 'احتفظ برقم الطلب لمتابعة حالته'
-                    : 'املأ البيانات التالية وسيراجعها فريق المنصة.',
-                pose: isSuccess ? RaqimPose.thumbsUp : RaqimPose.clipboard,
-                onBack: _goBack,
-              ),
-              Transform.translate(
-                offset: const Offset(0, -24),
-                child: _SheetSurface(
-                  child: isSuccess ? _buildSuccess() : _buildForm(),
-                ),
-              ),
-            ],
+      child: RaqimCoverScaffold(
+        // Form and success are two different pages of a4-register: remounting
+        // resets the scroll to the top when the receipt arrives.
+        key: ValueKey<bool>(isSuccess),
+        coverHeight: 250,
+        backdrop: RaqimBackdropVariant.deep,
+        showBack: true,
+        onBack: _goBack,
+        title: isSuccess ? 'تم إرسال الطلب' : 'إضافة مسجدي',
+        cover: _RegisterCover(isSuccess: isSuccess),
+        slivers: [
+          SliverToBoxAdapter(
+            child: isSuccess ? _buildSuccess() : _buildForm(),
           ),
-        ),
+        ],
       ),
     );
   }
 
   Widget _buildForm() {
-    final bottomInset =
-        MediaQuery.viewInsetsOf(context).bottom +
-        MediaQuery.paddingOf(context).bottom;
     return Form(
       key: _formKey,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottomInset),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _section(
-                  title: 'بيانات المسجد',
-                  iconName: RaqimIcons.mosque,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        key: const Key('register-mosqueName'),
-                        controller: _mosqueName,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم المسجد *',
-                          hintText: 'جامع الفرقان',
-                        ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'أدخل اسم المسجد'
-                            : null,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _section(
+                title: 'بيانات المسجد',
+                iconName: RaqimIcons.mosque,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      key: const Key('register-mosqueName'),
+                      controller: _mosqueName,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم المسجد *',
+                        hintText: 'مثال: جامع النور',
                       ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-desiredCode'),
-                        controller: _desiredCode,
-                        textInputAction: TextInputAction.next,
-                        textDirection: TextDirection.ltr,
-                        textAlign: TextAlign.right,
-                        decoration: const InputDecoration(
-                          labelText: 'الكود المطلوب (اختياري)',
-                          hintText: 'frq',
-                          helperText:
-                              'حروف لاتينية وأرقام وشرطة فقط، 10 أحرف كحد أقصى',
-                        ),
-                        validator: (v) {
-                          final value = v?.trim() ?? '';
-                          if (value.isEmpty) return null;
-                          return _codePattern.hasMatch(value)
-                              ? null
-                              : 'الكود يقبل الحروف اللاتينية والأرقام والشرطة فقط (10 أحرف كحد أقصى)';
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-city'),
-                        controller: _city,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'المدينة (اختياري)',
-                          hintText: 'دمشق',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  title: 'بيانات مسؤول التواصل',
-                  iconName: RaqimIcons.phone,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        key: const Key('register-contactName'),
-                        controller: _contactName,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم المسؤول *',
-                        ),
-                        validator: (v) => (v == null || v.trim().isEmpty)
-                            ? 'أدخل اسم المسؤول'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-contactEmail'),
-                        controller: _contactEmail,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        textDirection: TextDirection.ltr,
-                        textAlign: TextAlign.right,
-                        decoration: const InputDecoration(
-                          labelText: 'البريد الإلكتروني *',
-                          hintText: 'owner@example.com',
-                        ),
-                        validator: (v) {
-                          final value = v?.trim() ?? '';
-                          if (value.isEmpty) return 'أدخل البريد الإلكتروني';
-                          return _emailPattern.hasMatch(value)
-                              ? null
-                              : 'أدخل بريدًا إلكترونيًا صحيحًا';
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-contactPhone'),
-                        controller: _contactPhone,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.next,
-                        textDirection: TextDirection.ltr,
-                        textAlign: TextAlign.right,
-                        decoration: const InputDecoration(
-                          labelText: 'رقم الهاتف *',
-                          hintText: '0991234567',
-                        ),
-                        validator: (v) {
-                          final value = v?.trim() ?? '';
-                          if (value.isEmpty) return 'أدخل رقم الهاتف';
-                          return _phonePattern.hasMatch(value)
-                              ? null
-                              : 'أدخل رقم هاتف صحيحًا';
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  title: 'حساب مدير المسجد',
-                  iconName: RaqimIcons.shieldCheck,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'سيُنشأ هذا الحساب كمدير للمسجد بعد الموافقة على الطلب.',
-                        style: RaqimType.styleOf(
-                          RaqimType.bodySm,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-adminUsername'),
-                        controller: _adminUsername,
-                        textInputAction: TextInputAction.next,
-                        textDirection: TextDirection.ltr,
-                        textAlign: TextAlign.right,
-                        decoration: const InputDecoration(
-                          labelText: 'اسم مستخدم المدير *',
-                          hintText: 'admin',
-                        ),
-                        validator: (v) {
-                          final value = v?.trim() ?? '';
-                          if (value.isEmpty) return 'أدخل اسم مستخدم المدير';
-                          return _usernamePattern.hasMatch(value)
-                              ? null
-                              : 'اسم المستخدم يقبل الحروف اللاتينية والأرقام والشرطة والشرطة السفلية فقط';
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-adminPassword'),
-                        controller: _adminPassword,
-                        obscureText: _obscurePassword,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: 'كلمة المرور *',
-                          prefixIcon: const RaqimIcon(
-                            RaqimIcons.lock,
-                            size: 20,
-                            color: AppColors.textSecondary,
-                          ),
-                          suffixIcon: IconButton(
-                            key: const Key('register-toggle-password'),
-                            tooltip: _obscurePassword ? 'إظهار' : 'إخفاء',
-                            icon: RaqimIcon(
-                              _obscurePassword
-                                  ? RaqimIcons.eye
-                                  : RaqimIcons.eyeOff,
-                              size: 20,
-                              color: AppColors.textSecondary,
-                            ),
-                            onPressed: () => setState(
-                              () => _obscurePassword = !_obscurePassword,
-                            ),
-                          ),
-                        ),
-                        validator: (v) {
-                          final value = v ?? '';
-                          if (value.isEmpty) return 'أدخل كلمة المرور';
-                          if (value.length < 6) {
-                            return 'كلمة المرور يجب ألا تقل عن 6 أحرف';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('register-confirmPassword'),
-                        controller: _confirmPassword,
-                        obscureText: _obscureConfirm,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: 'تأكيد كلمة المرور *',
-                          prefixIcon: const RaqimIcon(
-                            RaqimIcons.lock,
-                            size: 20,
-                            color: AppColors.textSecondary,
-                          ),
-                          suffixIcon: IconButton(
-                            key: const Key('register-toggle-confirm'),
-                            tooltip: _obscureConfirm ? 'إظهار' : 'إخفاء',
-                            icon: RaqimIcon(
-                              _obscureConfirm
-                                  ? RaqimIcons.eye
-                                  : RaqimIcons.eyeOff,
-                              size: 20,
-                              color: AppColors.textSecondary,
-                            ),
-                            onPressed: () => setState(
-                              () => _obscureConfirm = !_obscureConfirm,
-                            ),
-                          ),
-                        ),
-                        validator: (v) {
-                          final value = v ?? '';
-                          if (value.isEmpty) return 'أعد إدخال كلمة المرور';
-                          if (value != _adminPassword.text) {
-                            return 'كلمتا المرور غير متطابقتين';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                _section(
-                  title: 'ملاحظة (اختياري)',
-                  iconName: RaqimIcons.chat,
-                  child: TextFormField(
-                    key: const Key('register-message'),
-                    controller: _message,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'أي معلومات إضافية تود إخبارنا بها',
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'أدخل اسم المسجد'
+                          : null,
                     ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-desiredCode'),
+                      controller: _desiredCode,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        labelText: 'الكود المطلوب (اختياري)',
+                        hintText: 'noor',
+                        helperText: 'لاتيني/أرقام/شرطة ≤ 10',
+                      ),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return null;
+                        return _codePattern.hasMatch(value)
+                            ? null
+                            : 'الكود يقبل الحروف اللاتينية والأرقام والشرطة فقط (10 أحرف كحد أقصى)';
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-city'),
+                      controller: _city,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'المدينة (اختياري)',
+                        hintText: 'حلب',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              _section(
+                title: 'مسؤول التواصل',
+                iconName: RaqimIcons.phone,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      key: const Key('register-contactName'),
+                      controller: _contactName,
+                      textInputAction: TextInputAction.next,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم المسؤول *',
+                        hintText: 'الاسم الكامل',
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'أدخل اسم المسؤول'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-contactEmail'),
+                      controller: _contactEmail,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        labelText: 'البريد الإلكتروني *',
+                        hintText: 'name@example.com',
+                      ),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return 'أدخل البريد الإلكتروني';
+                        return _emailPattern.hasMatch(value)
+                            ? null
+                            : 'أدخل بريدًا إلكترونيًا صحيحًا';
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-contactPhone'),
+                      controller: _contactPhone,
+                      keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        labelText: 'رقم الهاتف *',
+                        hintText: '+963 9xx xxx xxx',
+                      ),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return 'أدخل رقم الهاتف';
+                        return _phonePattern.hasMatch(value)
+                            ? null
+                            : 'أدخل رقم هاتف صحيحًا';
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              _section(
+                title: 'حساب مدير المسجد',
+                iconName: RaqimIcons.shieldCheck,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'سيُنشأ هذا الحساب كمدير للمسجد بعد الموافقة على الطلب.',
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-adminUsername'),
+                      controller: _adminUsername,
+                      textInputAction: TextInputAction.next,
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.right,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم مستخدم المدير *',
+                        hintText: 'noor-admin',
+                        helperText: 'يُفضّل أن يبدأ بكود المسجد',
+                      ),
+                      validator: (v) {
+                        final value = v?.trim() ?? '';
+                        if (value.isEmpty) return 'أدخل اسم مستخدم المدير';
+                        return _usernamePattern.hasMatch(value)
+                            ? null
+                            : 'اسم المستخدم يقبل الحروف اللاتينية والأرقام والشرطة والشرطة السفلية فقط';
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-adminPassword'),
+                      controller: _adminPassword,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'كلمة المرور *',
+                        hintText: '٦ أحرف على الأقل',
+                        prefixIcon: const RaqimIcon(
+                          RaqimIcons.lock,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                        suffixIcon: IconButton(
+                          key: const Key('register-toggle-password'),
+                          tooltip: _obscurePassword ? 'إظهار' : 'إخفاء',
+                          icon: RaqimIcon(
+                            _obscurePassword
+                                ? RaqimIcons.eye
+                                : RaqimIcons.eyeOff,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
+                        ),
+                      ),
+                      validator: (v) {
+                        final value = v ?? '';
+                        if (value.isEmpty) return 'أدخل كلمة المرور';
+                        if (value.length < 6) {
+                          return 'كلمة المرور يجب ألا تقل عن 6 أحرف';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      key: const Key('register-confirmPassword'),
+                      controller: _confirmPassword,
+                      obscureText: _obscureConfirm,
+                      textInputAction: TextInputAction.next,
+                      decoration: InputDecoration(
+                        labelText: 'تأكيد كلمة المرور *',
+                        hintText: 'أعد كتابتها',
+                        prefixIcon: const RaqimIcon(
+                          RaqimIcons.lock,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                        suffixIcon: IconButton(
+                          key: const Key('register-toggle-confirm'),
+                          tooltip: _obscureConfirm ? 'إظهار' : 'إخفاء',
+                          icon: RaqimIcon(
+                            _obscureConfirm
+                                ? RaqimIcons.eye
+                                : RaqimIcons.eyeOff,
+                            size: 20,
+                            color: AppColors.textSecondary,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscureConfirm = !_obscureConfirm,
+                          ),
+                        ),
+                      ),
+                      validator: (v) {
+                        final value = v ?? '';
+                        if (value.isEmpty) return 'أعد إدخال كلمة المرور';
+                        if (value != _adminPassword.text) {
+                          return 'كلمتا المرور غير متطابقتين';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              _section(
+                title: 'ملاحظة (اختياري)',
+                iconName: RaqimIcons.chat,
+                child: TextFormField(
+                  key: const Key('register-message'),
+                  controller: _message,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'أي معلومات إضافية تود إخبارنا بها',
                   ),
                 ),
-                const SizedBox(height: 18),
-                _policySection(),
-                if (_submitError != null) ...[
-                  const SizedBox(height: 14),
-                  _inlineError(
-                    _submitError!,
-                    key: const Key('register-error-banner'),
-                  ),
-                ],
-                const SizedBox(height: 20),
-                AppButton(
-                  key: const Key('register-submit'),
-                  label: 'إرسال الطلب',
-                  iconName: RaqimIcons.send,
-                  variant: AppButtonVariant.success,
-                  loading: _submitting,
-                  onPressed: _submitting ? null : _submit,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'لا يمكن تسجيل الدخول إلا بعد الموافقة على الطلب.',
-                  textAlign: TextAlign.center,
-                  style: RaqimType.styleOf(
-                    RaqimType.bodySm,
-                    color: AppColors.textMuted,
-                  ),
+              ),
+              const SizedBox(height: 18),
+              _policySection(),
+              if (_submitError != null) ...[
+                const SizedBox(height: 14),
+                _inlineError(
+                  _submitError!,
+                  key: const Key('register-error-banner'),
                 ),
               ],
-            ),
+              const SizedBox(height: 20),
+              AppButton(
+                key: const Key('register-submit'),
+                label: 'إرسال طلب التسجيل',
+                iconName: RaqimIcons.send,
+                variant: AppButtonVariant.success,
+                loading: _submitting,
+                onPressed: _submitting ? null : _submit,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'لا تُنشأ بيانات دخول قبل اعتماد الطلب من إدارة المنصة.',
+                textAlign: TextAlign.center,
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -634,14 +626,11 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_policyLoading) ...[
-            const Skeleton(height: 14, width: 160),
-            const SizedBox(height: 8),
-            const Skeleton(height: 12),
-            const SizedBox(height: 8),
-            const Skeleton(height: 12, width: 220),
+            const Center(child: AppLoadingView(compact: true)),
             const SizedBox(height: 10),
             Text(
               'جارٍ تحميل سياسة الخصوصية…',
+              textAlign: TextAlign.center,
               style: RaqimType.styleOf(
                 RaqimType.bodySm,
                 color: AppColors.textMuted,
@@ -808,125 +797,133 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
     final receipt = _receipt!;
     final email = _contactEmail.text.trim();
     final mosqueName = _mosqueName.text.trim();
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        16,
-        16,
-        28 + MediaQuery.paddingOf(context).bottom,
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'تم إرسال طلب التسجيل',
-                textAlign: TextAlign.center,
-                style: RaqimType.styleOf(
-                  RaqimType.h3,
-                  color: AppColors.textPrimary,
-                ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 4),
+            Text(
+              'تم إرسال طلب التسجيل',
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.h3,
+                color: AppColors.textPrimary,
               ),
-              const SizedBox(height: 8),
-              Text(
-                mosqueName.isEmpty
-                    ? 'استلمنا طلب إضافة مسجدك وسيراجعه فريق المنصة.'
-                    : 'استلمنا طلب إضافة مسجد «$mosqueName» وسيراجعه فريق المنصة.',
-                textAlign: TextAlign.center,
-                style: RaqimType.styleOf(
-                  RaqimType.body,
-                  color: AppColors.textSecondary,
-                ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              mosqueName.isEmpty
+                  ? 'وصل طلبك إلى إدارة المنصة'
+                  : 'وصل طلب «$mosqueName» إلى إدارة المنصة',
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.bodyLg,
+                color: AppColors.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'تُراجع الطلبات يدويًا خلال يوم عمل واحد، وسنتواصل معك عبر الهاتف المؤكد قبل الاعتماد.',
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
               ),
-              const SizedBox(height: 16),
-              AppCard(
-                color: AppColors.amberTint,
-                borderColor: AppColors.amberTint,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      'رقم الطلب',
-                      style: RaqimType.styleOf(
-                        RaqimType.label,
+            ),
+            const SizedBox(height: 16),
+            AppCard(
+              color: AppColors.amberTint,
+              borderColor: AppColors.amberTint,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              child: Column(
+                children: [
+                  Text(
+                    'رقم الطلب',
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
+                      color: AppColors.rewardText,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${receipt.applicationId}',
+                    key: const Key('register-application-id'),
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.center,
+                    style: RaqimType.styleOf(
+                      RaqimType.stat,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const RaqimIcon(
+                        RaqimIcons.hourglass,
+                        size: 18,
                         color: AppColors.rewardText,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${receipt.applicationId}',
-                      key: const Key('register-application-id'),
-                      textDirection: TextDirection.ltr,
-                      style: RaqimType.styleOf(
-                        RaqimType.stat,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const RaqimIcon(
-                          RaqimIcons.hourglass,
-                          size: 18,
-                          color: AppColors.rewardText,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'الحالة: ${receipt.statusLabelAr}',
-                            key: const Key('register-application-status'),
-                            style: RaqimType.styleOf(
-                              RaqimType.buttonSm,
-                              color: AppColors.rewardText,
-                            ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'الحالة: ${receipt.statusLabelAr}',
+                          key: const Key('register-application-status'),
+                          style: RaqimType.styleOf(
+                            RaqimType.buttonSm,
+                            color: AppColors.rewardText,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(height: 18),
-              Text(
-                'ماذا يحدث بعد المراجعة؟',
-                style: RaqimType.styleOf(
-                  RaqimType.title,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _instruction('يراجع فريق المنصة الطلب ويتحقق من البيانات.'),
-              _instruction(
-                'عند الموافقة يصلك بريد على ${email.isEmpty ? 'بريدك المسجّل' : email} '
-                'يتضمن رمز المسجد واسم مستخدم المدير.',
-              ),
-              _instruction(
-                'يمكنك متابعة حالة الطلب في أي وقت برقم الطلب '
-                '${receipt.applicationId} والبريد الإلكتروني نفسه.',
-              ),
-              _instruction('لا يمكن تسجيل الدخول إلى مسجدك قبل الموافقة على الطلب.'),
-              const SizedBox(height: 20),
-              AppButton(
-                key: const Key('register-follow-status'),
-                label: 'متابعة حالة الطلب',
-                iconName: RaqimIcons.clipboard,
-                onPressed: _openStatus,
-              ),
-              const SizedBox(height: 10),
-              AppButton(
-                key: const Key('register-back-welcome'),
-                label: 'العودة لشاشة البداية',
-                variant: AppButtonVariant.secondary,
-                onPressed: _goWelcome,
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 16),
+            const _StepRow(
+              iconName: RaqimIcons.clipboard,
+              title: '1. مراجعة الطلب',
+              subtitle: 'تتحقق إدارة المنصة من بيانات المسجد ومسؤول التواصل',
+            ),
+            const SizedBox(height: 6),
+            const _StepRow(
+              iconName: RaqimIcons.key,
+              title: '2. الاعتماد وتوليد كود المسجد',
+              subtitle: 'يُرسل كود المسجد واسم مستخدم المدير عبر الهاتف المؤكد',
+            ),
+            const SizedBox(height: 6),
+            const _StepRow(
+              iconName: RaqimIcons.mosque,
+              title: '3. بدء الاستخدام',
+              subtitle: 'تسجّل الدخول، تغيّر كلمة المرور، وتبدأ بدعوة المعلمين',
+            ),
+            const SizedBox(height: 12),
+            _instruction(
+              'عند الموافقة يصلك بريد على ${email.isEmpty ? 'بريدك المسجّل' : email} '
+              'يتضمن رمز المسجد واسم مستخدم المدير.',
+            ),
+            _instruction('لا يمكن تسجيل الدخول إلى مسجدك قبل الموافقة على الطلب.'),
+            const SizedBox(height: 12),
+            AppButton(
+              key: const Key('register-follow-status'),
+              label: 'متابعة حالة الطلب',
+              iconName: RaqimIcons.clipboard,
+              onPressed: _openStatus,
+            ),
+            const SizedBox(height: 10),
+            AppButton(
+              key: const Key('register-back-welcome'),
+              label: 'العودة لشاشة البداية',
+              variant: AppButtonVariant.secondary,
+              onPressed: _goWelcome,
+            ),
+          ],
         ),
       ),
     );
@@ -947,7 +944,7 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
             child: Text(
               text,
               style: RaqimType.styleOf(
-                RaqimType.body,
+                RaqimType.bodySm,
                 color: AppColors.textSecondary,
               ),
             ),
@@ -958,181 +955,141 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
   }
 }
 
-/// Flat deep-teal cover: white back button, paper eyebrow pill, white title
-/// and subtitle, plus the Raqim character peeking from behind the sheet.
+/// Cover for `a4-register`: deep-green backdrop handled by the scaffold;
+/// badge + title + subtitle at the prototype offsets and one character per
+/// state (`clipboard` bobbing slowly on the form, `thumbs-up` on success).
 class _RegisterCover extends StatelessWidget {
-  const _RegisterCover({
-    required this.badge,
-    required this.badgeIcon,
-    required this.title,
-    required this.subtitle,
-    required this.pose,
-    required this.onBack,
-  });
+  const _RegisterCover({required this.isSuccess});
 
-  final String badge;
-  final String badgeIcon;
-  final String title;
-  final String subtitle;
-  final RaqimPose pose;
-  final VoidCallback onBack;
+  final bool isSuccess;
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.cta,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 58),
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      _CoverBackButton(onPressed: onBack),
-                      const SizedBox(width: 10),
-                      Flexible(
-                        child: _CoverBadge(iconName: badgeIcon, label: badge),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 92),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: RaqimType.styleOf(
-                            RaqimType.h2,
-                            color: AppColors.paper,
-                          ),
+                children: isSuccess
+                    ? const [
+                        RaqimCoverBadge(
+                          iconName: RaqimIcons.checkCircle,
+                          label: 'الخطوة الأخيرة',
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          style: RaqimType.styleOf(
-                            RaqimType.bodySm,
-                            color: AppColors.paper,
-                          ),
+                        SizedBox(height: 8),
+                        RaqimCoverTitle(
+                          text: 'تم إرسال طلب تسجيل المسجد',
+                          large: true,
+                        ),
+                        RaqimCoverSub(text: 'احتفظ برقم الطلب لمتابعة حالته'),
+                      ]
+                    : const [
+                        RaqimCoverBadge(
+                          iconName: RaqimIcons.mosque,
+                          label: 'طلب جديد',
+                        ),
+                        SizedBox(height: 8),
+                        RaqimCoverTitle(
+                          text: 'أضف مسجدك إلى رقيم',
+                          large: true,
+                        ),
+                        RaqimCoverSub(
+                          text: 'املأ النموذج وسنتواصل معك خلال يوم عمل',
                         ),
                       ],
-                    ),
-                  ),
-                ],
               ),
             ),
-            Positioned(
-              left: 8,
-              bottom: 16,
-              child: RaqimCharacter(pose: pose, size: 92),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (isSuccess)
+          const RaqimCoverCharacter(
+            pose: RaqimPose.thumbsUp,
+            motion: RaqimCharacterMotion.none,
+            hopOnAppear: true,
+            semanticLabel: 'تم بنجاح',
+          )
+        else
+          const RaqimCoverCharacter(
+            pose: RaqimPose.clipboard,
+            width: 84,
+            left: 6,
+            bottom: 8,
+            motion: RaqimCharacterMotion.bob,
+            slow: true,
+            semanticLabel: 'شخصية رقيم',
+          ),
+      ],
     );
   }
 }
 
-class _CoverBackButton extends StatelessWidget {
-  const _CoverBackButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.paper,
-      shape: RaqimRadii.squircle(RaqimRadii.sm),
-      clipBehavior: Clip.antiAlias,
-      child: IconButton(
-        tooltip: 'رجوع',
-        onPressed: onPressed,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-        icon: const RaqimIcon(
-          RaqimIcons.arrowRight,
-          size: 20,
-          color: AppColors.cta,
-          matchTextDirection: true,
-        ),
-      ),
-    );
-  }
-}
-
-class _CoverBadge extends StatelessWidget {
-  const _CoverBadge({required this.iconName, required this.label});
+/// Numbered post-review step (prototype `.r-optrow` with a soft icon tile).
+class _StepRow extends StatelessWidget {
+  const _StepRow({
+    required this.iconName,
+    required this.title,
+    required this.subtitle,
+  });
 
   final String iconName;
-  final String label;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: ShapeDecoration(
-        color: AppColors.paper,
-        shape: RaqimRadii.squircle(RaqimRadii.pill),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          RaqimIcon(iconName, size: 14, color: AppColors.greenDeep),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: RaqimType.styleOf(
-                RaqimType.label,
-                color: AppColors.greenDeep,
-              ),
+          Container(
+            width: 38,
+            height: 38,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: AppColors.soft,
+              shape: RaqimRadii.squircle(14),
+            ),
+            child: RaqimIcon(
+              iconName,
+              size: 18,
+              color: AppColors.textSecondary,
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Page-coloured sheet with a 36px superellipse top and a drag grip; it
-/// overlaps the cover by 24px (via [Transform.translate] in the screen).
-class _SheetSurface extends StatelessWidget {
-  const _SheetSurface({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const ShapeDecoration(
-        color: AppColors.surfacePage,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 10),
-          Center(
-            child: Container(
-              width: 42,
-              height: 5,
-              decoration: BoxDecoration(
-                color: AppColors.line3,
-                borderRadius: BorderRadius.circular(RaqimRadii.pill),
-              ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: RaqimType.styleOf(
+                    RaqimType.caption,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
             ),
           ),
-          child,
         ],
       ),
     );

@@ -2,14 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_loading.dart';
-import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -23,9 +33,10 @@ import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../cubits/session_attendance_cubit.dart';
 
-/// Unified session attendance: camera scan + tolerant auto-search in the same
-/// page. Tap a name = register attendance; the undo snackbar offers «تراجع»
-/// and «ضبط الزمن»; long-press opens time adjust / remove with undo window.
+/// Unified session attendance (prototype `d4-scan`): deep-green 224 cover
+/// «سجّل الحضور بسرعة», scan stage, search + roster + selection in the sheet.
+/// Tap a name = register attendance; the undo banner offers «تراجع» and
+/// «ضبط الزمن»; long-press opens time adjust / remove with undo window.
 class SessionAttendanceScreen extends StatelessWidget {
   const SessionAttendanceScreen({super.key, required this.sessionId});
 
@@ -179,33 +190,144 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && _selection.active) _selection.end();
           },
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                state.session == null
-                    ? 'الحضور'
-                    : 'جلسة #${state.session!.index} — '
-                          '${formatDate(state.session!.date)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            body: Stack(
-              children: [
-                _body(context, state),
-                if (_bannerMessage != null)
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: _banner(context),
-                  ),
-              ],
-            ),
+          child: Stack(
+            children: [
+              _frame(context, state),
+              if (_bannerMessage != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 16,
+                  child: _banner(context),
+                ),
+            ],
           ),
         ),
       ),
     );
+  }
+
+  /// d4-scan frame: 224 deep-green cover, floating back bar «تسجيل الحضور»
+  /// with the session line underneath, the «كشك» pill, and the sheet holding
+  /// the scan stage + roster.
+  Widget _frame(BuildContext context, SessionAttendanceState state) {
+    final session = state.session;
+    final courseName = session?.courseName.trim() ?? '';
+    return RaqimCoverScaffold(
+      coverHeight: 224,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: 'تسجيل الحضور',
+      subtitle: session == null
+          ? 'الحضور'
+          : 'الجلسة ${session.index} · '
+                '${courseName.isNotEmpty ? courseName : formatDate(session.date)}',
+      actions: [
+        Semantics(
+          button: true,
+          label: 'كشك',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => context.push('/admin/sync-kiosk'),
+            child: const RaqimBarPill(label: 'كشك', iconName: RaqimIcons.kiosk),
+          ),
+        ),
+      ],
+      cover: const _AttendanceCover(),
+      onRefresh: _cubit.load,
+      bottomBar: _selection.active && _selection.count > 0
+          ? _selectionBar(context)
+          : null,
+      slivers: _slivers(context, state),
+    );
+  }
+
+  List<Widget> _slivers(BuildContext context, SessionAttendanceState state) {
+    final slivers = <Widget>[
+      const SliverToBoxAdapter(child: ConnectivityBanner()),
+    ];
+    if (state.loading) {
+      slivers.add(
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(child: AppLoadingView(compact: true)),
+          ),
+        ),
+      );
+      return slivers;
+    }
+    if (state.error != null) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: AppErrorView(error: state.error, onRetry: _cubit.load),
+          ),
+        ),
+      );
+      return slivers;
+    }
+
+    final results = state.visible;
+    final hasQuery = state.query.trim().isNotEmpty;
+    final others = state.externalOthers;
+    final visibleRows = <AdminStudentRow>[
+      for (final member in results) _memberAsRow(member),
+      for (final student in others) student,
+    ];
+    final showExternal =
+        hasQuery &&
+        (state.externalLoading ||
+            (state.externalError != null && !state.externalLoading) ||
+            others.isNotEmpty);
+
+    slivers.add(SliverToBoxAdapter(child: _scanStage(state)));
+    slivers.add(
+      SliverToBoxAdapter(
+        child: _controls(state, results, visibleRows),
+      ),
+    );
+    if (results.isEmpty && !showExternal) {
+      final (title, message) = _emptyCopy(state);
+      slivers.add(
+        SliverToBoxAdapter(
+          child: _AttendanceEmpty(title: title, message: message),
+        ),
+      );
+    } else {
+      if (results.isNotEmpty) {
+        slivers.add(
+          SliverList.builder(
+            itemCount: results.length,
+            itemBuilder: (context, i) =>
+                RaqimReveal(index: i, child: _row(state, results[i])),
+          ),
+        );
+      }
+      if (showExternal) {
+        slivers.add(
+          SliverToBoxAdapter(child: _externalSection(state, others)),
+        );
+      }
+    }
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 8)));
+    return slivers;
+  }
+
+  /// Empty-state copy: prototype search/filter wording first, existing
+  /// strings kept for the plain roster-empty case.
+  (String title, String message) _emptyCopy(SessionAttendanceState state) {
+    if (state.query.trim().isNotEmpty) {
+      return ('لا نتائج', 'لا يوجد طالب مطابق في هذه الدورة أو في المسجد');
+    }
+    if (state.filter != null) {
+      return (
+        'لا طلاب في هذا التصنيف',
+        'غيّر التصنيف أو امسح البحث لعرض بقية الروستر.',
+      );
+    }
+    return ('لا نتائج', 'لا يوجد طالب في قائمة هذه الجلسة');
   }
 
   Widget _banner(BuildContext context) {
@@ -221,121 +343,121 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
           Expanded(
             child: Text(
               _bannerMessage!,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(RaqimType.bodySm, color: AppColors.textPrimary)
+                  .copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           for (final action in _bannerActions)
-            TextButton(onPressed: action.onTap, child: Text(action.label)),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: action.onTap,
+              child: Text(action.label),
+            ),
         ],
       ),
     );
   }
 
-  Widget _body(BuildContext context, SessionAttendanceState state) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    if (state.loading) return const AppLoadingView();
-    if (state.error != null) {
-      return AppErrorView(error: state.error, onRetry: _cubit.load);
-    }
-    final data = ResponsiveScope.of(context);
-    final camera = _cameraPanel(tokens, state);
-    final list = _listPane(context, tokens, state);
-
-    if (data.isCompact) {
-      return Column(
-        children: [
-          SizedBox(height: data.dense ? 150 : 190, child: camera),
-          Expanded(child: list),
-        ],
-      );
-    }
-
-    return Row(
-      children: [
-        Expanded(flex: 5, child: camera),
-        VerticalDivider(width: 1, thickness: 1, color: tokens.borderStructural),
-        Expanded(flex: 6, child: list),
-      ],
-    );
-  }
-
-  Widget _cameraPanel(AppTokens tokens, SessionAttendanceState state) {
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            final barcode = capture.barcodes.firstOrNull;
-            final value = barcode?.rawValue;
-            if (value != null) _cubit.handleScan(value);
-          },
-          errorBuilder: (context, error) => Container(
-            color: tokens.surfaceSubtle,
-            alignment: Alignment.center,
-            child: Text(
-              'الكاميرا غير متاحة — استخدم البحث',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: tokens.textMuted),
-            ),
-          ),
-        ),
-        if (state.lastScan != null && state.lastScan!.isNotEmpty)
-          Positioned(
-            bottom: 10,
-            left: 10,
-            right: 10,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: Container(
-                key: ValueKey('${state.lastScan}-${state.lastScanOk}'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: state.lastScanOk ? tokens.brand : tokens.danger,
-                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                ),
-                child: Text(
-                  state.lastScanOk
-                      ? 'سُجّل: ${state.lastScan}'
-                      : 'غير موجود: ${state.lastScan}',
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
+  /// Scan stage (`.scan-stage`): dark rounded tray wrapping the live camera,
+  /// with the last-scan toast overlaid at the bottom. Shorter on short
+  /// viewports so the roster below stays reachable without scrolling first.
+  Widget _scanStage(SessionAttendanceState state) {
+    final shortViewport = MediaQuery.sizeOf(context).height < 700;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(RaqimRadii.xl),
+      child: SizedBox(
+        height: shortViewport ? 96 : 176,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: ColoredBox(
+                color: AppColors.textPrimary,
+                child: MobileScanner(
+                  controller: _controller,
+                  onDetect: (capture) {
+                    final barcode = capture.barcodes.firstOrNull;
+                    final value = barcode?.rawValue;
+                    if (value != null) _cubit.handleScan(value);
+                  },
+                  errorBuilder: (context, error) => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        'الكاميرا غير متاحة — استخدم البحث',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: Colors.white.withValues(alpha: 0.88),
+                        ).copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
+            if (state.lastScan != null && state.lastScan!.isNotEmpty)
+              Positioned(
+                bottom: 10,
+                left: 10,
+                right: 10,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 200),
+                  child: Container(
+                    key: ValueKey('${state.lastScan}-${state.lastScanOk}'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: state.lastScanOk
+                          ? AppColors.brand
+                          : AppColors.danger,
+                      borderRadius: BorderRadius.circular(RaqimRadii.sm),
+                    ),
+                    child: Text(
+                      state.lastScanOk
+                          ? 'سُجّل: ${state.lastScan}'
+                          : 'غير موجود: ${state.lastScan}',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
+                        color: Colors.white,
+                      ).copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _listPane(
-    BuildContext context,
-    AppTokens tokens,
+  /// Search field, roster count + «تحديد» toggle, selection header and the
+  /// prototype filter chips.
+  Widget _controls(
     SessionAttendanceState state,
+    List<AdminSessionMember> results,
+    List<AdminStudentRow> visibleRows,
   ) {
     final compact = ResponsiveScope.of(context).isCompact;
-    final results = state.visible;
-    final hasQuery = state.query.trim().isNotEmpty;
-    final others = state.externalOthers;
-    final visibleRows = <AdminStudentRow>[
-      for (final member in results) _memberAsRow(member),
-      for (final student in others) student,
-    ];
-    final tail = hasQuery
-        ? _externalTail(tokens, state, others)
-        : const <Widget>[];
+    final muted = RaqimType.styleOf(RaqimType.bodySm, color: AppColors.textMuted);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
           child: TextField(
             controller: _search,
             onChanged: (value) {
@@ -361,82 +483,52 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                '${results.length} طالب · سُجّل ${state.registered.length}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
+              ),
+            ),
+            if (!_selection.active)
+              TextButton(
+                key: const Key('attendance-select-toggle'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: visibleRows.isEmpty
+                    ? null
+                    : () => _enterSelection(visibleRows),
+                child: const Text('تحديد'),
+              ),
+            if (!compact && !_selection.active) ...[
+              const Spacer(),
               Flexible(
                 child: Text(
-                  '${results.length} طالب · سُجّل ${state.registered.length}',
+                  'اضغط للتسجيل · اضغط مطولًا للزمن',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  textAlign: TextAlign.end,
+                  style: muted,
                 ),
               ),
-              if (!_selection.active)
-                TextButton(
-                  key: const Key('attendance-select-toggle'),
-                  style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  onPressed: visibleRows.isEmpty
-                      ? null
-                      : () => _enterSelection(visibleRows),
-                  child: const Text('تحديد'),
-                ),
-              if (!compact && !_selection.active) ...[
-                const Spacer(),
-                Flexible(
-                  child: Text(
-                    'اضغط للتسجيل · اضغط مطولًا للزمن',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                  ),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
         if (_selection.active) ...[
           const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: StudentSelectionHeader(
-              controller: _selection,
-              visible: visibleRows,
-            ),
-          ),
+          StudentSelectionHeader(controller: _selection, visible: visibleRows),
         ],
         const SizedBox(height: 6),
-        Expanded(
-          child: results.isEmpty && tail.isEmpty
-              ? EmptyState(
-                  title: 'لا نتائج',
-                  icon: Icons.person_search_outlined,
-                  message: hasQuery
-                      ? 'لا يوجد طالب مطابق في هذه الدورة أو في المسجد'
-                      : 'لا يوجد طالب في قائمة هذه الجلسة',
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                  itemCount: results.length + tail.length,
-                  itemBuilder: (context, i) {
-                    if (i < results.length) {
-                      return _row(tokens, state, results[i]);
-                    }
-                    return tail[i - results.length];
-                  },
-                ),
+        _FilterChips(
+          selected: state.filter,
+          onChanged: _cubit.setFilter,
         ),
-        if (_selection.active && _selection.count > 0) _selectionBar(context),
       ],
     );
   }
@@ -459,10 +551,10 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
       ..deselect(first.id);
   }
 
-  Widget _selectionBar(BuildContext context) {
+  Widget? _selectionBar(BuildContext context) {
     final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
     final canMessage = hasAnyAbility(context, const ['messagesExport']);
-    if (!canBarcode && !canMessage) return const SizedBox.shrink();
+    if (!canBarcode && !canMessage) return null;
     return SelectionActionBar(
       barcode: canBarcode
           ? SelectionAction(
@@ -561,108 +653,120 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
 
   /// Loading / error line plus the «طلاب آخرون» section appended after the
   /// roster rows. Only rendered while the query is non-empty.
-  List<Widget> _externalTail(
-    AppTokens tokens,
+  Widget _externalSection(
     SessionAttendanceState state,
     List<AdminStudentRow> others,
   ) {
-    final mutedStyle = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted);
-    return [
-      if (state.externalLoading)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: tokens.brandText,
+    final mutedStyle = RaqimType.styleOf(
+      RaqimType.bodySm,
+      color: AppColors.textMuted,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (state.externalLoading)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppColors.greenDeep,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  'جارٍ البحث في كل طلاب المسجد…',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: mutedStyle,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'جارٍ البحث في كل طلاب المسجد…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mutedStyle,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-      if (state.externalError != null && !state.externalLoading)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline, size: 16, color: tokens.dangerText),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'تعذّر البحث في كل طلاب المسجد',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+        if (state.externalError != null && !state.externalLoading)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.error_outline,
+                  size: 16,
+                  color: AppColors.danger,
                 ),
-              ),
-              TextButton(
-                onPressed: () => _cubit.searchExternal(state.query),
-                child: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ),
-        ),
-      if (others.isNotEmpty) ...[
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            children: [
-              Expanded(child: Divider(color: tokens.borderStructural)),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.groups_outlined,
-                      size: 16,
-                      color: tokens.brandText,
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'تعذّر البحث في كل طلاب المسجد',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.danger,
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'طلاب آخرون',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: tokens.brandText,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _cubit.searchExternal(state.query),
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ],
+            ),
+          ),
+        if (others.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Divider(color: AppColors.borderStructural),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.groups_outlined,
+                        size: 16,
+                        color: AppColors.greenDeep,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      Text(
+                        'طلاب آخرون',
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: AppColors.greenDeep,
+                        ).copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Expanded(child: Divider(color: tokens.borderStructural)),
-            ],
+                const Expanded(
+                  child: Divider(color: AppColors.borderStructural),
+                ),
+              ],
+            ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 8),
-          child: Text(
-            _selection.active
-                ? 'من كل طلاب المسجد · اضغط لتحديد الطالب'
-                : 'من كل طلاب المسجد · اضغط لتسجيل الحضور',
-            style: mutedStyle,
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+              _selection.active
+                  ? 'من كل طلاب المسجد · اضغط لتحديد الطالب'
+                  : 'من كل طلاب المسجد · اضغط لتسجيل الحضور',
+              style: mutedStyle,
+            ),
           ),
-        ),
-        for (final student in others) _otherRow(state, student),
+          for (final student in others) _otherRow(state, student),
+        ],
       ],
-    ];
+    );
   }
 
   Widget _otherRow(SessionAttendanceState state, AdminStudentRow student) {
@@ -701,11 +805,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     await _cubit.registerExternal(student);
   }
 
-  Widget _row(
-    AppTokens tokens,
-    SessionAttendanceState state,
-    AdminSessionMember member,
-  ) {
+  Widget _row(SessionAttendanceState state, AdminSessionMember member) {
     final time = state.registered[member.studentId];
     final registered = time != null;
     final pending = state.pending.contains(member.studentId);
@@ -714,13 +814,15 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        radius: 28,
+        borderWidth: 1.5,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         color: selected
-            ? tokens.infoTint
-            : (registered ? tokens.brandTint : null),
+            ? AppColors.infoTint
+            : (registered ? AppColors.greenTint : null),
         borderColor: selected
-            ? tokens.infoLight
-            : (registered ? tokens.brandBorder : null),
+            ? AppColors.infoLight
+            : (registered ? AppColors.brandBorder : AppColors.line2),
         onTap: selecting
             ? () => _selection.toggle(member.studentId, _memberAsRow(member))
             : (registered || pending ? null : () => _cubit.register(member)),
@@ -746,7 +848,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
             ],
             CircleAvatar(
               radius: 18,
-              backgroundColor: registered ? tokens.brand : tokens.brandTint,
+              backgroundColor: registered ? AppColors.brand : AppColors.brandTint,
               child: pending
                   ? const SizedBox(
                       width: 16,
@@ -759,7 +861,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
                   : Icon(
                       registered ? Icons.check : Icons.person,
                       size: 18,
-                      color: registered ? Colors.white : tokens.brandText,
+                      color: registered ? Colors.white : AppColors.greenDeep,
                     ),
             ),
             const SizedBox(width: 12),
@@ -769,15 +871,23 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
                 children: [
                   Text(
                     member.name,
-                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w800),
                   ),
                   Text(
                     member.studentId.toString(),
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: TextDirection.ltr,
+                    textAlign: TextAlign.right,
+                    style: RaqimType.styleOf(
+                      RaqimType.caption,
+                      color: AppColors.textMuted,
+                    ).copyWith(fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
@@ -785,21 +895,27 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
             if (pending)
               Text(
                 'جارٍ التسجيل…',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textMuted,
+                ),
               )
             else if (registered) ...[
               Text(
                 formatTime(time),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                textDirection: TextDirection.ltr,
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
+                  color: AppColors.textMuted,
+                ).copyWith(fontFeatures: RaqimType.tabularFigures),
               ),
               const SizedBox(width: 8),
-              Icon(Icons.schedule, size: 16, color: tokens.textMuted),
+              const Icon(Icons.schedule, size: 16, color: AppColors.textMuted),
             ] else
-              Icon(Icons.add_circle_outline, color: tokens.brandText),
+              const Icon(
+                Icons.add_circle_outline,
+                color: AppColors.greenDeep,
+              ),
           ],
         ),
       ),
@@ -839,9 +955,9 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
                 },
               ),
               ListTile(
-                leading: Icon(
+                leading: const Icon(
                   Icons.delete_outline,
-                  color: Theme.of(context).extension<AppTokens>()!.dangerText,
+                  color: AppColors.danger,
                 ),
                 title: const Text('إزالة الحضور'),
                 onTap: () {
@@ -908,5 +1024,185 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     );
     if (confirm != true || !mounted) return;
     await _cubit.remove(member);
+  }
+}
+
+/// Cover content for `d4-scan`: scan badge, «سجّل الحضور بسرعة» and the camera
+/// hint. Guarded against short covers with a non-scrollable scroll view.
+class _AttendanceCover extends StatelessWidget {
+  const _AttendanceCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  RaqimCoverBadge(
+                    iconName: RaqimIcons.scan,
+                    label: 'مسح الباركود + بحث يدوي',
+                  ),
+                  SizedBox(height: 8),
+                  RaqimCoverTitle(text: 'سجّل الحضور بسرعة'),
+                  RaqimCoverSub(
+                    text: 'وجّه الكاميرا نحو باركود الطالب — يُسجَّل الوقت تلقائيًا.',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Prototype `.pa-empty` with the `think` character (`bob`, 84 px wide as in
+/// `d4-scan`'s no-result state).
+class _AttendanceEmpty extends StatelessWidget {
+  const _AttendanceEmpty({required this.title, required this.message});
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          RaqimCharacter(
+            pose: RaqimPose.think,
+            size: 84,
+            motion: RaqimCharacterMotion.bob,
+            semanticLabel: title,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(
+              RaqimType.title,
+              color: AppColors.textPrimary,
+            ).copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 3),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 250),
+            child: Text(
+              message,
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textSecondary,
+              ).copyWith(fontWeight: FontWeight.w500, height: 1.7),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Prototype roster filter chips (`[data-sfilter]`): الكل / مبكر / في الوقت /
+/// متأخر / غائب, mapped to the cubit's `filter` values.
+class _FilterChips extends StatelessWidget {
+  const _FilterChips({required this.selected, required this.onChanged});
+
+  final String? selected;
+  final ValueChanged<String?> onChanged;
+
+  static const List<({String key, String label, String? value})> _items = [
+    (key: 'all', label: 'الكل', value: null),
+    (key: 'early', label: 'مبكر', value: 'مبكر'),
+    (key: 'onTime', label: 'في الوقت', value: 'في الوقت'),
+    (key: 'late', label: 'متأخر', value: 'متأخر'),
+    (key: 'absent', label: 'غائب', value: 'غائب'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Row(
+        children: [
+          for (var i = 0; i < _items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            _FilterChipButton(
+              key: ValueKey('attendance-filter-${_items[i].key}'),
+              label: _items[i].label,
+              selected: selected == _items[i].value,
+              onTap: () => onChanged(_items[i].value),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// `.r-chip`: 38 high, soft fill; active is teal-tinted (`.on.teal`).
+class _FilterChipButton extends StatefulWidget {
+  const _FilterChipButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FilterChipButton> createState() => _FilterChipButtonState();
+}
+
+class _FilterChipButtonState extends State<_FilterChipButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = widget.selected ? AppColors.teal : AppColors.textSecondary;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: widget.onTap,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed ? 0.93 : 1,
+        duration: const Duration(milliseconds: 120),
+        child: Container(
+          height: 38,
+          padding: const EdgeInsets.fromLTRB(13, 0, 13, 1),
+          alignment: Alignment.center,
+          decoration: ShapeDecoration(
+            color: widget.selected ? AppColors.tealTint : AppColors.soft,
+            shape: RaqimRadii.squircle(16.8),
+          ),
+          child: Text(
+            widget.label,
+            maxLines: 1,
+            style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
+          ),
+        ),
+      ),
+    );
   }
 }

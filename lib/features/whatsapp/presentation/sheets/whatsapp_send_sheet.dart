@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:raqim/core/icons/raqim_icons.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
+import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/sheet_search_field.dart';
+import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_message_data.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_message_formatter.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_message_options.dart';
@@ -13,7 +20,6 @@ import 'package:raqim/features/whatsapp/domain/whatsapp_recipient.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_link_builder.dart';
 import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_message_options_sheet.dart';
 import 'package:raqim/features/whatsapp/presentation/sheets/whatsapp_send_settings_sheet.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 import 'package:raqim/features/whatsapp/presentation/whatsapp_strings.dart';
 import 'package:raqim/features/whatsapp/presentation/widgets/whatsapp_action.dart';
 
@@ -274,18 +280,11 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: WhatsAppColors.tint,
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: WhatsAppColors.border),
-                  ),
-                  child: const Icon(
-                    Icons.chat_bubble_outline,
-                    size: 20,
-                    color: WhatsAppColors.dark,
-                  ),
+                const IconTile(
+                  iconName: RaqimIcons.whatsapp,
+                  color: AppColors.greenDeep,
+                  size: 40,
+                  iconSize: 20,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -293,31 +292,20 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                     widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    style: RaqimType.styleOf(
+                      RaqimType.h3,
                       color: tokens.textPrimary,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
-                if (total > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: WhatsAppColors.tint,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: WhatsAppColors.border),
-                    ),
-                    child: Text(
-                      '$total مستلم',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: WhatsAppColors.dark,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                if (total > 0) ...[
+                  const SizedBox(width: 6),
+                  StatusBadge(
+                    label: '$total مستلم',
+                    color: AppColors.greenDeep,
+                    tone: StatusBadgeTone.green,
                   ),
+                ],
                 IconButton(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close, size: 20),
@@ -331,9 +319,10 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                 widget.intro!.trim(),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: tokens.textSecondary,
+                ),
               ),
             ],
             const SizedBox(height: 12),
@@ -341,7 +330,7 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
               children: [
                 Expanded(
                   child: _ToolButton(
-                    icon: Icons.tune,
+                    iconName: RaqimIcons.sliders,
                     label: 'إعدادات الإرسال',
                     onTap: _editSettings,
                   ),
@@ -349,7 +338,7 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: _ToolButton(
-                    icon: Icons.checklist,
+                    iconName: RaqimIcons.clipboard,
                     label: 'محتوى الرسالة',
                     onTap: _canEditContent ? _editContent : null,
                   ),
@@ -371,9 +360,10 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                     Text(
                       'لا يوجد مستلمون مؤهلون',
                       textAlign: TextAlign.center,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   ],
                 ),
@@ -398,25 +388,34 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                     visualDensity: VisualDensity.compact,
                     onChanged: visible.isEmpty ? null : (_) => _toggleAll(),
                   ),
-                  Text(
-                    _query.trim().isEmpty
-                        ? (allSelected ? 'إلغاء الكل' : 'تحديد الكل')
-                        : (allSelected ? 'إلغاء تحديد الظاهر' : 'تحديد الظاهر'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: tokens.textPrimary,
-                      fontWeight: FontWeight.w700,
+                  Expanded(
+                    child: Text(
+                      _query.trim().isEmpty
+                          ? (allSelected ? 'إلغاء الكل' : 'تحديد الكل')
+                          : (allSelected ? 'إلغاء تحديد الظاهر' : 'تحديد الظاهر'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   Text(
                     '$selectedCount / $total',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    textDirection: TextDirection.ltr,
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
                       color: tokens.textMuted,
-                      fontWeight: FontWeight.w700,
+                    ).copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: RaqimType.tabularFigures,
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 4),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 240),
                 child: visible.isEmpty
@@ -425,8 +424,10 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                         child: Center(
                           child: Text(
                             'لا نتائج',
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(color: tokens.textMuted),
+                            style: RaqimType.styleOf(
+                              RaqimType.bodySm,
+                              color: tokens.textMuted,
+                            ),
                           ),
                         ),
                       )
@@ -434,8 +435,10 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                         shrinkWrap: true,
                         padding: EdgeInsets.zero,
                         itemCount: visible.length,
-                        separatorBuilder: (context, index) =>
-                            Divider(height: 1, color: tokens.borderStructural),
+                        separatorBuilder: (context, index) => Divider(
+                          height: 1,
+                          color: tokens.borderStructural,
+                        ),
                         itemBuilder: (context, position) {
                           final index = visible[position];
                           final recipient = _recipients[index];
@@ -453,7 +456,7 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
             const SizedBox(height: 16),
             AppButton(
               label: 'متابعة ($selectedCount)',
-              icon: Icons.send_outlined,
+              iconName: RaqimIcons.send,
               onPressed: selectedCount == 0 ? null : _continue,
             ),
           ],
@@ -472,12 +475,12 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
 
 class _ToolButton extends StatelessWidget {
   const _ToolButton({
-    required this.icon,
+    required this.iconName,
     required this.label,
     required this.onTap,
   });
 
-  final IconData icon;
+  final String iconName;
   final String label;
   final VoidCallback? onTap;
 
@@ -485,25 +488,52 @@ class _ToolButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final enabled = onTap != null;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.md,
+      side: BorderSide(
+        color: enabled ? AppColors.brandBorder : tokens.borderStructural,
+        width: 1.2,
+      ),
+    );
+    final body = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            RaqimIcon(
+              iconName,
+              size: 18,
+              color: enabled ? AppColors.greenDeep : tokens.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: RaqimType.styleOf(
+                    RaqimType.buttonSm,
+                    color: enabled ? tokens.textPrimary : tokens.textMuted,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 18),
-        label: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: tokens.textPrimary,
-          side: BorderSide(color: tokens.borderStructural),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          ),
-        ),
+      opacity: enabled ? 1 : 0.55,
+      child: Material(
+        color: tokens.surfaceCard,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? body
+            : InkWell(onTap: onTap, customBorder: shape, child: body),
       ),
     );
   }
@@ -533,6 +563,7 @@ class _RecipientRow extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
+      shape: RaqimRadii.squircle(RaqimRadii.sm),
       title: Row(
         children: [
           Expanded(
@@ -540,18 +571,20 @@ class _RecipientRow extends StatelessWidget {
               recipient.name.trim().isEmpty ? 'مستلم' : recipient.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
                 color: tokens.textPrimary,
-                fontWeight: FontWeight.w700,
-              ),
+              ).copyWith(fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(width: 8),
           Text(
             recipient.phoneE164,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+            textDirection: TextDirection.ltr,
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: tokens.textSecondary,
+            ).copyWith(fontFeatures: RaqimType.tabularFigures),
           ),
         ],
       ),
@@ -560,9 +593,10 @@ class _RecipientRow extends StatelessWidget {
               children.join('، '),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: tokens.textMuted,
+              ),
             )
           : null,
     );
@@ -585,6 +619,7 @@ class _PreviewCard extends StatelessWidget {
     final nearLimit = length > 0 && ratio >= 0.9;
 
     return AppCard(
+      radius: RaqimRadii.md,
       color: tokens.surfaceSubtle,
       borderColor: tokens.borderStructural,
       padding: const EdgeInsets.all(12),
@@ -601,10 +636,10 @@ class _PreviewCard extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 'معاينة',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                style: RaqimType.styleOf(
+                  RaqimType.caption,
                   color: tokens.textMuted,
-                  fontWeight: FontWeight.w700,
-                ),
+                ).copyWith(fontWeight: FontWeight.w800),
               ),
               const Spacer(),
               if (nearLimit) ...[
@@ -617,9 +652,13 @@ class _PreviewCard extends StatelessWidget {
               ],
               Text(
                 '$length / $limit',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                textDirection: TextDirection.ltr,
+                style: RaqimType.styleOf(
+                  RaqimType.label,
                   color: nearLimit ? tokens.dangerText : tokens.textMuted,
-                  fontWeight: nearLimit ? FontWeight.w800 : FontWeight.w600,
+                ).copyWith(
+                  fontWeight: nearLimit ? FontWeight.w800 : FontWeight.w700,
+                  fontFeatures: RaqimType.tabularFigures,
                 ),
               ),
             ],
@@ -629,9 +668,17 @@ class _PreviewCard extends StatelessWidget {
             message.isEmpty ? 'بدون رسالة' : message,
             maxLines: 8,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
               color: message.isEmpty ? tokens.textMuted : tokens.textPrimary,
-              height: 1.5,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'يدوي بالكامل: «تم الإرسال» تأكيد بشري بلا إثبات تسليم.',
+            style: RaqimType.styleOf(
+              RaqimType.micro,
+              color: tokens.textMuted,
             ),
           ),
         ],

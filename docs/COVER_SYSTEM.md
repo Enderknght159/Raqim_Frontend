@@ -268,17 +268,18 @@ class RaqimGrow extends StatefulWidget { // data-grow
 ```dart
 enum RaqimCharacterMotion { none, sway, float, bob } // sway = idle؛ float = طفو فقط؛ bob = طفو + ميل
 class RaqimCharacter extends StatefulWidget {
-  const RaqimCharacter({super.key, required this.pose, this.size = 140, this.semanticLabel, this.motion = RaqimCharacterMotion.none, this.slow = false, this.say = const <String>[], this.onTap});
+  const RaqimCharacter({super.key, required this.pose, this.size = 140, this.semanticLabel, this.motion = RaqimCharacterMotion.none, this.slow = false, this.say = const <String>[], this.onTap, this.hopOnAppear = false});
 }
-enum RaqimCoverCharSize { md, sm, xs }
+enum RaqimCoverCharSize { md, sm, xs } // 86 / 80 / 72
 class RaqimCoverCharacter extends StatelessWidget { // Positioned جاهز داخل Stack الغلاف
-  const RaqimCoverCharacter({super.key, required this.pose, this.size = RaqimCoverCharSize.md, this.atEnd = false, this.motion = RaqimCharacterMotion.bob, this.slow = false, this.say = const <String>[], this.semanticLabel});
+  const RaqimCoverCharacter({super.key, required this.pose, this.size = RaqimCoverCharSize.md, this.atEnd = false, this.motion = RaqimCharacterMotion.bob, this.slow = false, this.say = const <String>[], this.semanticLabel, this.width, this.bottom, this.left, this.right, this.hopOnAppear = false});
 }
 class RaqimConfetti { static Future<void> show(BuildContext context, {double x = .5, double y = .42, int count = 26}); }
 ```
 - `RaqimCharacter` تبقى متوافقة: `motion: none` و`say` فارغة ⇒ نفس الشجرة السابقة (`SvgPicture` بعرض/ارتفاع `size`).
 - النقر (إن وُجد `say` أو `onTap`): نقزة 820ms spring + ميل + فقاعة (آخر نص بالتناوب) تظهر 1500ms ثم تختفي؛ بلا حركة عند reduced.
-- `RaqimCoverCharacter`: `Positioned(left/right, bottom, width)` وفق `cv-char`؛ العرض هو `size`؛ يمرّر `semanticLabel` (وإلا زخرفي).
+- `hopOnAppear: true` (على `RaqimCharacter` أو `RaqimCoverCharacter`): نقزة 820ms spring **مرة واحدة** عند أول بناء (لأصناف البروتوتايب `hop` مثل `thumbs-up` في a4)؛ تنتهي وتستقر، وبلا Ticker عند reduced.
+- `RaqimCoverCharacter`: `Positioned(left/right, bottom, width)` وفق `cv-char`؛ العرض افتراضًا `86/80/72` (md/sm/xs) و`width` الاختياري يتجاوزه (مثل 158 في a2، 118/116/114/112/110/108/96/92/84 في أغلفة أخرى)، و`left`/`right`/`bottom` الاختيارية تتجاوز مواضع المكتبة (الافتراضي left 8/10، bottom 24/26)؛ يمرّر `semanticLabel` (وإلا زخرفي).
 - `RaqimConfetti.show`: يُدخل طبقة في `Overlay` الجذر (IgnorePointer)، يرسم الجسيمات بـ`CustomPainter` + `AnimationController` واحد ≤1400ms ثم يزيل نفسه؛ لا يفعل شيئًا عند reduced.
 
 ### 3.6 `lib/core/widgets/raqim_page_transitions.dart` + `lib/core/widgets/raqim_fab.dart` + `raqim_motion.dart`

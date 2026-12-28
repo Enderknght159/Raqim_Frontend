@@ -1,11 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/ghost_text_field.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/rating_bar.dart';
+import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -16,9 +26,13 @@ import '../../../student/presentation/widgets/quran_unit_picker.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 import '../widgets/student_picker_field.dart';
-import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
-/// E5 — quick (multi) record-entry sheet: حفظ · متون · معاملة.
+/// E5 — record entry, prototype `c2-record` (full-page cover: coverH 228, deep
+/// backdrop, no character, back button). Opened as a full-height modal from
+/// the teacher/admin screens; the modal hosts the prototype frame itself so
+/// the cover, floating bar and sheet match the prototype verbatim.
+///
+/// Quick (multi) record-entry: حفظ · متون · معاملة.
 ///
 /// Teacher mode may pass [initialStudent], a restricted [allowedKinds] set and
 /// an [onSaved] callback so the roster can refresh after each save.
@@ -30,17 +44,65 @@ Future<void> showRecordEntrySheet(
   bool teacherMode = false,
   VoidCallback? onSaved,
 }) {
-  return showAppSheet<void>(
+  final data = ResponsiveScope.of(context);
+  // Same host rule as `showAppSheet`: compact portrait gets the modal sheet,
+  // rail/expanded (and dense windows) get a centred dialog card.
+  if (data.isCompact && !data.dense) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: false,
+      enableDrag: false,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: (sheetContext) {
+        final media = MediaQuery.of(sheetContext);
+        // `useSafeArea: false` strips the top padding from this subtree;
+        // restore the status-bar inset so the cover and floating bar sit
+        // where the prototype puts them.
+        return MediaQuery(
+          data: media.copyWith(
+            padding: media.padding.copyWith(top: media.viewPadding.top),
+          ),
+          child: SizedBox.expand(
+            child: _RecordEntrySheet(
+              sessionId: sessionId,
+              initialStudent: initialStudent,
+              allowedKinds: allowedKinds,
+              teacherMode: teacherMode,
+              onSaved: onSaved,
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  final size = MediaQuery.sizeOf(context);
+  return showDialog<void>(
     context: context,
-    maxWidth: 720,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (context) => _RecordEntrySheet(
-      sessionId: sessionId,
-      initialStudent: initialStudent,
-      allowedKinds: allowedKinds,
-      teacherMode: teacherMode,
-      onSaved: onSaved,
+    builder: (dialogContext) => Dialog(
+      insetPadding: const EdgeInsets.all(24),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 720,
+          maxHeight: size.height * 0.92,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(RaqimRadii.xl),
+          child: _RecordEntrySheet(
+            sessionId: sessionId,
+            initialStudent: initialStudent,
+            allowedKinds: allowedKinds,
+            teacherMode: teacherMode,
+            onSaved: onSaved,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -164,183 +226,135 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    final bottom = MediaQuery.viewInsetsOf(context).bottom;
     final allowed = _allowedKinds();
-    return Padding(
-      padding: EdgeInsets.only(left: 20, right: 20, bottom: 28 + bottom),
-      child: _loading
-          ? const SizedBox(
-              height: 200,
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        'تسجيل',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const Spacer(),
-                      if (_units.isNotEmpty)
-                        StatusBadge(
-                          label: '${_units.length} وحدة',
-                          color: tokens.brand,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  // Type: icons only — the label of the selected one appears
-                  // on the side. Only the record types the account can write
-                  // are shown, so opening the sheet never depends on an
-                  // unrelated module.
-                  IconToggleGroup<RecordEntryKind>(
-                    value: _kind,
-                    onChanged: _changeKind,
-                    options: [
-                      if (allowed.contains(RecordEntryKind.memorization))
-                        const IconToggleOption(
-                          value: RecordEntryKind.memorization,
-                          icon: Icons.menu_book_outlined,
-                          label: 'حفظ',
-                        ),
-                      if (allowed.contains(RecordEntryKind.matn))
-                        const IconToggleOption(
-                          value: RecordEntryKind.matn,
-                          icon: Icons.format_quote_outlined,
-                          label: 'متون',
-                          color: Color(0xFF7C3AED),
-                        ),
-                      if (allowed.contains(RecordEntryKind.transaction))
-                        const IconToggleOption(
-                          value: RecordEntryKind.transaction,
-                          icon: Icons.payments_outlined,
-                          label: 'معاملة',
-                          color: Color(0xFFF59E0B),
-                        ),
-                    ],
-                  ),
-                  if (_loadError != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16,
-                          color: tokens.dangerText,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'تعذّر تحميل بعض البيانات: $_loadError',
-                            style: TextStyle(
-                              color: tokens.dangerText,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  StudentPickerField(
-                    label: 'اختر الطالب',
-                    selected: _student,
-                    onChanged: (s) => setState(() => _student = s),
-                  ),
-                  const SizedBox(height: 16),
-                  ..._fields(context, tokens),
-                  if (_feedback != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _feedbackOk
-                            ? tokens.brandTint
-                            : tokens.danger.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                        border: Border.all(
-                          color: _feedbackOk
-                              ? tokens.brandBorder
-                              : tokens.danger.withValues(alpha: 0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _feedbackOk
-                                ? Icons.check_circle_outline
-                                : Icons.error_outline,
-                            size: 20,
-                            color: _feedbackOk
-                                ? tokens.brandText
-                                : tokens.dangerText,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _feedback!,
-                              style: TextStyle(
-                                color: _feedbackOk
-                                    ? tokens.brandText
-                                    : tokens.dangerText,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  AppButton(
-                    label: _saving ? 'جارٍ الحفظ…' : 'إضافة تسجيل',
-                    icon: Icons.qr_code_scanner,
-                    loading: _saving,
-                    onPressed: _saving ? null : _submit,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'يبقى الـSheet مفتوحًا لإدخال المزيد',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-                  ),
-                ],
-              ),
-            ),
+    return RaqimCoverScaffold(
+      coverHeight: 228,
+      backdrop: RaqimBackdropVariant.deep,
+      title: 'إدخال سجل',
+      subtitle: 'حفظ · متون · معاملة',
+      showBack: true,
+      cover: const _RecordEntryCover(),
+      slivers: _slivers(tokens, allowed),
     );
   }
 
-  List<Widget> _fields(BuildContext context, AppTokens tokens) {
+  List<Widget> _slivers(AppTokens tokens, List<RecordEntryKind> allowed) {
+    if (_loading) {
+      return const [
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 200,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+      ];
+    }
+    return [
+      if (_loadError != null) ...[
+        SliverToBoxAdapter(child: _LoadErrorNotice(error: _loadError!)),
+        const SliverToBoxAdapter(child: SizedBox(height: 10)),
+      ],
+      SliverToBoxAdapter(child: _WriteKeysBanner(allowed: allowed)),
+      const SliverToBoxAdapter(child: SizedBox(height: 12)),
+      SliverToBoxAdapter(child: _formCard(tokens, allowed)),
+    ];
+  }
+
+  /// Prototype `.pa-card` (padding 14/12, radius 33.6) carrying the record
+  /// form: kind tabs, student, kind fields, feedback, save and the «stays
+  /// open» note.
+  Widget _formCard(AppTokens tokens, List<RecordEntryKind> allowed) {
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+      borderWidth: 1.5,
+      radius: 33.6,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_units.isNotEmpty) ...[
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: StatusBadge(
+                label: '${_units.length} وحدة',
+                color: tokens.brand,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          // Type: icons only — the label of the selected one appears on the
+          // side. Only the record types the account can write are shown, so
+          // opening the sheet never depends on an unrelated module.
+          IconToggleGroup<RecordEntryKind>(
+            value: _kind,
+            onChanged: _changeKind,
+            options: [
+              if (allowed.contains(RecordEntryKind.memorization))
+                const IconToggleOption(
+                  value: RecordEntryKind.memorization,
+                  icon: Icons.menu_book_outlined,
+                  label: 'حفظ',
+                ),
+              if (allowed.contains(RecordEntryKind.matn))
+                const IconToggleOption(
+                  value: RecordEntryKind.matn,
+                  icon: Icons.format_quote_outlined,
+                  label: 'متون',
+                  color: Color(0xFF7C3AED),
+                ),
+              if (allowed.contains(RecordEntryKind.transaction))
+                const IconToggleOption(
+                  value: RecordEntryKind.transaction,
+                  icon: Icons.payments_outlined,
+                  label: 'معاملة',
+                  color: Color(0xFFF59E0B),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const _FieldLabel('الطالب'),
+          const SizedBox(height: 6),
+          StudentPickerField(
+            label: 'اختر الطالب',
+            selected: _student,
+            onChanged: (s) => setState(() => _student = s),
+          ),
+          const SizedBox(height: 14),
+          ..._fields(tokens),
+          if (_feedback != null) ...[
+            const SizedBox(height: 12),
+            _FeedbackNotice(ok: _feedbackOk, message: _feedback!),
+          ],
+          const SizedBox(height: 16),
+          AppButton(
+            label: _saving ? 'جارٍ الحفظ…' : 'إضافة تسجيل',
+            iconName: RaqimIcons.save,
+            variant: AppButtonVariant.success,
+            loading: _saving,
+            onPressed: _saving ? null : _submit,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'يبقى الـSheet مفتوحًا لإدخال المزيد',
+            textAlign: TextAlign.center,
+            style: RaqimType.styleOf(RaqimType.label, color: tokens.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _fields(AppTokens tokens) {
     switch (_kind) {
       case RecordEntryKind.memorization:
         return [
-          Text(
-            'الصفحة من خريطة الحفظ',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
+          const _FieldLabel('الصفحة من خريطة الحفظ'),
           const SizedBox(height: 6),
           QuranUnitPicker(
             selected: _units,
             onChanged: (units) => setState(() => _units = units),
           ),
           const SizedBox(height: 12),
-          Text(
-            'التقييم',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
+          const _FieldLabel('التقييم', hint: 'الأحدث لكل وحدة هو المعتمد'),
           const SizedBox(height: 6),
           RatingBar(
             levels: kMemorizationRatingLevels,
@@ -348,12 +362,7 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
             onChanged: (v) => setState(() => _rating = v),
           ),
           const SizedBox(height: 12),
-          Text(
-            'المسمِّع (افتراضي: معلم الحلقة)',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
+          const _FieldLabel('المسمِّع (افتراضي: معلم الحلقة)'),
           const SizedBox(height: 6),
           SearchPickerField<AdminTeacherRow>(
             label: 'اختر المسمِّع',
@@ -366,12 +375,7 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
         ];
       case RecordEntryKind.matn:
         return [
-          Text(
-            'المتن',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
+          const _FieldLabel('المتن'),
           const SizedBox(height: 6),
           SearchPickerField<AdminContentItem>(
             label: 'اختر المتن',
@@ -392,12 +396,7 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           ),
           const SizedBox(height: 12),
-          Text(
-            'المعلم',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
+          const _FieldLabel('المعلم'),
           const SizedBox(height: 6),
           SearchPickerField<AdminTeacherRow>(
             label: 'اختر المعلم',
@@ -410,6 +409,8 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
         ];
       case RecordEntryKind.transaction:
         return [
+          const _FieldLabel('نوع المعاملة'),
+          const SizedBox(height: 6),
           IconToggleGroup<String>(
             value: _txType,
             onChanged: (v) => setState(() => _txType = v),
@@ -530,5 +531,227 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
       _feedback = message;
       _feedbackOk = false;
     });
+  }
+}
+
+/// Cover content for `c2-record` (`.pa-cover-inner`):
+/// `cv-badge` + `cv-title` (inline 24px → h1) + `cv-sub`, wrapped in a
+/// non-scrolling view so 320px + text scale 1.3 never overflows.
+class _RecordEntryCover extends StatelessWidget {
+  const _RecordEntryCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            RaqimCoverBadge(iconName: RaqimIcons.edit, label: 'نموذج الإدخال'),
+            SizedBox(height: 8),
+            RaqimCoverTitle(
+              text: 'سجّل تسميعًا أو معاملة',
+              large: true,
+              maxLines: 2,
+            ),
+            RaqimCoverSub(
+              text: 'تظهر الأنواع المسموحة فقط حسب مفاتيح نوع الحلقة.',
+              maxLines: 3,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Prototype `.r-banner` of `c2-record`: 30 px white shield tile, bold title
+/// and the write keys the account's circle allows (derived from [allowed]).
+class _WriteKeysBanner extends StatelessWidget {
+  const _WriteKeysBanner({required this.allowed});
+
+  final List<RecordEntryKind> allowed;
+
+  String get _message => [
+    if (allowed.contains(RecordEntryKind.memorization)) 'حفظ وتسميع ✓',
+    if (allowed.contains(RecordEntryKind.transaction)) 'نقاط ✓',
+    if (allowed.contains(RecordEntryKind.matn))
+      'المتون ✓'
+    else
+      'المتون قراءة فقط',
+  ].join(' · ');
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: ShapeDecoration(
+        color: AppColors.tealTint,
+        shape: RaqimRadii.squircle(25.2),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            alignment: Alignment.center,
+            decoration: ShapeDecoration(
+              color: AppColors.paper,
+              shape: RaqimRadii.squircle(16.8),
+            ),
+            child: const RaqimIcon(
+              RaqimIcons.shieldCheck,
+              size: 16,
+              color: AppColors.teal,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'مفاتيح الكتابة لحلقتك (القرآن الكريم)',
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _message,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: AppColors.textSecondary,
+                  ).copyWith(fontWeight: FontWeight.w500),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Prototype `.pa-label` + `small`: bold ink label with an optional muted
+/// hint, wrapping safely at 320px and text scale 1.3.
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.label, {this.hint});
+
+  final String label;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final hintText = hint;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 2,
+        children: [
+          Text(
+            label,
+            style: RaqimType.styleOf(
+              RaqimType.label,
+              color: AppColors.textPrimary,
+            ).copyWith(fontWeight: FontWeight.w800),
+          ),
+          if (hintText != null)
+            Text(
+              hintText,
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: AppColors.textMuted,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Success / validation feedback box inside the form card.
+class _FeedbackNotice extends StatelessWidget {
+  const _FeedbackNotice({required this.ok, required this.message});
+
+  final bool ok;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = ok ? AppColors.greenDeep : AppColors.danger;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: ShapeDecoration(
+        color: ok ? AppColors.greenTint : AppColors.dangerTint,
+        shape: RaqimRadii.squircle(RaqimRadii.lg),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            ok ? Icons.check_circle_outline : Icons.error_outline,
+            size: RaqimType.iconMd,
+            color: fg,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: fg,
+              ).copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Load failure notice (kept from the old sheet header).
+class _LoadErrorNotice extends StatelessWidget {
+  const _LoadErrorNotice({required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: ShapeDecoration(
+        color: AppColors.dangerTint,
+        shape: RaqimRadii.squircle(RaqimRadii.lg),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.info_outline,
+            size: RaqimType.iconSm,
+            color: AppColors.danger,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'تعذّر تحميل بعض البيانات: $error',
+              style: RaqimType.styleOf(
+                RaqimType.label,
+                color: AppColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

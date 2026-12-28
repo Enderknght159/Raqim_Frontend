@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -1226,68 +1227,71 @@ class _UpdateSampleRow extends StatelessWidget {
   }
 }
 
+/// Prototype import header: `الخطوة N من 5 · <name>` + 5 progress dots
+/// (`.wizard-dots`: done = green, current = teal, upcoming = line).
 class _ImportStepBar extends StatelessWidget {
   const _ImportStepBar({required this.current});
 
   final int current;
 
-  static const _steps = ['الكيان', 'الملف', 'المطابقة', 'التحقق', 'النتيجة'];
+  static const _steps = ['الكيان', 'القالب والملف', 'مطابقة الأعمدة', 'التحقق', 'النتيجة'];
 
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+    final step = current.clamp(1, _steps.length);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < _steps.length; i++)
-          _stepChip(context, tokens, number: i + 1, label: _steps[i]),
-      ],
-    );
-  }
-
-  Widget _stepChip(
-    BuildContext context,
-    AppTokens tokens, {
-    required int number,
-    required String label,
-  }) {
-    final done = number < current;
-    final active = number == current;
-    final fg = active
-        ? tokens.brandText
-        : (done ? tokens.rewardText : tokens.textMuted);
-    final bg = active
-        ? tokens.brandTint
-        : (done ? tokens.reward.withValues(alpha: 0.12) : tokens.surfaceSubtle);
-    return Container(
-      key: ValueKey('wizard-step-$number'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(
-          color: active ? tokens.brand : Colors.transparent,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            done ? Icons.check_circle : Icons.circle_outlined,
-            size: 14,
-            color: fg,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '$number. $label',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: fg,
-              fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'الخطوة $step من 5 · ${_steps[step - 1]}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: tokens.textPrimary,
+                ).copyWith(fontWeight: FontWeight.w800),
+              ),
             ),
-          ),
-        ],
-      ),
+            const SizedBox(width: 8),
+            Text(
+              '$step/5',
+              textDirection: TextDirection.ltr,
+              style: RaqimType.styleOf(
+                RaqimType.caption,
+                color: tokens.info,
+              ).copyWith(fontFeatures: RaqimType.tabularFigures),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          key: const ValueKey('import-step-dots'),
+          children: [
+            for (var i = 0; i < _steps.length; i++) ...[
+              if (i > 0) const SizedBox(width: 6),
+              Expanded(
+                child: Container(
+                  key: ValueKey('wizard-step-${i + 1}'),
+                  height: 6,
+                  decoration: ShapeDecoration(
+                    color: i + 1 < step
+                        ? tokens.brand
+                        : (i + 1 == step
+                              ? tokens.info
+                              : tokens.borderStructural),
+                    shape: const StadiumBorder(),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

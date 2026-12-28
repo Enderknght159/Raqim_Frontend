@@ -130,8 +130,8 @@ void main() {
     expect(find.textContaining('يتم تحديد المسجد تلقائيًا'), findsNothing);
     // Logo image rendered when logoUrl is present.
     expect(find.byType(Image), findsOneWidget);
-    // Password field is present.
-    expect(find.text('كلمة المرور'), findsOneWidget);
+    // Password field is present (cover title + field label).
+    expect(find.text('كلمة المرور'), findsNWidgets(2));
   });
 
   testWidgets('F1 login: hides logo and city gracefully when absent', (
@@ -165,14 +165,14 @@ void main() {
     expect(repo.lookupCalls, 1);
     expect(repo.lastLookupUsername, 'frq-532');
     expect(find.text('جارٍ التعرف على المسجد…'), findsOneWidget);
-    expect(find.text('كلمة المرور'), findsNothing);
+    expect(find.text('كلمة المرور'), findsOneWidget);
     expect(find.text('دخول'), findsNothing);
 
     completer.complete(_sampleLookup);
     await tester.pumpAndSettle();
 
     expect(find.text('جامع الفرقان'), findsOneWidget);
-    expect(find.text('كلمة المرور'), findsOneWidget);
+    expect(find.text('كلمة المرور'), findsNWidgets(2));
     expect(find.text('دخول'), findsOneWidget);
   });
 
@@ -195,7 +195,7 @@ void main() {
     );
     expect(find.byKey(const Key('login-change-username')), findsOneWidget);
     expect(find.text('تغيير اسم المستخدم'), findsOneWidget);
-    expect(find.text('كلمة المرور'), findsNothing);
+    expect(find.text('كلمة المرور'), findsOneWidget);
   });
 
   testWidgets('F1 login: retry after lookup failure recovers', (

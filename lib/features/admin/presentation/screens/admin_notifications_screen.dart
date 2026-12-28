@@ -1,24 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
+import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/date_grouped_list.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
-import '../../../../core/widgets/responsive_page.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../student/domain/models/student_models.dart';
 import '../../../student/domain/transaction_type_style.dart';
 import '../../../student/presentation/widgets/transaction_type_badge.dart';
 import '../../domain/admin_models.dart';
+import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
-/// Admin notifications: mosque-wide writes aggregated per day and per kind
-/// («تسجيل حضور لفلان و54 آخرين») with editable wording (trial-local).
+/// S11 — Admin notifications (prototype `s11-notifs`): mosque-wide writes
+/// aggregated per day and per kind («تسجيل حضور لـ فلان و54 آخرين») under the
+/// deep-green 242 cover, with kind filter chips and an undo for revertible
+/// records.
 class AdminNotificationsScreen extends StatefulWidget {
   const AdminNotificationsScreen({super.key});
 
@@ -28,7 +40,7 @@ class AdminNotificationsScreen extends StatefulWidget {
 }
 
 class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
-  /// Bumped after every undo so the list refetches.
+  /// Bumped after every undo or pull-to-refresh so the list refetches.
   int _revision = 0;
   String? _kindFilter;
 
@@ -44,83 +56,67 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     setState(() => _revision++);
   }
 
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _revision++);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('الإشعارات')),
-      body: AsyncSection<List<AdminNotification>>(
-        cacheKey: 'admin-notifications',
-        revision: _revision,
-        skeleton: const _NotificationsSkeleton(),
-        errorBuilder: (context, retry) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: SectionError(onRetry: retry, message: 'تعذر تحميل الإشعارات'),
+    final profile = adminProfileOf(context);
+    final name = profile?.name.trim() ?? '';
+    return RaqimCoverScaffold(
+      coverHeight: 242,
+      backdrop: RaqimBackdropVariant.deep,
+      title: 'الإشعارات الإدارية',
+      subtitle: 'آخر الكتابات · تجميع يومي',
+      // Pushed detail route: keep the prototype floating bar with a back
+      // button, the staff bell and the account avatar.
+      showBack: true,
+      actions: [
+        const RaqimBarButton(
+          iconName: RaqimIcons.bell,
+          dot: true,
+          tooltip: 'الإشعارات الإدارية',
         ),
-        load: _load,
-        builder: (context, items) {
-          if (items.isEmpty) {
-            return const EmptyState(
-              title: 'لا إشعارات',
-              icon: Icons.notifications_off_outlined,
-              message: 'ستظهر الكتابات الأخيرة هنا',
-            );
-          }
-          final kinds = items.map((n) => n.kind).toSet().toList();
-          final visible = _kindFilter == null
-              ? items
-              : items.where((n) => n.kind == _kindFilter).toList();
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: AppCard(
-                  radius: 20,
-                  color: AppColors.surfaceCard,
-                  borderColor: AppColors.borderStructural,
-                  padding: EdgeInsets.zero,
-                  child: SizedBox(
-                    height: 52,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      children: [
-                        AppChip(
-                          label: 'الكل',
-                          selected: _kindFilter == null,
-                          onTap: () => setState(() => _kindFilter = null),
-                        ),
-                        const SizedBox(width: 8),
-                        for (final k in kinds) ...[
-                          AppChip(
-                            label: adminNotificationKindLabel(k),
-                            selected: _kindFilter == k,
-                            onTap: () => setState(() => _kindFilter = k),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
+        RaqimBarAvatar(
+          label: name.isEmpty ? 'م' : name.substring(0, 1),
+          tooltip: 'حسابي',
+          onTap: () => context.go('/admin/account'),
+        ),
+      ],
+      cover: const _AdminNotifsCover(),
+      onRefresh: _refresh,
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        SliverToBoxAdapter(
+          child: AsyncSection<List<AdminNotification>>(
+            cacheKey: 'admin-notifications',
+            revision: _revision,
+            skeleton: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 36),
+              child: Center(child: AppLoadingView(compact: true)),
+            ),
+            errorBuilder: (context, retry) => Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SectionError(
+                onRetry: retry,
+                message: 'تعذر تحميل الإشعارات',
               ),
-              Expanded(
-                child: ResponsivePage(
-                  maxWidth: 800,
-                  child: DateGroupedList<AdminNotification>(
-                    items: visible,
-                    dateOf: (n) => n.when,
-                    itemBuilder: (context, n) => _row(context, n),
-                  ),
-                ),
+            ),
+            load: _load,
+            builder: (context, items) => RaqimReveal(
+              index: 0,
+              child: _NotificationsBody(
+                items: items,
+                kindFilter: _kindFilter,
+                onFilter: (kind) => setState(() => _kindFilter = kind),
+                rowBuilder: _row,
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -141,21 +137,27 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
             Tooltip(
               message: kind,
               triggerMode: TooltipTriggerMode.longPress,
-              child: IconTile(icon: icon, color: color, size: 36, iconSize: 18),
+              child: IconTile(
+                icon: icon,
+                color: color,
+                size: 42,
+                iconSize: 20,
+                borderRadius: 16,
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     _title(n),
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: RaqimType.styleOf(
                       RaqimType.bodySm,
                       color: AppColors.textPrimary,
-                    ).copyWith(fontWeight: FontWeight.w700),
+                    ).copyWith(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -164,8 +166,11 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                     textAlign: TextAlign.end,
                     style: RaqimType.styleOf(
                       RaqimType.caption,
-                      color: AppColors.textSecondary,
-                    ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                      color: AppColors.textMuted,
+                    ).copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: RaqimType.tabularFigures,
+                    ),
                   ),
                   if (tx != null) ...[
                     const SizedBox(height: 6),
@@ -188,31 +193,32 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                 ],
               ),
             ),
-            if (n.recordId != null)
-              IconButton(
-                tooltip: 'تراجع عن السجل',
-                icon: const Icon(Icons.undo, size: 20),
-                color: AppColors.danger,
-                onPressed: () => _revert(n),
-              ),
+            if (n.recordId != null) ...[
+              const SizedBox(width: 8),
+              _UndoButton(onTap: () => _revert(n)),
+            ],
           ],
         ),
       ),
     );
   }
 
-  /// The kind is already carried by the leading icon (and its tooltip), so the
-  /// row itself only names the person and how many others share the write.
+  /// Prototype wording: «تسجيل حضور لـ أحمد و4 آخرين» — the kind, the first
+  /// person and how many others share the write on the same day.
   String _title(AdminNotification n) {
-    if (n.extraCount == 0) return n.firstName;
-    return '${n.firstName} و${n.extraCount} آخرين';
+    final kind = _kindLabel(n);
+    if (n.extraCount == 0) return '$kind لـ ${n.firstName}';
+    return '$kind لـ ${n.firstName} و${n.extraCount} آخرين';
   }
 
   /// Identity accent per kind; [IconTile] maps each to its opaque tint pair
   /// (greenDeep → greenTint, amber → amberTint/rewardText, teal → tealTint).
   (IconData, Color) _style(String kind) => switch (kind) {
     'Attendance' => (Icons.schedule, AppColors.amber),
-    'Memorization' => (Icons.menu_book, AppColors.greenDeep),
+    'Memorization' || 'QuranMemorization' => (
+      Icons.menu_book,
+      AppColors.greenDeep,
+    ),
     'Transaction' => (Icons.payments_outlined, AppColors.amber),
     _ => (Icons.edit_note, AppColors.teal),
   };
@@ -261,25 +267,177 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
   }
 }
 
-/// Rough shape of the kind chips and the first notification rows.
-class _NotificationsSkeleton extends StatelessWidget {
-  const _NotificationsSkeleton();
+/// Cover content for `s11-notifs` (242 tall, `deep`, no character).
+class _AdminNotifsCover extends StatelessWidget {
+  const _AdminNotifsCover();
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SectionSkeleton(height: 40, lines: 1, showCard: false),
-          SizedBox(height: 12),
-          SectionSkeleton(height: 44, lines: 1),
-          SizedBox(height: 8),
-          SectionSkeleton(height: 44, lines: 1),
-          SizedBox(height: 8),
-          SectionSkeleton(height: 44, lines: 1),
-        ],
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: const [
+            RaqimCoverBadge(
+              iconName: RaqimIcons.bell,
+              label: 'جرس الإدارة · auditView',
+            ),
+            SizedBox(height: 8),
+            RaqimCoverTitle(
+              text: 'آخر ما كُتب اليوم',
+              large: true,
+              maxLines: 2,
+            ),
+            SizedBox(height: 3),
+            RaqimCoverSub(
+              text:
+                  'كتابات متشابهة في اليوم نفسه تُجمع في إشعار واحد — ويمكن التراجع عن السجلات القابلة للحذف.',
+              maxLines: 2,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Kind filter chips (prototype `pa-chip-row`) + the day-grouped rows or the
+/// empty state.
+class _NotificationsBody extends StatelessWidget {
+  const _NotificationsBody({
+    required this.items,
+    required this.kindFilter,
+    required this.onFilter,
+    required this.rowBuilder,
+  });
+
+  final List<AdminNotification> items;
+  final String? kindFilter;
+  final ValueChanged<String?> onFilter;
+  final Widget Function(BuildContext context, AdminNotification item)
+  rowBuilder;
+
+  /// Short prototype chip labels; unknown kinds keep the backend label.
+  static String _filterLabel(String kind) => switch (kind) {
+    'Attendance' => 'حضور',
+    'Memorization' || 'QuranMemorization' => 'حفظ',
+    'Transaction' => 'معاملات',
+    'Recitation' => 'تلاوة',
+    'MatnRecitation' || 'Matn' => 'متون',
+    'TajweedRating' => 'تجويد',
+    'RecitationTest' => 'اختبار تلاوة',
+    'ExamSubmission' || 'Exam' => 'امتحانات',
+    'Certificate' || 'QuranCertificate' => 'شهادات',
+    'Level' => 'مستويات',
+    'Subject' => 'مواد',
+    _ => adminNotificationKindLabel(kind),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final kinds = items.map((n) => n.kind).toSet().toList();
+    final active = kindFilter != null && kinds.contains(kindFilter)
+        ? kindFilter
+        : null;
+    final visible = active == null
+        ? items
+        : items.where((n) => n.kind == active).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            AppChip(
+              label: 'الكل',
+              selected: active == null,
+              tone: active == null ? ChipTone.teal : ChipTone.neutral,
+              onTap: () => onFilter(null),
+            ),
+            for (final k in kinds)
+              AppChip(
+                label: _filterLabel(k),
+                selected: active == k,
+                tone: active == k ? ChipTone.teal : ChipTone.neutral,
+                onTap: () => onFilter(k),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (visible.isEmpty)
+          const EmptyState(
+            title: 'لا إشعارات — ستظهر الكتابات الأخيرة هنا',
+            icon: Icons.notifications_off_outlined,
+            message:
+                'كلما أضاف المعلمون أو المشرفون سجلات جديدة، تُجمع هنا لتتمكن من متابعةها والتراجع عنها.',
+          )
+        else
+          DateGroupedList<AdminNotification>(
+            items: visible,
+            dateOf: (n) => n.when,
+            horizontalPadding: 0,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemBuilder: rowBuilder,
+          ),
+      ],
+    );
+  }
+}
+
+/// Ghost undo button (`.r-btn--sm.r-btn--ghost`): paper fill, 2px line3
+/// border, teal icon + label «تراجع».
+class _UndoButton extends StatelessWidget {
+  const _UndoButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.sm,
+      side: const BorderSide(color: AppColors.line3, width: 2),
+    );
+    return Tooltip(
+      message: 'تراجع عن السجل',
+      child: Material(
+        color: AppColors.paper,
+        shape: shape,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const RaqimIcon(
+                    RaqimIcons.undo,
+                    size: 16,
+                    color: AppColors.teal,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'تراجع',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.buttonSm,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

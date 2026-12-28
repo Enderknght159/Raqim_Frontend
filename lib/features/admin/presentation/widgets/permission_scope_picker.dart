@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../domain/admin_models.dart';
@@ -123,7 +124,10 @@ class _ScopePickerSheetState<T> extends State<_ScopePickerSheet<T>> {
                 const SizedBox(height: 6),
                 Text(
                   widget.description,
-                  style: TextStyle(color: tokens.textMuted, fontSize: 13),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textMuted,
+                  ),
                 ),
                 const SizedBox(height: 12),
                 FutureBuilder<
@@ -246,7 +250,10 @@ class _ScopePickerSheetState<T> extends State<_ScopePickerSheet<T>> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
               'لا توجد خيارات متاحة.',
-              style: TextStyle(color: tokens.textMuted, fontSize: 12),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: tokens.textMuted,
+              ),
             ),
           ),
       ],

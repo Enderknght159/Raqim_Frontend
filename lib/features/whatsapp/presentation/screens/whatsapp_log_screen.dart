@@ -8,11 +8,17 @@ import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/utils/date_time_utils.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/app_chip.dart';
+import 'package:raqim/core/widgets/app_loading.dart';
+import 'package:raqim/core/widgets/connectivity_banner.dart';
 import 'package:raqim/core/widgets/date_grouped_list.dart';
 import 'package:raqim/core/widgets/empty_state.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
+import 'package:raqim/core/widgets/raqim_cover_character.dart';
+import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
-import 'package:raqim/core/widgets/responsive_page.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_models.dart';
@@ -53,6 +59,9 @@ _StatusStyle _statusStyle(String status) {
   };
 }
 
+/// Detail route of the prototype `d9-messages` hub: the final-state send log
+/// under the shared 240 deep-green cover, with the status counts, filter
+/// chips and day-grouped rows in the sheet.
 class WhatsAppLogScreen extends StatefulWidget {
   const WhatsAppLogScreen({super.key});
 
@@ -81,9 +90,7 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.danger,
-            ),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
             child: const Text('مسح'),
           ),
         ],
@@ -98,46 +105,129 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
       ..showSnackBar(const SnackBar(content: Text('تم مسح السجل')));
   }
 
+  /// Shared `d9-messages` cover frame: loading, empty and loaded states all
+  /// render inside the same scaffold so the cover never flickers away.
+  Widget _frame(List<Widget> slivers) {
+    return RaqimCoverScaffold(
+      coverHeight: 240,
+      backdrop: RaqimBackdropVariant.deep,
+      showBack: true,
+      title: 'سجل واتساب',
+      subtitle: 'إرسال يدوي عبر wa.me — لا إرسال تلقائي',
+      actions: [
+        RaqimBarButton(
+          iconName: RaqimIcons.clock,
+          tooltip: 'الطابور',
+          onTap: () => context.push('/admin/whatsapp-queue'),
+        ),
+        RaqimBarButton(
+          iconName: RaqimIcons.trash,
+          tooltip: 'مسح السجل',
+          onTap: _clear,
+        ),
+      ],
+      cover: const _LogCover(),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        ...slivers,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('سجل واتساب'),
-        actions: [
-          IconButton(
-            tooltip: 'الطابور',
-            onPressed: () => context.push('/admin/whatsapp-queue'),
-            icon: const RaqimIcon(RaqimIcons.clock),
+    return FutureBuilder<List<WhatsAppLogEntry>>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return _frame(const [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 36),
+                child: Center(child: AppLoadingView(compact: true)),
+              ),
+            ),
+          ]);
+        }
+        final entries = snapshot.data ?? const <WhatsAppLogEntry>[];
+        if (entries.isEmpty) {
+          return _frame(const [
+            SliverToBoxAdapter(
+              child: EmptyState(
+                title: 'السجل فارغ',
+                message: 'ستظهر النتائج بعد الإرسال.',
+                iconName: RaqimIcons.receipt,
+              ),
+            ),
+          ]);
+        }
+        return _frame([
+          SliverToBoxAdapter(
+            child: _LogBody(
+              entries: entries,
+              filter: _filter,
+              onFilter: (value) => setState(() => _filter = value),
+            ),
           ),
-          IconButton(
-            tooltip: 'مسح السجل',
-            onPressed: _clear,
-            icon: const RaqimIcon(RaqimIcons.trash),
+        ]);
+      },
+    );
+  }
+}
+
+/// Cover content for `d9-messages` (shared with the queue/settings detail
+/// routes): chat badge, «مركز الرسائل» title, subtitle and the pointing
+/// character (`point` · `bob slow`, xs slot).
+class _LogCover extends StatelessWidget {
+  const _LogCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: const [
+                  RaqimCoverBadge(
+                    iconName: RaqimIcons.chat,
+                    label: 'رسائل الجلسة والدورة',
+                  ),
+                  SizedBox(height: 8),
+                  RaqimCoverTitle(
+                    text: 'مركز الرسائل',
+                    large: true,
+                    maxLines: 2,
+                  ),
+                  RaqimCoverSub(
+                    text:
+                        'جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.',
+                    maxLines: 3,
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: FutureBuilder<List<WhatsAppLogEntry>>(
-        future: _future,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final entries = snapshot.data ?? const <WhatsAppLogEntry>[];
-          if (entries.isEmpty) {
-            return const EmptyState(
-              title: 'السجل فارغ',
-              message: 'ستظهر النتائج بعد الإرسال.',
-              iconName: RaqimIcons.receipt,
-            );
-          }
-          return _LogBody(
-            entries: entries,
-            filter: _filter,
-            onFilter: (value) => setState(() => _filter = value),
-          );
-        },
-      ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.point,
+          size: RaqimCoverCharSize.xs,
+          motion: RaqimCharacterMotion.bob,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
     );
   }
 }
@@ -171,64 +261,64 @@ class _LogBody extends StatelessWidget {
         : entries.where((entry) => entry.status == filter).toList();
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ResponsivePage(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  for (final status in statuses) ...[
-                    if (status != statuses.first) const SizedBox(width: 8),
-                    Expanded(
-                      child: _CountTile(
-                        status: status,
-                        count: counts[status] ?? 0,
-                        selected: filter == status,
-                        onTap: () => onFilter(filter == status ? null : status),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _filterChip(label: 'الكل', value: null),
-                  for (final status in statuses)
-                    _filterChip(
-                      label: _statusStyle(status).label,
-                      value: status,
-                    ),
-                ],
-              ),
-            ],
+        Text(
+          'سجل الإرسال — الحالات النهائية فقط',
+          style: RaqimType.styleOf(
+            RaqimType.caption,
+            color: AppColors.textSecondary,
           ),
         ),
-        const SizedBox(height: 4),
-        Expanded(
-          child: visible.isEmpty
-              ? Center(
-                  child: Text(
-                    'لا نتائج',
-                    style: RaqimType.styleOf(
-                      RaqimType.bodySm,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                )
-              : ResponsivePage(
-                  maxWidth: 1200,
-                  child: DateGroupedList<WhatsAppLogEntry>(
-                    items: visible,
-                    dateOf: (entry) => entry.at,
-                    itemBuilder: (context, entry) => _LogRow(entry: entry),
-                  ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            for (final status in statuses) ...[
+              if (status != statuses.first) const SizedBox(width: 8),
+              Expanded(
+                child: _CountTile(
+                  status: status,
+                  count: counts[status] ?? 0,
+                  selected: filter == status,
+                  onTap: () => onFilter(filter == status ? null : status),
                 ),
+              ),
+            ],
+          ],
         ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _filterChip(label: 'الكل', value: null),
+            for (final status in statuses)
+              _filterChip(label: _statusStyle(status).label, value: status),
+          ],
+        ),
+        const SizedBox(height: 4),
+        if (visible.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 28),
+            child: Center(
+              child: Text(
+                'لا نتائج',
+                style: RaqimType.styleOf(
+                  RaqimType.bodySm,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ),
+          )
+        else
+          DateGroupedList<WhatsAppLogEntry>(
+            items: visible,
+            dateOf: (entry) => entry.at,
+            horizontalPadding: 0,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemBuilder: (context, entry) => _LogRow(entry: entry),
+          ),
       ],
     );
   }

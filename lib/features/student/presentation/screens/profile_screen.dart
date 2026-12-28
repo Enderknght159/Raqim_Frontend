@@ -99,22 +99,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
     final name = profile?.name.trim() ?? '';
-    final letter = name.isEmpty ? '?' : name.characters.first;
+    final letter = name.isEmpty ? 'ع' : name.characters.first;
     return RaqimCoverScaffold(
       coverHeight: 252,
       backdrop: RaqimBackdropVariant.deep,
-      title: '?????',
+      title: 'الملف',
       actions: [
         const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.bell,
           dot: true,
-          tooltip: '?????????',
+          tooltip: 'الإشعارات',
           onTap: () => context.push('/my-progress/notifications'),
         ),
         RaqimBarAvatar(
           label: letter,
-          tooltip: '????? ??????',
+          tooltip: 'الملف الشخصي',
           onTap: () => context.go('/my-progress/profile'),
         ),
       ],
@@ -818,7 +818,7 @@ class _ProfileCover extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      RaqimCoverTitle(text: '????? ??????', large: true),
+                      RaqimCoverTitle(text: 'الملف الشخصي', large: true),
                     ],
                   )
                 : Row(
@@ -889,7 +889,7 @@ class _ProfileCover extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: 6),
-                            RaqimCoverBadge(label: '??? ????: $lastSeen'),
+                            RaqimCoverBadge(label: 'آخر ظهور: $lastSeen'),
                           ],
                         ),
                       ),
@@ -902,7 +902,7 @@ class _ProfileCover extends StatelessWidget {
           size: RaqimCoverCharSize.xs,
           motion: RaqimCharacterMotion.sway,
           slow: true,
-          semanticLabel: '????? ????',
+          semanticLabel: 'شخصية رقيم',
         ),
       ],
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../shared/permissions.dart';
@@ -241,9 +243,10 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
           children: [
             Text(
               _isEdit ? 'تعديل الحلقة' : 'حلقة جديدة',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              style: RaqimType.styleOf(
+                RaqimType.h3,
+                color: tokens.textPrimary,
+              ),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -255,9 +258,11 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
             ),
             const SizedBox(height: 12),
             if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(child: CircularProgressIndicator()),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 20),
+                child: Center(
+                  child: CircularProgressIndicator(color: tokens.brand),
+                ),
               )
             else ...[
               DropdownButtonFormField<int>(
@@ -289,8 +294,10 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
                       Expanded(
                         child: Text(
                           'لا أنواع حلقات بعد — أضف نوعًا أولًا.',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: tokens.dangerText),
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: tokens.dangerText,
+                          ),
                         ),
                       ),
                       if (canEdit)
@@ -304,16 +311,18 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
               const SizedBox(height: 12),
               InkWell(
                 onTap: canEdit ? _pickTeacher : null,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                borderRadius: BorderRadius.circular(RaqimRadii.md),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 52),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 8,
                   ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: tokens.borderStructural),
+                  decoration: ShapeDecoration(
+                    shape: RaqimRadii.squircle(
+                      RaqimRadii.md,
+                      side: BorderSide(color: tokens.borderStructural),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -330,15 +339,15 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
                               : _teacherName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(
-                                fontWeight: _teacherName.isEmpty
-                                    ? FontWeight.w400
-                                    : FontWeight.w700,
-                                color: _teacherName.isEmpty
-                                    ? tokens.textMuted
-                                    : tokens.textPrimary,
-                              ),
+                          style: _teacherName.isEmpty
+                              ? RaqimType.styleOf(
+                                  RaqimType.body,
+                                  color: tokens.textMuted,
+                                )
+                              : RaqimType.styleOf(
+                                  RaqimType.body,
+                                  color: tokens.textPrimary,
+                                ).copyWith(fontWeight: FontWeight.w700),
                         ),
                       ),
                       Icon(Icons.expand_more, color: tokens.textSecondary),
@@ -361,9 +370,10 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
                 const SizedBox(height: 6),
                 Text(
                   _error,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.dangerText,
+                  ),
                 ),
               ],
               const SizedBox(height: 16),

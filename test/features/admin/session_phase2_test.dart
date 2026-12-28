@@ -142,6 +142,9 @@ void main() {
     expect(find.text('لا صلاحية للحضور'), findsOneWidget);
     expect(find.text('يمكنك الاطلاع على سجلات الجلسة فقط'), findsOneWidget);
     expect(find.text('ملخص السجلات'), findsOneWidget);
+
+    // The 272 cover puts the records card below the 600px fold; scroll to it.
+    await _revealInCover(tester, find.text('سجلات الجلسة'));
     expect(find.text('سجلات الجلسة'), findsOneWidget);
     expect(find.text('بدر'), findsWidgets);
 
@@ -356,6 +359,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository, auth: cubit));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-member-1')),
+    );
     await tester.longPress(find.byKey(const ValueKey('session-member-1')));
     await tester.pumpAndSettle();
 
@@ -375,10 +382,17 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-member-1')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-member-1')));
     await tester.pumpAndSettle();
     expect(find.text('1 محدد'), findsOneWidget);
 
+    // Scrolling down hides the selection bar; nudge back up to tap it.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 90));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('رسالة'));
     await tester.pumpAndSettle();
     expect(find.byType(StudentPhonesSheet), findsOneWidget);
@@ -479,6 +493,10 @@ void main() {
     expect(find.byKey(const ValueKey('session-member-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('session-member-1')), findsNothing);
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-member-2')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-member-2')));
     await tester.pumpAndSettle();
     expect(find.text('1 محدد'), findsOneWidget);
@@ -515,9 +533,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
     // More than the six preview rows, so the sheet entry stays reachable
-    // while selecting.
-    await tester.ensureVisible(find.text('عرض الكل (8)'));
-    await tester.pumpAndSettle();
+    // while selecting. Scroll it into a tappable band: ensureVisible would
+    // park it under the floating app bar.
+    await _revealInCover(tester, find.text('عرض الكل (8)'));
     await tester.tap(find.text('عرض الكل (8)'));
     await tester.pumpAndSettle();
 
@@ -582,6 +600,31 @@ void main() {
     expect(find.text('0 محدد'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+}
+
+/// Scrolls the cover's [CustomScrollView] until [finder] sits in a band clear
+/// of the floating app bar (top) and the bottom selection bar, so taps land on
+/// the target itself instead of under an overlay.
+Future<void> _revealInCover(WidgetTester tester, Finder finder) async {
+  const low = 140.0;
+  const high = 420.0;
+  for (var pass = 0; pass < 12; pass++) {
+    double step;
+    if (finder.evaluate().isEmpty) {
+      step = -220;
+    } else {
+      final rect = tester.getRect(finder);
+      if (rect.top >= low && rect.bottom <= high) return;
+      final delta = rect.center.dy - ((low + high) / 2);
+      if (delta.abs() < 1) return;
+      final clamped = delta < -220
+          ? -220.0
+          : (delta > 220 ? 220.0 : delta);
+      step = -clamped;
+    }
+    await tester.drag(find.byType(CustomScrollView), Offset(0, step));
+    await tester.pumpAndSettle();
+  }
 }
 
 AdminSessionRecord _record({

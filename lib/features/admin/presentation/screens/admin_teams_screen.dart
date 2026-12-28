@@ -1,24 +1,39 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/connectivity_banner.dart';
+import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_cover_character.dart';
+import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
-import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
+import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
-import '../../../../shared/permissions.dart';
 import '../admin_shell.dart';
 import '../widgets/course_metrics_panel.dart';
 import '../widgets/team_manager_sheet.dart';
-import 'package:raqim/core/widgets/adaptive_sheet.dart';
 
 /// E8 — Teams & teachers (unified card): teams · teachers · team types.
 /// Tapping a team opens its student preview with bulk add/remove
 /// (multi-select like messaging apps, or search/barcode).
+///
+/// Pushed from the «الطلاب والحلقات» destination (prototype `d5-students`
+/// teams segment), so it wears the `RaqimCoverScaffold` frame: green cover
+/// 260 with the prototype hello text, chips and the waving character, a back
+/// bar, and the rounded sheet holding the three sections.
 class AdminTeamsScreen extends StatefulWidget {
   const AdminTeamsScreen({super.key});
 
@@ -53,130 +68,174 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
     setState(() => _revision++);
   }
 
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    setState(() => _revision++);
+  }
+
+  /// Shared `d5-students` frame: green cover 260, back bar with the add-team
+  /// action, waving `wave-hi` bob character and the page slivers.
+  Widget _frame({
+    required List<Widget> slivers,
+    required bool canEdit,
+  }) {
+    return RaqimCoverScaffold(
+      coverHeight: 260,
+      backdrop: RaqimBackdropVariant.green,
+      showBack: true,
+      title: 'الحلقات والمعلمون',
+      actions: [
+        if (canEdit)
+          _AddTeamBarButton(
+            key: const Key('legacy-add-team'),
+            tooltip: _addingTeam ? 'جارٍ تجهيز النموذج…' : 'إضافة حلقة',
+            onTap: _addingTeam ? null : _addTeam,
+          ),
+      ],
+      onRefresh: _refresh,
+      cover: const _TeamsCover(),
+      slivers: [
+        const SliverToBoxAdapter(child: ConnectivityBanner()),
+        ...slivers,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canEdit = canEditModule(context, 'teams');
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الحلقات والمعلمون'),
-        actions: [
-          if (canEdit)
-            IconButton(
-              key: const Key('legacy-add-team'),
-              tooltip: _addingTeam ? 'جارٍ تجهيز النموذج…' : 'إضافة حلقة',
-              icon: const Icon(Icons.add_home_outlined),
-              onPressed: _addingTeam ? null : _addTeam,
-            ),
-        ],
-      ),
-      body: ResponsivePage(
-        maxWidth: 1100,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return _frame(
+      canEdit: canEdit,
+      slivers: _sectionSlivers(context, tokens, canEdit),
+    );
+  }
+
+  List<Widget> _sectionSlivers(
+    BuildContext context,
+    AppTokens tokens,
+    bool canEdit,
+  ) {
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!canEdit) ...[
-              Row(
-                key: const Key('legacy-teams-readonly'),
-                children: [
-                  Icon(
-                    Icons.lock_outline,
-                    size: 16,
-                    color: Theme.of(context).extension<AppTokens>()!.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'وضع العرض فقط — لا صلاحية لتعديل الحلقات.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(
-                          context,
-                        ).extension<AppTokens>()!.textMuted,
+            if (!canEdit)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  key: const Key('legacy-teams-readonly'),
+                  children: [
+                    Icon(Icons.lock_outline, size: 16, color: tokens.textMuted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'وضع العرض فقط — لا صلاحية لتعديل الحلقات.',
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
+                          color: tokens.textMuted,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-            ],
             const SectionHeader(icon: Icons.hub_outlined, title: 'الحلقات'),
             const SizedBox(height: 8),
-            AsyncSection<List<AdminTeamRow>>(
-              cacheKey: 'admin-teams',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              skeleton: const SectionSkeleton(height: 44, lines: 1),
-              errorBuilder: (context, retry) =>
-                  SectionError(onRetry: retry, message: 'تعذر تحميل الحلقات'),
-              load: () => AdminRepositoryScope.of(context).teams(),
-              builder: (context, teams) => ResponsiveGrid(
-                minItemWidth: 340,
-                maxColumns: 2,
-                children: [for (final t in teams) _teamTile(context, t)],
+            RaqimReveal(
+              index: 0,
+              child: AsyncSection<List<AdminTeamRow>>(
+                cacheKey: 'admin-teams',
+                cacheTtl: const Duration(seconds: 15),
+                revision: _revision,
+                skeleton: const SectionSkeleton(height: 44, lines: 1),
+                errorBuilder: (context, retry) =>
+                    SectionError(onRetry: retry, message: 'تعذر تحميل الحلقات'),
+                load: () => AdminRepositoryScope.of(context).teams(),
+                builder: (context, teams) => ResponsiveGrid(
+                  minItemWidth: 340,
+                  maxColumns: 2,
+                  children: [for (final t in teams) _teamTile(context, t)],
+                ),
               ),
             ),
             const SizedBox(height: 16),
             const SectionHeader(icon: Icons.school_outlined, title: 'المعلمون'),
             const SizedBox(height: 8),
-            AsyncSection<List<AdminTeacherRow>>(
-              cacheKey: 'admin-teams-teachers',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 60),
-              skeleton: const SectionSkeleton(height: 44, lines: 1),
-              errorBuilder: (context, retry) =>
-                  SectionError(onRetry: retry, message: 'تعذر تحميل المعلمين'),
-              load: () => AdminRepositoryScope.of(context).teachers(),
-              builder: (context, teachers) => teachers.isEmpty
-                  ? Text(
-                      'لا معلمون',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    )
-                  : ResponsiveGrid(
-                      minItemWidth: 340,
-                      maxColumns: 2,
-                      children: [
-                        for (final t in teachers) _teacherTile(context, t),
-                      ],
-                    ),
+            RaqimReveal(
+              index: 1,
+              child: AsyncSection<List<AdminTeacherRow>>(
+                cacheKey: 'admin-teams-teachers',
+                cacheTtl: const Duration(seconds: 15),
+                revision: _revision,
+                delay: const Duration(milliseconds: 60),
+                skeleton: const SectionSkeleton(height: 44, lines: 1),
+                errorBuilder: (context, retry) =>
+                    SectionError(onRetry: retry, message: 'تعذر تحميل المعلمين'),
+                load: () => AdminRepositoryScope.of(context).teachers(),
+                builder: (context, teachers) => teachers.isEmpty
+                    ? Text(
+                        'لا معلمون',
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
+                          color: tokens.textSecondary,
+                        ),
+                      )
+                    : ResponsiveGrid(
+                        minItemWidth: 340,
+                        maxColumns: 2,
+                        children: [
+                          for (final t in teachers) _teacherTile(context, t),
+                        ],
+                      ),
+              ),
             ),
             const SizedBox(height: 16),
-            SectionHeader(
-              icon: Icons.category_outlined,
-              title: 'أنواع الحلقات',
-              trailing: canEdit
-                  ? TextButton.icon(
-                      key: const Key('legacy-add-type'),
-                      onPressed: _addType,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('إضافة'),
-                    )
-                  : null,
+            RaqimReveal(
+              index: 2,
+              child: SectionHeader(
+                icon: Icons.category_outlined,
+                title: 'أنواع الحلقات',
+                trailing: canEdit
+                    ? TextButton.icon(
+                        key: const Key('legacy-add-type'),
+                        onPressed: _addType,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('إضافة'),
+                      )
+                    : null,
+              ),
             ),
             const SizedBox(height: 8),
-            AsyncSection<List<AdminContentItem>>(
-              cacheKey: 'admin-teams-types',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              delay: const Duration(milliseconds: 120),
-              skeleton: const SectionSkeleton(height: 40, lines: 1),
-              errorBuilder: (context, retry) => SectionError(
-                onRetry: retry,
-                message: 'تعذر تحميل أنواع الحلقات',
-              ),
-              load: () => AdminRepositoryScope.of(context).teamTypes(),
-              builder: (context, types) => Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final ty in types)
-                    _typeChip(context, ty, canEdit: canEdit),
-                ],
+            RaqimReveal(
+              index: 3,
+              child: AsyncSection<List<AdminContentItem>>(
+                cacheKey: 'admin-teams-types',
+                cacheTtl: const Duration(seconds: 15),
+                revision: _revision,
+                delay: const Duration(milliseconds: 120),
+                skeleton: const SectionSkeleton(height: 40, lines: 1),
+                errorBuilder: (context, retry) => SectionError(
+                  onRetry: retry,
+                  message: 'تعذر تحميل أنواع الحلقات',
+                ),
+                load: () => AdminRepositoryScope.of(context).teamTypes(),
+                builder: (context, types) => Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final ty in types)
+                      _typeChip(context, ty, canEdit: canEdit),
+                  ],
+                ),
               ),
             ),
+            const SizedBox(height: 8),
           ],
         ),
       ),
-    );
+    ];
   }
 
   /// Team-type chip. Deletion is a teams write and is never offered for a
@@ -192,17 +251,22 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       alignment: Alignment.center,
       constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.infoLight),
+      decoration: ShapeDecoration(
         color: tokens.infoTint,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.sm,
+          side: BorderSide(color: tokens.infoLight),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
             ty.name,
-            style: TextStyle(color: tokens.info, fontWeight: FontWeight.w700),
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: tokens.info,
+            ).copyWith(fontWeight: FontWeight.w700),
           ),
           if (deletable) ...[
             const SizedBox(width: 6),
@@ -225,7 +289,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       triggerMode: TooltipTriggerMode.longPress,
       child: InkWell(
         key: Key('legacy-type-delete-${ty.id}'),
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        borderRadius: BorderRadius.circular(RaqimRadii.sm),
         onTap: () => _deleteType(ty),
         child: chip,
       ),
@@ -297,22 +361,25 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
         children: [
           CircleAvatar(
             radius: 18,
-            backgroundColor: tokens.accentMatn.withValues(alpha: 0.15),
+            backgroundColor: tokens.infoTint,
             child: Text(
               t.name.characters.first,
-              style: TextStyle(
-                color: tokens.accentMatn,
-                fontWeight: FontWeight.w800,
-              ),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: tokens.info,
+              ).copyWith(fontWeight: FontWeight.w800),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               t.name,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: RaqimType.styleOf(
+                RaqimType.bodyLg,
+                color: tokens.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           IconCount(
@@ -329,6 +396,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
 
   Widget _teamTile(BuildContext context, AdminTeamRow t) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final teacher = t.teacherName.isEmpty ? 'بلا معلم' : t.teacherName;
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: () => _openTeam(context, t),
@@ -346,15 +414,21 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
               children: [
                 Text(
                   t.name,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodyLg,
+                    color: tokens.textPrimary,
+                  ).copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  '${t.typeName} · ${t.teacherName.isEmpty ? 'بلا معلم' : t.teacherName}',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  '${t.typeName} · $teacher',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -413,7 +487,10 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                 children: [
                   Text(
                     'حلقة جديدة',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: RaqimType.styleOf(
+                      RaqimType.h3,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextField(
@@ -443,7 +520,8 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         'أضف نوع حلقة أولًا — لا تُنشأ حلقة بلا نوع.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        style: RaqimType.styleOf(
+                          RaqimType.bodySm,
                           color: Theme.of(context).colorScheme.error,
                         ),
                       ),
@@ -466,14 +544,14 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                         setSheetState(() => teacherName = '');
                       }
                     },
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(RaqimRadii.md),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 14,
                       ),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(RaqimRadii.md),
                         border: Border.all(
                           color: Theme.of(context).colorScheme.outline,
                         ),
@@ -511,9 +589,9 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                     const SizedBox(height: 10),
                     Text(
                       error,
-                      style: TextStyle(
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
                         color: Theme.of(context).colorScheme.error,
-                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -596,7 +674,10 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
             children: [
               Text(
                 'نوع حلقة جديد',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: RaqimType.styleOf(
+                  RaqimType.h3,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -607,9 +688,9 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                 const SizedBox(height: 10),
                 Text(
                   error,
-                  style: TextStyle(
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
                     color: Theme.of(context).colorScheme.error,
-                    fontSize: 12,
                   ),
                 ),
               ],
@@ -650,5 +731,128 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
     );
     if (!mounted) return;
     _reload();
+  }
+}
+
+/// Cover for `/admin/teams` following the prototype `d5-students` teams
+/// visual: kicker + title, the two chips and the waving `wave-hi` character
+/// bobbing at the bottom start. Scrolls internally so nothing overflows on
+/// 320 px / 1.3 text scale.
+class _TeamsCover extends StatelessWidget {
+  const _TeamsCover();
+
+  @override
+  Widget build(BuildContext context) {
+    final topInset = MediaQuery.paddingOf(context).top;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const RaqimCoverHello(
+                    kicker: 'إدارة الحلقات',
+                    kickerIcon: RaqimIcons.users,
+                    title: 'الحلقات',
+                    subtitle: 'إدارة كاملة للحلقات وأنواعها ومعلميها.',
+                  ),
+                  const RaqimCoverChips(
+                    children: [
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.layers,
+                        label: 'نوع الحلقة إلزامي',
+                      ),
+                      RaqimCoverChip(
+                        iconName: RaqimIcons.teacher,
+                        label: 'المعلم اختياري',
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.waveHi,
+          motion: RaqimCharacterMotion.bob,
+          semanticLabel: 'شخصية رقيم',
+        ),
+      ],
+    );
+  }
+}
+
+/// `.ab-btn` add-team action that keeps the legacy `add_home_outlined` icon
+/// and key expected by the existing admin tests while wearing the cover bar
+/// button styling (40×40 squircle, white on cover → paper/ink when solid).
+class _AddTeamBarButton extends StatelessWidget {
+  const _AddTeamBarButton({
+    super.key,
+    required this.tooltip,
+    this.onTap,
+  });
+
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = (RaqimCoverBarState.maybeOf(context)?.solid ?? 0).clamp(
+      0.0,
+      1.0,
+    );
+    final background = Color.lerp(
+      Colors.white.withValues(alpha: 0.16),
+      AppColors.paper,
+      s,
+    )!;
+    final border = Color.lerp(
+      Colors.white.withValues(alpha: 0.28),
+      AppColors.line2,
+      s,
+    )!;
+    final foreground = Color.lerp(Colors.white, AppColors.textPrimary, s)!;
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? 0.55 : 1,
+          child: SizedBox(
+            width: 40,
+            height: 40,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: background,
+                      shape: RaqimRadii.squircle(
+                        16.8,
+                        side: BorderSide(color: border, width: 1.5),
+                      ),
+                    ),
+                  ),
+                ),
+                Icon(Icons.add_home_outlined, size: 20, color: foreground),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

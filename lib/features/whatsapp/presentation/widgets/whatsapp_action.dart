@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/phone_normalizer.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_link_builder.dart';
-import 'package:raqim/features/whatsapp/presentation/whatsapp_colors.dart';
 import 'package:raqim/features/whatsapp/presentation/whatsapp_strings.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -131,7 +131,7 @@ class _WhatsAppActionState extends State<WhatsAppAction> {
         padding: EdgeInsets.zero,
         visualDensity: VisualDensity.compact,
         constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-        color: WhatsAppColors.dark,
+        color: AppColors.greenDeep,
         icon: const Icon(Icons.chat_bubble_outline),
       );
     }
@@ -140,7 +140,7 @@ class _WhatsAppActionState extends State<WhatsAppAction> {
       onPressed: _busy ? null : _open,
       icon: const Icon(Icons.chat_bubble_outline, size: 18),
       label: const Text(WhatsAppStrings.whatsappLabel),
-      style: TextButton.styleFrom(foregroundColor: WhatsAppColors.dark),
+      style: TextButton.styleFrom(foregroundColor: AppColors.greenDeep),
     );
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -320,8 +322,11 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
                   Expanded(
                     child: Text(
                       'أنواع الحلقات',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.h3,
+                        color: tokens.textPrimary,
                       ),
                     ),
                   ),
@@ -338,9 +343,11 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
               ),
               const SizedBox(height: 8),
               if (_loading)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator()),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: CircularProgressIndicator(color: tokens.brand),
+                  ),
                 )
               else if (_error.isNotEmpty && _types.isEmpty)
                 AppCard(
@@ -350,8 +357,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
                       Expanded(
                         child: Text(
                           _error,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: tokens.dangerText),
+                          style: RaqimType.styleOf(
+                            RaqimType.bodySm,
+                            color: tokens.dangerText,
+                          ),
                         ),
                       ),
                       TextButton(
@@ -372,9 +381,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
                     child: Text(
                       'لا أنواع بعد. أضف نوع حلقة واحدًا على الأقل.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodyMedium?.copyWith(color: tokens.textMuted),
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
+                        color: tokens.textMuted,
+                      ),
                     ),
                   )
                 else
@@ -398,9 +408,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
         children: [
           Text(
             _creating ? 'نوع حلقة جديد' : 'تعديل نوع الحلقة',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w800),
+            style: RaqimType.styleOf(
+              RaqimType.title,
+              color: tokens.textPrimary,
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
@@ -414,9 +425,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
           const SizedBox(height: 10),
           Text(
             'الصلاحيات',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textSecondary),
+            style: RaqimType.styleOf(
+              RaqimType.label,
+              color: tokens.textSecondary,
+            ),
           ),
           const SizedBox(height: 4),
           Wrap(
@@ -441,9 +453,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
             const SizedBox(height: 8),
             Text(
               _error,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: tokens.dangerText,
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -501,13 +514,15 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
         top: 6,
         bottom: 6,
       ),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: tokens.surfaceCard,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(
-          color: _editingId == type.id
-              ? tokens.brandBorder
-              : tokens.borderStructural,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.md,
+          side: BorderSide(
+            color: _editingId == type.id
+                ? tokens.brandBorder
+                : tokens.borderStructural,
+          ),
         ),
       ),
       child: Row(
@@ -531,18 +546,19 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
                         type.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
+                          color: tokens.textPrimary,
+                        ).copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                     if (type.teamTypeIsSystem) ...[
                       const SizedBox(width: 6),
                       Text(
                         'نظامي',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        style: RaqimType.styleOf(
+                          RaqimType.caption,
                           color: tokens.info,
-                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -552,9 +568,10 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
                   details.join(' · '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  style: RaqimType.styleOf(
+                    RaqimType.bodySm,
+                    color: tokens.textMuted,
+                  ),
                 ),
               ],
             ),
