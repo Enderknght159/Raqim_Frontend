@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
@@ -14,13 +18,17 @@ import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/account_details_card.dart';
 import '../../../../shared/account_switcher.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/domain/admin_models.dart';
 import '../../../admin/presentation/admin_shell.dart';
@@ -31,8 +39,8 @@ import '../teacher_navigation.dart';
 
 /// C4 — حسابي (المعلم), prototype `c4-account`.
 ///
-/// Deep green cover (246, no character) with the teacher identity — avatar
-/// letter, name, `username · معلم` and the mosque chip — then the rounded
+/// Deep cover (292, no character) with the teacher identity — 68px avatar
+/// letter, name and ONE meta line `@username · معلم` — then the rounded
 /// sheet: editable account details, the «حلقاتي» card (count badge + team
 /// rows), the four write keys derived from the team types, the account rows
 /// (switch account + mosque) and the logout button. The teacher dock sits on
@@ -48,6 +56,10 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
   List<AdminTeamRow> _teams = const [];
   bool _loading = true;
 
+  /// Bumped after a successful profile save so the details card replays its
+  /// pop alongside the confetti burst.
+  int _savedTick = 0;
+
   @override
   void initState() {
     super.initState();
@@ -56,11 +68,7 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
 
   Future<void> _loadTeams() async {
     final profile = currentProfile(context);
-    final canView =
-        profile == null ||
-        profile.isAdmin ||
-        profile.teacherCanView('teams') ||
-        profile.canView('teams');
+    final canView = profile == null || profile.teacherCanView('teams');
     if (!canView) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -79,6 +87,12 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
 
   Future<void> _refresh() => _loadTeams();
 
+  void _onProfileSaved(UserProfile profile) {
+    if (!mounted) return;
+    setState(() => _savedTick++);
+    unawaited(RaqimConfetti.show(context, y: 0.5));
+  }
+
   /// The single prototype frame shared by loading and data states.
   Widget _frame({
     required UserProfile? profile,
@@ -86,11 +100,12 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 246,
+      coverHeight: 292,
       backdrop: RaqimBackdropVariant.deep,
       title: 'حسابي',
       subtitle: 'المعلم',
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.calendarCheck,
           tooltip: 'اليوم',
@@ -142,44 +157,70 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
       profile: profile,
       slivers: [
         const SliverToBoxAdapter(
-          child: SectionHeader(
-            iconName: RaqimIcons.idCard,
-            color: AppColors.teal,
-            title: 'بيانات الحساب',
+          child: RaqimReveal(
+            index: 0,
+            child: SectionHeader(
+              iconName: RaqimIcons.idCard,
+              color: AppColors.teal,
+              title: 'بيانات الحساب',
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        const SliverToBoxAdapter(child: AccountDetailsCard()),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        SliverToBoxAdapter(child: _teamsCard()),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        const SliverToBoxAdapter(
-          child: SectionHeader(
-            iconName: RaqimIcons.key,
-            color: AppColors.teal,
-            title: 'مفاتيح الكتابة',
-            subtitle: 'مشتقة من نوع الحلقة',
+        SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 1,
+            child: RaqimFadePop(
+              key: ValueKey('account-saved-$_savedTick'),
+              child: AccountDetailsCard(onSaved: _onProfileSaved),
+            ),
           ),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        SliverToBoxAdapter(child: _writeKeysCard(permissions)),
-        const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        const SliverToBoxAdapter(
-          child: SectionHeader(
-            iconName: RaqimIcons.shield,
-            color: AppColors.teal,
-            title: 'الحساب',
-          ),
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
-        SliverToBoxAdapter(child: _accountCard(profile)),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
         SliverToBoxAdapter(
-          child: AppButton(
-            label: 'تسجيل الخروج',
-            iconName: RaqimIcons.logout,
-            variant: AppButtonVariant.dangerOutline,
-            onPressed: _confirmLogout,
+          child: RaqimReveal(index: 2, child: _teamsCard()),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        const SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 3,
+            child: SectionHeader(
+              iconName: RaqimIcons.key,
+              color: AppColors.teal,
+              title: 'مفاتيح الكتابة',
+              subtitle: 'مشتقة من نوع الحلقة',
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        SliverToBoxAdapter(
+          child: RaqimReveal(index: 4, child: _writeKeysCard(permissions)),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        const SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 5,
+            child: SectionHeader(
+              iconName: RaqimIcons.shield,
+              color: AppColors.teal,
+              title: 'الحساب',
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        SliverToBoxAdapter(
+          child: RaqimReveal(index: 6, child: _accountCard(profile)),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        SliverToBoxAdapter(
+          child: RaqimReveal(
+            index: 7,
+            child: AppButton(
+              label: 'تسجيل الخروج',
+              iconName: RaqimIcons.logout,
+              variant: AppButtonVariant.dangerOutline,
+              onPressed: _confirmLogout,
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -224,7 +265,7 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
                 color: AppColors.greenDeep,
                 size: 44,
                 iconSize: 22,
-                borderRadius: 16,
+                borderRadius: RaqimRadii.r1,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -448,7 +489,7 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
   }
 
   Future<void> _confirmLogout() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         icon: const RaqimIcon(
@@ -479,7 +520,9 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
 }
 
 /// Cover content for `c4-account`: teal avatar letter (68, white 50% ring),
-/// name, `username · معلم` and the mosque chip. No cover character.
+/// name (h2) and ONE meta line `@username · معلم`. No mosque chip and no
+/// cover character. On the teacher surface the role label is always the
+/// masculine teacher «معلم» for any teacher-capable profile.
 class _AccountCover extends StatelessWidget {
   const _AccountCover({required this.profile});
 
@@ -493,13 +536,12 @@ class _AccountCover extends StatelessWidget {
     final letter = rawName.isEmpty ? '?' : rawName.characters.first;
     final username = profile?.username?.trim() ?? '';
     final p = profile;
-    final roleName = p == null
+    final roleName = p == null || p.isTeacher || p.supportsTeacherMode
         ? 'معلم'
-        : (p.isTeacher ? 'معلم' : p.role.arabicName);
-    final mosque = (p?.mosqueName ?? '').trim();
+        : p.role.arabicName;
     final subStyle = RaqimType.styleOf(
       RaqimType.bodySm,
-      color: Colors.white.withValues(alpha: 0.88),
+      color: RaqimSurface.green.on,
     ).copyWith(fontWeight: FontWeight.w500);
 
     return Stack(
@@ -526,7 +568,7 @@ class _AccountCover extends StatelessWidget {
                       color: AppColors.teal,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: RaqimSurface.teal.on,
                         width: 3,
                       ),
                     ),
@@ -536,7 +578,7 @@ class _AccountCover extends StatelessWidget {
                         letter,
                         style: RaqimType.styleOf(
                           RaqimType.h1,
-                          color: Colors.white,
+                          color: RaqimSurface.teal.on,
                         ),
                       ),
                     ),
@@ -554,7 +596,7 @@ class _AccountCover extends StatelessWidget {
                             if (username.isNotEmpty) ...[
                               Flexible(
                                 child: Text(
-                                  username,
+                                  '@$username',
                                   textDirection: TextDirection.ltr,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -573,19 +615,6 @@ class _AccountCover extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (mosque.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              RaqimCoverChip(
-                                iconName: RaqimIcons.mosque,
-                                label: mosque,
-                              ),
-                            ],
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -652,7 +681,7 @@ class _TeamRow extends StatelessWidget {
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
-      radius: 22.4,
+      radius: RaqimRadii.r2,
       borderWidth: 1.5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -664,7 +693,7 @@ class _TeamRow extends StatelessWidget {
                 color: AppColors.greenDeep,
                 size: 38,
                 iconSize: 18,
-                borderRadius: 14,
+                borderRadius: RaqimRadii.r1,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -746,7 +775,7 @@ class _NoCrudBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(22.4),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,7 +786,7 @@ class _NoCrudBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.surfaceCard,
-              shape: RaqimRadii.squircle(14),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.info,
@@ -810,7 +839,7 @@ class _SoftIconTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: AppColors.soft,
-        shape: RaqimRadii.squircle(14),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: RaqimIcon(iconName, size: 18, color: AppColors.textSecondary),
     );
@@ -832,7 +861,7 @@ class _WriteKeyTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
       decoration: ShapeDecoration(
         color: enabled ? AppColors.greenTint : AppColors.surfacePage,
-        shape: RaqimRadii.squircle(18),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         children: [
@@ -847,7 +876,7 @@ class _WriteKeyTile extends StatelessWidget {
             child: RaqimIcon(
               enabled ? RaqimIcons.check : RaqimIcons.minus,
               size: 16,
-              color: enabled ? Colors.white : AppColors.textMuted,
+              color: enabled ? RaqimSurface.green.on : AppColors.textMuted,
             ),
           ),
           const SizedBox(width: 7),

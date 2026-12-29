@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../student/domain/models/student_models.dart';
 
 /// Icon-first attendance status pill: the Arabic word is only revealed on
@@ -71,10 +72,12 @@ class AttendanceStatusChip extends StatelessWidget {
             horizontal: dense ? 7 : 9,
             vertical: dense ? 3 : 5,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: tint,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: border),
+            shape: RaqimRadii.squircle(
+              RaqimRadii.r1,
+              side: BorderSide(color: border),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

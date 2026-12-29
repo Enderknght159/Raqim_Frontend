@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../network/connectivity_status.dart';
 import '../theme/app_colors.dart';
 import '../theme/raqim_motion.dart';
+import '../theme/raqim_radii.dart';
 
 /// Shows a thin banner when the app is offline and serving cached reads.
 ///
@@ -11,6 +12,13 @@ import '../theme/raqim_motion.dart';
 /// just avoid a hard layout jump when it shows/hides.
 class ConnectivityBanner extends StatelessWidget {
   const ConnectivityBanner({super.key, this.status});
+
+  /// Vertical gap kept between the offline banner and the content below it.
+  ///
+  /// The banner is mounted as the first sliver of the cover sheet, which has
+  /// no inter-sliver spacing; the gap lives inside the offline branch so it
+  /// collapses to zero (no reserved hole) while the app is online.
+  static const double gap = 12.0;
 
   /// Optional status override for tests; defaults to the app-wide instance.
   final ConnectivityStatus? status;
@@ -33,40 +41,51 @@ class ConnectivityBanner extends StatelessWidget {
             switchOutCurve: RaqimMotion.inCurve,
             child: online
                 ? const SizedBox.shrink(key: ValueKey<String>('online'))
-                : Container(
-                    key: const ValueKey<String>('offline'),
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.amberTint,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.amber, width: 1),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.cloud_off_outlined,
-                          size: 16,
-                          color: AppColors.rewardText,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'وضع عدم الاتصال — تُعرض بيانات مخزنة للقراءة فقط',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.rewardText,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: gap),
+                    child: Container(
+                      key: const ValueKey<String>('offline'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      decoration: ShapeDecoration(
+                        color: AppColors.amberTint,
+                        shape: RaqimRadii.squircle(
+                          RaqimRadii.r1,
+                          side: const BorderSide(
+                            color: AppColors.amber,
+                            width: 1,
                           ),
                         ),
-                      ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.cloud_off_outlined,
+                            size: 16,
+                            color: AppColors.rewardText,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              'وضع عدم الاتصال — تُعرض بيانات مخزنة للقراءة فقط',
+                              maxLines: 2,
+                              softWrap: true,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: AppColors.rewardText,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
           ),

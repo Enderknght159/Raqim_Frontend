@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
@@ -175,7 +177,7 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف الشهادة'),
@@ -239,7 +241,7 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
                     _juzCount <= 1
                         ? 'الجزء ${_from!}'
                         : 'الجزء ${_from!} – ${_to!} ($_juzCount أجزاء)',
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: tokens.brandText,
                       fontWeight: FontWeight.w800,
                     ),
@@ -312,7 +314,7 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
             const SizedBox(height: 8),
             Text(
               'النقاط المحتسبة: $_previewPoints نقطة',
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tokens.rewardText,
                 fontWeight: FontWeight.w700,
               ),
@@ -351,23 +353,25 @@ class _CertificateEditorSheetState extends State<CertificateEditorSheet> {
     final selected = _inRange(juz);
     final isEdge = juz == _from || juz == _to;
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: () => _tapJuz(juz),
       child: Container(
         alignment: Alignment.center,
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: selected ? tokens.brand : tokens.surfaceCard,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(
-            color: selected ? tokens.brand : tokens.borderStructural,
-            width: isEdge ? 2 : 1,
+          shape: RaqimRadii.squircle(
+            RaqimRadii.r2,
+            side: BorderSide(
+              color: selected ? tokens.brand : tokens.borderStructural,
+              width: isEdge ? 2 : 1,
+            ),
           ),
         ),
         child: Text(
           '$juz',
-          style: TextStyle(
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
             fontWeight: FontWeight.w800,
-            color: selected ? Colors.white : tokens.textMuted,
+            color: selected ? RaqimSurface.green.on : tokens.textMuted,
           ),
         ),
       ),

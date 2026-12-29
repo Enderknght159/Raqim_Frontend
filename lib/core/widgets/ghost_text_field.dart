@@ -65,7 +65,11 @@ class _GhostTextFieldState extends State<GhostTextField> {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(RaqimRadii.lg);
+    // Documented exception: [InputDecoration] borders must be an [InputBorder]
+    // (OutlineInputBorder only takes a plain BorderRadius), so fields use the
+    // identity radius token r3 (25.2) with classic rounded corners rather than
+    // RoundedSuperellipseBorder.
+    final radius = BorderRadius.circular(RaqimRadii.r3);
     final border = OutlineInputBorder(
       borderRadius: radius,
       borderSide: const BorderSide(color: AppColors.line2, width: 1.5),

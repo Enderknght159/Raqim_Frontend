@@ -6,7 +6,7 @@ import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/raqim_motion.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
@@ -25,7 +25,9 @@ import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_tabs.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
@@ -224,10 +226,10 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
   }
 
-  /// Prototype frame (`d2-course`, coverH 274, deep): clipboard cover with
-  /// the clipboard character, floating back bar (bell + avatar), rounded sheet
-  /// with the stat grid, actions, five section tabs and the active tab body.
-  /// Loading and error states stay inside this same frame through the
+  /// Prototype frame (`d2-course`, coverH 324, deep): clipboard cover with
+  /// the clipboard character, floating back bar (edit + bell + avatar), rounded
+  /// sheet with the stat grid, actions, five section tabs and the active tab
+  /// body. Loading and error states stay inside this same frame through the
   /// per-section [AsyncSection]s.
   Widget _frame(
     BuildContext context,
@@ -255,13 +257,20 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       initialData: cached,
       builder: (context, snapshot) {
         final brief = snapshot.data ?? cached;
+        final editCourse = canEdit && !_openingEditor ? _editCourse : null;
         return RaqimCoverScaffold(
-          coverHeight: 274,
+          coverHeight: 324,
           backdrop: RaqimBackdropVariant.deep,
           showBack: true,
           title: brief?.name ?? 'الدورة',
           subtitle: 'صفحة الدورة',
           actions: [
+            if (editCourse != null)
+              RaqimBarButton(
+                iconName: RaqimIcons.edit,
+                tooltip: 'تعديل الدورة',
+                onTap: editCourse,
+              ),
             RaqimBarButton(
               iconName: RaqimIcons.bell,
               tooltip: 'الإشعارات',
@@ -276,7 +285,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           cover: _CourseCover(
             future: _briefFuture,
             initialData: cached,
-            onEdit: canEdit && !_openingEditor ? _editCourse : null,
           ),
           onRefresh: _refresh,
           bottomBar: selecting
@@ -334,25 +342,31 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 12)),
             SliverToBoxAdapter(
-              child: _CourseTabsStrip(
-                selected: _tab,
-                onChanged: (tab) => setState(() => _tab = tab),
+              child: RaqimSlidingTabs(
+                semanticsLabel: 'أقسام الدورة',
+                selectedIndex: _tab.index,
+                onChanged: (i) =>
+                    setState(() => _tab = _CourseTab.values[i]),
+                tabs: [
+                  for (final tab in _CourseTab.values)
+                    RaqimTabSpec(
+                      key: ValueKey<String>('course-tab-${tab.key}'),
+                      label: tab.label,
+                    ),
+                ],
               ),
             ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.only(top: 12),
-                child: KeyedSubtree(
+                child: RaqimTabEntrance(
                   key: ValueKey<String>('course-tab-body-${_tab.key}'),
-                  child: RaqimReveal(
-                    index: 0,
-                    child: _tabBody(
-                      context,
-                      repo,
-                      canEdit: canEdit,
-                      canDelete: canDelete,
-                      canMessages: canMessages,
-                    ),
+                  child: _tabBody(
+                    context,
+                    repo,
+                    canEdit: canEdit,
+                    canDelete: canDelete,
+                    canMessages: canMessages,
                   ),
                 ),
               ),
@@ -378,22 +392,25 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     required bool canDelete,
     required bool canMessages,
   }) {
-    return switch (_tab) {
-      _CourseTab.sessions => _sessionsSection(
-        context,
-        repo,
-        canEdit: canEdit,
-        canDelete: canDelete,
-      ),
-      _CourseTab.students => _studentsSection(context, repo),
-      _CourseTab.exams => _examsSection(context, repo),
-      _CourseTab.certs => _certificatesSection(context, repo),
-      _CourseTab.more => _moreTab(
-        context,
-        canMessages: canMessages,
-        canBarcode: hasAnyAbility(context, const ['barcodeExport']),
-      ),
-    };
+    return RaqimReveal(
+      index: 0,
+      child: switch (_tab) {
+        _CourseTab.sessions => _sessionsSection(
+          context,
+          repo,
+          canEdit: canEdit,
+          canDelete: canDelete,
+        ),
+        _CourseTab.students => _studentsSection(context, repo),
+        _CourseTab.exams => _examsSection(context, repo),
+        _CourseTab.certs => _certificatesSection(context, repo),
+        _CourseTab.more => _moreTab(
+          context,
+          canMessages: canMessages,
+          canBarcode: hasAnyAbility(context, const ['barcodeExport']),
+        ),
+      },
+    );
   }
 
   /// Prototype sheet header: the three `.t-stat` tiles (`حضور اليوم`, `جلسة`,
@@ -731,7 +748,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           load: () => _loadSummary(repo),
           skeleton: const Skeleton(height: 164, radius: 22),
           builder: (context, c) => AppCard(
-            radius: 22.4,
+            radius: RaqimRadii.r2,
             padding: const EdgeInsets.all(14),
             child: CourseMetricsPanel(
               attendancePercent: c.attendancePercent,
@@ -854,14 +871,17 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
           ],
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: tokens.brand,
-              borderRadius: BorderRadius.circular(8),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Text(
               '#${s.index}',
               textDirection: TextDirection.ltr,
-              style: RaqimType.styleOf(RaqimType.buttonSm, color: Colors.white),
+              style: RaqimType.styleOf(
+                RaqimType.buttonSm,
+                color: RaqimSurface.green.on,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -948,7 +968,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   Future<void> _deleteSelectedSessions() async {
     final ids = _selectedSessions.toList();
     if (ids.isEmpty) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف الجلسات'),
@@ -1164,7 +1184,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                       value: 'final',
                       icon: Icons.emoji_events_outlined,
                       label: 'اختبار نهائي',
-                      color: Color(0xFFF59E0B),
+                      color: AppColors.amber,
                     ),
                   ],
                 ),
@@ -1288,7 +1308,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                 color: AppColors.rewardText,
                 size: 44,
                 iconSize: 22,
-                borderRadius: 16,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1351,7 +1370,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                   color: AppColors.rewardText,
                   size: 48,
                   iconSize: 24,
-                  borderRadius: 16,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -1406,9 +1424,19 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Text(label, style: TextStyle(color: tokens.textMuted)),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: tokens.textMuted,
+            ),
+          ),
           const Spacer(),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ],
       ),
     );
@@ -1677,7 +1705,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
               '${_studentSelection.count} محدد',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tokens.brandText,
                 fontWeight: FontWeight.w800,
               ),
@@ -1698,7 +1726,9 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
                   },
             child: Text(
               allSelected ? 'إلغاء التحديد' : 'تحديد الكل',
-              style: TextStyle(color: tokens.brandText),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: tokens.brandText,
+              ),
             ),
           ),
           if (onSort != null)
@@ -1709,9 +1739,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
               icon: Icon(
                 Icons.sort,
                 size: 20,
-                color: tokens.brandText.withValues(
-                  alpha: sortActive ? 1 : 0.75,
-                ),
+                color: sortActive ? tokens.brandText : tokens.textSecondary,
               ),
               onPressed: onSort,
             ),
@@ -2410,19 +2438,19 @@ class _CourseStudentFilterSheetState extends State<_CourseStudentFilterSheet> {
   }
 }
 
-/// Cover content for `d2-course` (coverH 274, deep): status badge, course
-/// title, LTR date range, the students/attendance/edit chips and the
-/// `clipboard` character (bob slow, 86 wide, bottom 34).
+/// Cover content for `d2-course` (coverH 324, deep): course title, optional
+/// LTR date range and the `clipboard` character (bob slow, 104 wide, left 10,
+/// bottom 34).
 class _CourseCover extends StatelessWidget {
   const _CourseCover({
     required this.future,
     this.initialData,
-    this.onEdit,
   });
 
   final Future<AdminCourseSummary?> future;
   final AdminCourseSummary? initialData;
-  final VoidCallback? onEdit;
+
+  static const double _charWidth = 104;
 
   @override
   Widget build(BuildContext context) {
@@ -2439,216 +2467,47 @@ class _CourseCover extends StatelessWidget {
                 final c = snapshot.data;
                 return SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (c != null) ...[
-                        RaqimCoverBadge(
-                          iconName: c.isActive
-                              ? RaqimIcons.play
-                              : RaqimIcons.flag,
-                          label:
-                              '${c.isActive ? 'نشطة' : 'منتهية'} · '
-                              '${formatNumber(c.sessionsCount)} جلسة',
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      end: _charWidth,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RaqimCoverTitle(
+                          text: c?.name ?? 'الدورة',
+                          large: true,
+                          maxLines: 3,
                         ),
-                        const SizedBox(height: 8),
+                        if (c != null && c.hasDates) ...[
+                          const SizedBox(height: 3),
+                          RaqimCoverSub(
+                            text:
+                                '${formatDate(c.startDate)} ← '
+                                '${formatDate(c.endDate)}',
+                            ltr: true,
+                            maxLines: 1,
+                          ),
+                        ],
                       ],
-                      RaqimCoverTitle(
-                        text: c?.name ?? 'الدورة',
-                        large: true,
-                        maxLines: 2,
-                      ),
-                      if (c != null && c.hasDates) ...[
-                        const SizedBox(height: 3),
-                        RaqimCoverSub(
-                          text:
-                              '${formatDate(c.startDate)} ← '
-                              '${formatDate(c.endDate)}',
-                          ltr: true,
-                          maxLines: 1,
-                        ),
-                      ],
-                      if (c != null)
-                        RaqimCoverChips(
-                          children: [
-                            RaqimCoverChip(
-                              iconName: RaqimIcons.users,
-                              label: '${formatNumber(c.studentsCount)} طالبًا',
-                            ),
-                            RaqimCoverChip(
-                              iconName: RaqimIcons.checkCircle,
-                              label: 'حضور ${formatNumber(c.attendancePercent)}%',
-                            ),
-                            if (onEdit != null)
-                              _CoverEditChip(onTap: onEdit!),
-                          ],
-                        ),
-                    ],
+                    ),
                   ),
                 );
               },
             ),
           ),
         ),
-        // Prototype: `.cv-char.xs` with inline `width:86px;bottom:34px` →
-        // start 10, bottom 34, width 86. [RaqimCoverCharacter] `md` anchors
-        // 86 wide at start 8 / bottom 24, so the slot is nudged (+2, -10).
-        Positioned.fill(
-          child: IgnorePointer(
-            child: Transform.translate(
-              offset: const Offset(2, -10),
-              child: const Stack(
-                children: [
-                  RaqimCoverCharacter(
-                    pose: RaqimPose.clipboard,
-                    size: RaqimCoverCharSize.md,
-                    motion: RaqimCharacterMotion.bob,
-                    slow: true,
-                    semanticLabel: 'شخصية رقيم',
-                  ),
-                ],
-              ),
-            ),
-          ),
+        const RaqimCoverCharacter(
+          pose: RaqimPose.clipboard,
+          width: _charWidth,
+          left: 10,
+          bottom: 34,
+          motion: RaqimCharacterMotion.bob,
+          slow: true,
+          semanticLabel: 'شخصية رقيم',
         ),
       ],
-    );
-  }
-}
-
-/// The clickable «تعديل» chip in the cover (prototype `[data-edit-course]`).
-class _CoverEditChip extends StatelessWidget {
-  const _CoverEditChip({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: 'تعديل الدورة',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: const RaqimCoverChip(iconName: RaqimIcons.edit, label: 'تعديل'),
-      ),
-    );
-  }
-}
-
-/// Prototype `.tabs-slide.sheet-tabs`: soft pill track (radius 25.2) with a
-/// sliding CTA indicator (radius 21, .46s spring) and five 38px tabs.
-class _CourseTabsStrip extends StatelessWidget {
-  const _CourseTabsStrip({required this.selected, required this.onChanged});
-
-  final _CourseTab selected;
-  final ValueChanged<_CourseTab> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    const tabs = _CourseTab.values;
-    const gap = 2.0;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: ShapeDecoration(
-        color: AppColors.soft,
-        shape: RaqimRadii.squircle(25.2),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final tabWidth =
-              (constraints.maxWidth - gap * (tabs.length - 1)) / tabs.length;
-          final rtl = Directionality.of(context) == TextDirection.rtl;
-          final offset = selected.index * (tabWidth + gap);
-          return Stack(
-            children: [
-              AnimatedPositioned(
-                duration: RaqimMotion.duration(context, RaqimMotion.t4),
-                curve: RaqimMotion.spring,
-                top: 0,
-                bottom: 0,
-                left: rtl ? null : offset,
-                right: rtl ? offset : null,
-                width: tabWidth,
-                child: DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: AppColors.cta,
-                    shape: RaqimRadii.squircle(21),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < tabs.length; i++) ...[
-                    if (i > 0) const SizedBox(width: gap),
-                    Expanded(
-                      child: _CourseTabButton(
-                        key: ValueKey<String>('course-tab-${tabs[i].key}'),
-                        tab: tabs[i],
-                        selected: tabs[i] == selected,
-                        onTap: () => onChanged(tabs[i]),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _CourseTabButton extends StatelessWidget {
-  const _CourseTabButton({
-    super.key,
-    required this.tab,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _CourseTab tab;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = RaqimRadii.squircle(21);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: Colors.transparent,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: shape,
-          child: SizedBox(
-            height: 38,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    tab.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: RaqimType.styleOf(
-                      RaqimType.buttonSm,
-                      color: selected
-                          ? Colors.white
-                          : AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -2680,7 +2539,7 @@ class _CourseStatTile extends StatelessWidget {
         AppColors.paper,
         AppColors.borderStructural,
         AppColors.brand,
-        Colors.white,
+        RaqimSurface.green.on,
       ),
       _StatTone.teal => (
         AppColors.tealTint,
@@ -2704,7 +2563,7 @@ class _CourseStatTile extends StatelessWidget {
       decoration: ShapeDecoration(
         color: bg,
         shape: RaqimRadii.squircle(
-          22.4,
+          RaqimRadii.r2,
           side: border == null
               ? BorderSide.none
               : BorderSide(color: border, width: 1.5),
@@ -2719,7 +2578,7 @@ class _CourseStatTile extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: iconBg,
-              shape: RaqimRadii.squircle(12),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(iconName, size: 18, color: iconFg),
           ),
@@ -2731,7 +2590,7 @@ class _CourseStatTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
               children: [
-                RaqimCountUp(value: value, style: valueStyle),
+                RaqimCountUp(value: value, style: valueStyle, countOnce: true),
                 if (suffix != null)
                   Text(
                     suffix!,
@@ -2793,7 +2652,7 @@ class _SheetButton extends StatelessWidget {
     final (bg, fg, side) = switch (variant) {
       _SheetButtonVariant.green => (
         AppColors.greenFab,
-        Colors.white,
+        RaqimSurface.greenFab.on,
         BorderSide.none,
       ),
       _SheetButtonVariant.ghost => (
@@ -2807,7 +2666,7 @@ class _SheetButton extends StatelessWidget {
         const BorderSide(color: AppColors.brandBorder, width: 2),
       ),
     };
-    final shape = RaqimRadii.squircle(22.4, side: side);
+    final shape = RaqimRadii.squircle(RaqimRadii.r2, side: side);
     final iconOnly = label == null;
     final Widget glyph = loading
         ? SizedBox(
@@ -2893,7 +2752,7 @@ class _MoreCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      radius: 28,
+      radius: RaqimRadii.r4,
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2905,7 +2764,6 @@ class _MoreCard extends StatelessWidget {
                 color: iconColor,
                 size: 44,
                 iconSize: 21,
-                borderRadius: 16,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -2956,7 +2814,7 @@ class _SessionInfoNotice extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2967,7 +2825,7 @@ class _SessionInfoNotice extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(12),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.info,

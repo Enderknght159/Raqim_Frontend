@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../data/excel_file_io.dart';
 import '../../data/excel_repository.dart';
 import '../../domain/excel_models.dart';
@@ -15,6 +16,7 @@ class ExcelImportTab extends StatefulWidget {
     required this.picker,
     required this.entities,
     this.sliver = false,
+    this.entranceKey,
   });
 
   final ExcelRepository repository;
@@ -25,6 +27,9 @@ class ExcelImportTab extends StatefulWidget {
   /// When true, renders a sliver for [RaqimCoverScaffold]'s CustomScrollView
   /// instead of an independent [ListView].
   final bool sliver;
+
+  /// Replays the [RaqimTabEntrance] body entrance when the key changes.
+  final Key? entranceKey;
 
   @override
   State<ExcelImportTab> createState() => _ExcelImportTabState();
@@ -52,14 +57,16 @@ class _ExcelImportTabState extends State<ExcelImportTab> {
         revision: _historyRevision,
       ),
     ];
+    final body = RaqimTabEntrance(
+      key: widget.entranceKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
     if (widget.sliver) {
-      return SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
+      return SliverToBoxAdapter(child: body);
     }
-    return ListView(padding: const EdgeInsets.all(16), children: children);
+    return ListView(padding: const EdgeInsets.all(16), children: [body]);
   }
 }

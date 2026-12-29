@@ -27,11 +27,12 @@ import '../cubits/auth_cubit.dart';
 /// username; it is checked with `POST /auth/lookup` and only on success the
 /// next screen asks for the password.
 ///
-/// Prototype frame: green cover (508 high, no dock, no FAB) with the white
-/// logo + «منصة إدارة الحلقات» badge, the headline with the sun «رقيم» word,
-/// the prototype subtitle and the waving `wave-hi` character; the cream sheet
-/// carries the «ابدأ رحلتك» header, the help chip, the username field and the
-/// continue / status / add-mosque actions.
+/// Prototype frame (new identity): green cover (560 high, no dock, no FAB)
+/// with the white logo, the headline with the sun «رقيم» word, one concise
+/// meta line and the waving `wave-hi` hero character (182) that hops and
+/// speaks a phrase when tapped; the cream sheet carries the «ابدأ رحلتك»
+/// header, the help chip, the username field and the continue / status /
+/// add-mosque actions.
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
@@ -155,7 +156,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   Widget build(BuildContext context) {
     return RaqimCoverScaffold(
-      coverHeight: 508,
+      coverHeight: 560,
       backdrop: RaqimBackdropVariant.green,
       title: 'الترحيب واسم المستخدم',
       cover: const _WelcomeCover(),
@@ -317,9 +318,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-/// Cover content for `a2-welcome`: white logo + «منصة إدارة الحلقات» badge,
-/// the 64%-wide headline/subtitle block (highlight «رقيم» in the sun colour)
-/// and the waving `waveHi` character bobbing at the start slot.
+/// Cover content for `a2-welcome`: white logo, the 64%-wide headline (sun
+/// «رقيم» highlight) + one concise meta line, and the waving `waveHi` hero
+/// character (182) bobbing at the start slot; tapping it hops and shows a
+/// phrase bubble ([kRaqimCharPhrases]).
 class _WelcomeCover extends StatelessWidget {
   const _WelcomeCover();
 
@@ -344,24 +346,11 @@ class _WelcomeCover extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SvgPicture.asset(
-                        'assets/logo/Raqim_Character_White.svg',
-                        width: 44,
-                        height: 44,
-                        excludeFromSemantics: true,
-                      ),
-                      const SizedBox(width: 10),
-                      const Flexible(
-                        child: RaqimCoverBadge(
-                          iconName: RaqimIcons.mosque,
-                          label: 'منصة إدارة الحلقات',
-                        ),
-                      ),
-                    ],
+                  SvgPicture.asset(
+                    'assets/logo/Raqim_Character_White.svg',
+                    width: 44,
+                    height: 44,
+                    excludeFromSemantics: true,
                   ),
                   const SizedBox(height: 22),
                   LayoutBuilder(
@@ -370,12 +359,21 @@ class _WelcomeCover extends StatelessWidget {
                         constraints: BoxConstraints(
                           maxWidth: constraints.maxWidth * 0.64,
                         ),
-                        child: const RaqimCoverHello(
-                          title: 'أهلًا بك في رقيم',
-                          highlight: 'رقيم',
-                          subtitle:
-                              'كل ما تحتاجه حلقتك: الحضور، التسميع، النقاط، '
-                              'والقرآن — في مكان واحد هادئ.',
+                        child: const Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            RaqimCoverHello(
+                              title: 'أهلًا بك في رقيم',
+                              highlight: 'رقيم',
+                            ),
+                            RaqimCoverSub(
+                              text:
+                                  'كل ما تحتاجه حلقتك: الحضور، التسميع، '
+                                  'النقاط، والقرآن — في مكان واحد هادئ.',
+                              maxLines: 3,
+                            ),
+                          ],
                         ),
                       );
                     },
@@ -387,10 +385,11 @@ class _WelcomeCover extends StatelessWidget {
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.waveHi,
-          width: 158,
+          width: 182,
           left: 2,
           bottom: 38,
           motion: RaqimCharacterMotion.bob,
+          say: kRaqimCharPhrases,
           semanticLabel: 'شخصية رقيم ترحب',
         ),
       ],
@@ -408,7 +407,7 @@ class _HelpChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RaqimRadii.squircle(
-      16.8,
+      RaqimRadii.r1,
       side: const BorderSide(color: AppColors.line2, width: 1.5),
     );
     return Material(
@@ -514,7 +513,7 @@ class _SheetActionButton extends StatelessWidget {
       _SheetActionTone.outline => (AppColors.greenDeep, AppColors.brandBorder),
     };
     final shape = RaqimRadii.squircle(
-      22.4,
+      RaqimRadii.r2,
       side: BorderSide(color: border, width: 2),
     );
     return Opacity(

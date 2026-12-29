@@ -38,7 +38,7 @@ Widget _screen() => ExcelCenterScreen(
 );
 
 void main() {
-  testWidgets('Excel center uses the 274 deep cover with prototype content', (
+  testWidgets('Excel center uses the 324 deep cover with prototype content', (
     tester,
   ) async {
     await tester.pumpWidget(_wrap(_screen()));
@@ -48,17 +48,17 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 274);
+    expect(scaffold.coverHeight, 324);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'مركز الاستيراد والتصدير');
 
-    // Prototype `s4-excel` cover: badge, title, subtitle and chips.
+    // Prototype `s4-excel` cover: headline and one meta line (no badge/chips).
     expect(find.text('الاستيراد والتصدير'), findsOneWidget);
     expect(find.text('xlsx · عربي · بلا فقدان بيانات'), findsOneWidget);
-    expect(find.textContaining('صدّر أي كيان أو نسخة شاملة'), findsOneWidget);
-    expect(find.text('تصدير كيان/شامل'), findsOneWidget);
-    expect(find.text('استيراد 5 خطوات'), findsOneWidget);
+    expect(find.textContaining('صدّر أي كيان أو نسخة شاملة'), findsNothing);
+    expect(find.text('تصدير كيان/شامل'), findsNothing);
+    expect(find.text('استيراد 5 خطوات'), findsNothing);
 
     // Floating bar: back button + staffActions (bell with dot, avatar).
     expect(find.byTooltip('رجوع'), findsOneWidget);
@@ -97,10 +97,13 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 274);
+    expect(scaffold.coverHeight, 324);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.title, 'مركز Excel');
-    expect(find.text('صلاحية مطلوبة'), findsOneWidget);
+    expect(find.text('الاستيراد والتصدير'), findsOneWidget);
+    expect(find.text('للمدير أو صلاحية excelImportExport'), findsOneWidget);
+    expect(find.text('xlsx · عربي · بلا فقدان بيانات'), findsNothing);
+    expect(find.text('لا تملك صلاحية Excel'), findsOneWidget);
     expect(
       find.textContaining('متاحة للمشرف العام أو من يملك صلاحية'),
       findsOneWidget,
@@ -141,7 +144,11 @@ void main() {
       _wrap(_screen(), textScaler: const TextScaler.linear(1.3)),
     );
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'export tab at 320x640 x1.3');
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'export tab at 320x640 x1.3',
+    );
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
     await tester.pumpAndSettle();
@@ -155,7 +162,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(_importTabKey));
     await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull, reason: 'import tab at 320x640 x1.3');
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'import tab at 320x640 x1.3',
+    );
 
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
     await tester.pumpAndSettle();

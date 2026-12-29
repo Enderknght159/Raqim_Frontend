@@ -8,6 +8,7 @@ import 'package:raqim/core/storage/secure_storage.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/features/auth/data/auth_remote_data_source.dart';
@@ -102,16 +103,15 @@ Future<GoRouter> _pumpWelcome(
 }
 
 void main() {
-  testWidgets('WelcomeScreen uses the a2-welcome green cover and waveHi bob', (
-    tester,
-  ) async {
+  testWidgets('WelcomeScreen uses the a2-welcome green cover (560) and the '
+      'waveHi hero character (182)', (tester) async {
     await _pumpWelcome(tester);
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 508);
+    expect(scaffold.coverHeight, 560);
     expect(scaffold.backdrop, RaqimBackdropVariant.green);
     expect(scaffold.title, 'الترحيب واسم المستخدم');
     expect(scaffold.bottomBar, isNull);
@@ -119,7 +119,7 @@ void main() {
 
     final backdrop = tester.widget<RaqimBackdrop>(find.byType(RaqimBackdrop));
     expect(backdrop.variant, RaqimBackdropVariant.green);
-    expect(backdrop.coverHeight, 508);
+    expect(backdrop.coverHeight, 560);
 
     final character = tester.widget<RaqimCoverCharacter>(
       find.byType(RaqimCoverCharacter),
@@ -127,9 +127,15 @@ void main() {
     expect(character.pose, RaqimPose.waveHi);
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.atEnd, isFalse);
+    expect(character.width, 182);
+    expect(character.left, 2);
+    expect(character.bottom, 38);
+    expect(character.say, kRaqimCharPhrases);
 
-    // Cover texts: badge, headline with «رقيم» highlight and the sub.
-    expect(find.text('منصة إدارة الحلقات'), findsOneWidget);
+    // New-identity cover copy: logo, headline with the «رقيم» sun highlight
+    // and ONE meta line; the old badge is gone.
+    expect(find.byType(RaqimCoverBadge), findsNothing);
+    expect(find.text('منصة إدارة الحلقات'), findsNothing);
     expect(find.text('أهلًا بك في رقيم', findRichText: true), findsOneWidget);
     expect(
       find.text(
@@ -137,6 +143,12 @@ void main() {
       ),
       findsOneWidget,
     );
+    final meta = tester.widget<Text>(
+      find.text(
+        'كل ما تحتاجه حلقتك: الحضور، التسميع، النقاط، والقرآن — في مكان واحد هادئ.',
+      ),
+    );
+    expect(meta.maxLines, 3);
 
     // Sheet: header, help chip, field, continue and secondary actions.
     expect(find.text('ابدأ رحلتك'), findsOneWidget);
@@ -150,6 +162,24 @@ void main() {
     expect(find.byKey(const Key('welcome-continue')), findsOneWidget);
     expect(find.byKey(const Key('welcome-status')), findsOneWidget);
     expect(find.byKey(const Key('welcome-add-mosque')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('WelcomeScreen hero character hops and speaks a phrase on tap', (
+    tester,
+  ) async {
+    await _pumpWelcome(tester);
+
+    expect(find.text(kRaqimCharPhrases.first), findsNothing);
+    await tester.tap(find.byType(RaqimCoverCharacter));
+    await tester.pumpAndSettle();
+    expect(find.text(kRaqimCharPhrases.first), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Let the bubble dwell timer elapse and fade out cleanly.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.text(kRaqimCharPhrases.first), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

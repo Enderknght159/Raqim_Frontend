@@ -15,7 +15,7 @@ import '../admin_shell.dart';
 
 /// Full-page points breakdown for one student (E7x → points card).
 ///
-/// Mirrors the student's own `b3-points` frame (coverH 240, deep backdrop,
+/// Mirrors the student's own `b3-points` frame (coverH 284, deep backdrop,
 /// floating back bar) since no separate admin prototype screen exists for it.
 class AdminStudentPointsScreen extends StatefulWidget {
   const AdminStudentPointsScreen({
@@ -69,7 +69,7 @@ class _AdminStudentPointsScreenState extends State<AdminStudentPointsScreen> {
 
   Widget _framed({String? courseName, required List<Widget> slivers}) {
     return RaqimCoverScaffold(
-      coverHeight: 240,
+      coverHeight: 284,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'محصلة النقاط',
@@ -111,7 +111,7 @@ class _AdminStudentPointsScreenState extends State<AdminStudentPointsScreen> {
   }
 }
 
-/// Cover content for `b3-points`: badge, title and one-line explanation.
+/// Cover content for `b3-points`: title and the course name meta line.
 class _PointsCover extends StatelessWidget {
   const _PointsCover({required this.courseName});
 
@@ -129,20 +129,14 @@ class _PointsCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.star,
-              label: name == null ? 'النقاط' : 'النقاط · $name',
-            ),
-            const SizedBox(height: 8),
             const RaqimCoverTitle(
               text: 'من أين جاءت نقاطك؟',
               large: true,
               maxLines: 2,
             ),
-            const SizedBox(height: 3),
-            const RaqimCoverSub(
-              text: 'المحصلة للترتيب، والمتاح للشراء للصرف في الأنشطة.',
-              maxLines: 2,
+            RaqimCoverSub(
+              text: name ?? 'النقاط',
+              maxLines: 1,
             ),
           ],
         ),

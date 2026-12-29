@@ -42,6 +42,12 @@ class RaqimCoverBody extends StatelessWidget {
 
 /// Greeting block (`.cv-hello`): optional kicker row, title with an optional
 /// [highlight] substring in [AppColors.sun], and an optional subtitle.
+///
+/// Title is capped at 3 lines and the meta line at 2 lines, both with
+/// ellipsis. [endReserve] keeps the text clear of a start-anchored cover
+/// character: pass the character slot width (`charWidth`) when a character
+/// sits on the logical end side (physical left in RTL); right-side (`atEnd`)
+/// characters need no reserve.
 class RaqimCoverHello extends StatelessWidget {
   const RaqimCoverHello({
     super.key,
@@ -50,6 +56,7 @@ class RaqimCoverHello extends StatelessWidget {
     this.subtitle,
     this.kicker,
     this.kickerIcon,
+    this.endReserve = 0,
   });
 
   final String title;
@@ -57,6 +64,10 @@ class RaqimCoverHello extends StatelessWidget {
   final String? subtitle;
   final String? kicker;
   final String? kickerIcon;
+
+  /// Width reserved on the logical end edge (left in RTL) for a cover
+  /// character lane. Defaults to 0 (no reserve).
+  final double endReserve;
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +85,12 @@ class RaqimCoverHello extends StatelessWidget {
     final hl = highlight ?? '';
     final start = hl.isEmpty ? -1 : title.indexOf(hl);
     final Widget titleWidget = start < 0
-        ? Text(title, style: titleStyle)
+        ? Text(
+            title,
+            style: titleStyle,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          )
         : Text.rich(
             TextSpan(
               style: titleStyle,
@@ -88,33 +104,50 @@ class RaqimCoverHello extends StatelessWidget {
                   TextSpan(text: title.substring(start + hl.length)),
               ],
             ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (kicker != null)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (kickerIcon != null) ...[
-                RaqimIcon(kickerIcon!, size: 14, color: kickerColor),
-                const SizedBox(width: 5),
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: endReserve),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (kicker != null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (kickerIcon != null) ...[
+                  RaqimIcon(kickerIcon!, size: 14, color: kickerColor),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    kicker!,
+                    style: kickerStyle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
-              Flexible(child: Text(kicker!, style: kickerStyle)),
-            ],
-          ),
-        const SizedBox(height: 2),
-        titleWidget,
-        if (subtitle != null) ...[
-          const SizedBox(height: 3),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220),
-            child: Text(subtitle!, style: subtitleStyle),
-          ),
+            ),
+          const SizedBox(height: 2),
+          titleWidget,
+          if (subtitle != null) ...[
+            const SizedBox(height: 3),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: Text(
+                subtitle!,
+                style: subtitleStyle,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -257,13 +290,14 @@ class RaqimCoverTitle extends StatelessWidget {
   }
 }
 
-/// Cover subtitle (`.cv-sub`): bodySm w500 white 88%, top margin 3.
+/// Cover meta line (`.cv-sub`): bodySm w500 white 88%, top margin 3, capped
+/// at 2 lines with ellipsis.
 class RaqimCoverSub extends StatelessWidget {
   const RaqimCoverSub({
     super.key,
     required this.text,
     this.ltr = false,
-    this.maxLines = 3,
+    this.maxLines = 2,
   });
 
   final String text;

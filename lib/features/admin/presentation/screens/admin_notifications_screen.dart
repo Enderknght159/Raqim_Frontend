@@ -8,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -29,7 +30,7 @@ import '../admin_shell.dart';
 
 /// S11 — Admin notifications (prototype `s11-notifs`): mosque-wide writes
 /// aggregated per day and per kind («تسجيل حضور لـ فلان و54 آخرين») under the
-/// deep-green 242 cover, with kind filter chips and an undo for revertible
+/// deep-green 286 cover, with kind filter chips and an undo for revertible
 /// records.
 class AdminNotificationsScreen extends StatefulWidget {
   const AdminNotificationsScreen({super.key});
@@ -66,7 +67,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     final profile = adminProfileOf(context);
     final name = profile?.name.trim() ?? '';
     return RaqimCoverScaffold(
-      coverHeight: 242,
+      coverHeight: 286,
       backdrop: RaqimBackdropVariant.deep,
       title: 'الإشعارات الإدارية',
       subtitle: 'آخر الكتابات · تجميع يومي',
@@ -105,14 +106,12 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
               ),
             ),
             load: _load,
-            builder: (context, items) => RaqimReveal(
-              index: 0,
-              child: _NotificationsBody(
-                items: items,
-                kindFilter: _kindFilter,
-                onFilter: (kind) => setState(() => _kindFilter = kind),
-                rowBuilder: _row,
-              ),
+            builder: (context, items) => _NotificationsBody(
+              items: items,
+              kindFilter: _kindFilter,
+              onFilter: (kind) => setState(() => _kindFilter = kind),
+              rowBuilder: _row,
+              revealKey: ValueKey('notifs-${_kindFilter ?? 'all'}'),
             ),
           ),
         ),
@@ -128,7 +127,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: AppCard(
-        radius: 20,
+        radius: RaqimRadii.r5,
         color: AppColors.surfaceCard,
         borderColor: AppColors.borderStructural,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -142,7 +141,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
                 color: color,
                 size: 42,
                 iconSize: 20,
-                borderRadius: 16,
+                borderRadius: RaqimRadii.r1,
               ),
             ),
             const SizedBox(width: 10),
@@ -235,7 +234,7 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
   /// Reverts the underlying record (not the notification text).
   Future<void> _revert(AdminNotification n) async {
     final kind = _kindLabel(n);
-    final confirm = await showDialog<bool>(
+    final confirm = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('تراجع عن $kind'),
@@ -267,7 +266,8 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
   }
 }
 
-/// Cover content for `s11-notifs` (242 tall, `deep`, no character).
+/// Cover content for `s11-notifs` (286 tall, `deep`, no character): title (h1)
+/// and the single grouping/undo meta line.
 class _AdminNotifsCover extends StatelessWidget {
   const _AdminNotifsCover();
 
@@ -282,17 +282,11 @@ class _AdminNotifsCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.bell,
-              label: 'جرس الإدارة · auditView',
-            ),
-            SizedBox(height: 8),
             RaqimCoverTitle(
               text: 'آخر ما كُتب اليوم',
               large: true,
               maxLines: 2,
             ),
-            SizedBox(height: 3),
             RaqimCoverSub(
               text:
                   'كتابات متشابهة في اليوم نفسه تُجمع في إشعار واحد — ويمكن التراجع عن السجلات القابلة للحذف.',
@@ -313,6 +307,7 @@ class _NotificationsBody extends StatelessWidget {
     required this.kindFilter,
     required this.onFilter,
     required this.rowBuilder,
+    required this.revealKey,
   });
 
   final List<AdminNotification> items;
@@ -320,6 +315,7 @@ class _NotificationsBody extends StatelessWidget {
   final ValueChanged<String?> onFilter;
   final Widget Function(BuildContext context, AdminNotification item)
   rowBuilder;
+  final Key revealKey;
 
   /// Short prototype chip labels; unknown kinds keep the backend label.
   static String _filterLabel(String kind) => switch (kind) {
@@ -377,13 +373,27 @@ class _NotificationsBody extends StatelessWidget {
                 'كلما أضاف المعلمون أو المشرفون سجلات جديدة، تُجمع هنا لتتمكن من متابعةها والتراجع عنها.',
           )
         else
-          DateGroupedList<AdminNotification>(
-            items: visible,
-            dateOf: (n) => n.when,
-            horizontalPadding: 0,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemBuilder: rowBuilder,
+          KeyedSubtree(
+            key: revealKey,
+            child: Builder(
+              builder: (context) {
+                var i = 0;
+                return DateGroupedList<AdminNotification>(
+                  items: visible,
+                  dateOf: (n) => n.when,
+                  horizontalPadding: 0,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemBuilder: (context, item) {
+                    final index = i++;
+                    return RaqimReveal(
+                      index: index,
+                      child: rowBuilder(context, item),
+                    );
+                  },
+                );
+              },
+            ),
           ),
       ],
     );
@@ -400,7 +410,7 @@ class _UndoButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RaqimRadii.squircle(
-      RaqimRadii.sm,
+      RaqimRadii.r2,
       side: const BorderSide(color: AppColors.line3, width: 2),
     );
     return Tooltip(

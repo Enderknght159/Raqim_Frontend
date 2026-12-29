@@ -6,6 +6,7 @@ import '../icons/raqim_icons.dart';
 import '../theme/app_colors.dart';
 import '../theme/raqim_motion.dart';
 import '../theme/raqim_radii.dart';
+import '../theme/raqim_shadows.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_backdrop.dart';
 import 'raqim_icon.dart';
@@ -15,8 +16,9 @@ import 'raqim_icon.dart';
 /// 1. [RaqimBackdrop] fills the screen behind everything and parallaxes with
 ///    the scroll offset.
 /// 2. A single [CustomScrollView]: the cover ([cover], height [coverHeight])
-///    scrolls, lifts and fades out; the sheet (rounded top 39.2, page colour)
-///    overlaps its bottom 24 px and carries the [slivers].
+///    scrolls, lifts and fades out; the sheet (rounded top 39.2, page colour,
+///    soft `RaqimShadows.sheet` shadow) overlaps its bottom 24 px and carries
+///    the [slivers].
 /// 3. A floating app bar overlays the top: transparent over the cover and
 ///    flipping to solid (280 ms) once the scroll passes `solidAt`; the title
 ///    fades in with the flip unless [showBack] or [barAlways].
@@ -28,7 +30,7 @@ import 'raqim_icon.dart';
 class RaqimCoverScaffold extends StatefulWidget {
   const RaqimCoverScaffold({
     super.key,
-    this.coverHeight = 220,
+    this.coverHeight = 260,
     this.backdrop = RaqimBackdropVariant.green,
     this.title = '',
     this.subtitle,
@@ -49,7 +51,8 @@ class RaqimCoverScaffold extends StatefulWidget {
     this.resizeToAvoidBottomInset = true,
   });
 
-  /// Height of the cover in logical pixels (prototype `--cover-h`).
+  /// Height of the cover in logical pixels (prototype `--cover-h`). Defaults
+  /// to the new-identity 260; each screen passes its own scaled height.
   final double coverHeight;
 
   /// Backdrop style behind the cover and sheet.
@@ -112,7 +115,7 @@ class RaqimCoverScaffold extends StatefulWidget {
 
 class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
     with TickerProviderStateMixin {
-  static const Duration _solidDuration = Duration(milliseconds: 280);
+  static const Duration _solidDuration = RaqimMotion.appBarSolid;
   static const Duration _dockInDuration = Duration(milliseconds: 620);
   static const Duration _fabInDuration = Duration(milliseconds: 720);
   static const Duration _dockHideDuration = Duration(milliseconds: 480);
@@ -121,7 +124,7 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
   static const Duration _fabFadeDuration = Duration(milliseconds: 260);
   static const double _dockTravel = 1.18;
   static const double _fabHideTravel = 146;
-  static const double _sheetRadius = 39.2;
+  static const double _sheetRadius = RaqimRadii.r7;
 
   final ScrollController _scroll = ScrollController();
   final ValueNotifier<double> _offset = ValueNotifier<double>(0);
@@ -324,7 +327,10 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
           if (fab != null)
             Positioned(
               right: 14,
-              bottom: 86,
+              // 86 px above the dock lane plus the bottom safe-area inset: the
+              // dock sits inside `SafeArea` (+ its own insets), so without the
+              // inset the FAB would overlap it on gesture-nav devices.
+              bottom: 86 + media.bottom,
               child: _buildHiding(
                 reduced: reduced,
                 child: _BarEntrance(
@@ -430,10 +436,20 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
     );
   }
 
+  /// Sheet surface: page colour, top 39.2 superellipse corners and the soft
+  /// [RaqimShadows.sheet] lift.
+  ///
+  /// The shadow lives on the sliver's own [ShapeDecoration] (not on an outer
+  /// box) so the shape, clip behaviour and layout are unchanged.
+  /// `RenderDecoratedSliver` paints the decoration over the full sheet rect
+  /// before its child, and the viewport only clips to the screen bounds — the
+  /// upward `-10` / 16.5 blur shadow is therefore visible over the cover and
+  /// is not cut by the sheet sliver or the cover's `OverflowBox`.
   Widget _buildSheetSliver(double bottomPad) {
     return DecoratedSliver(
       decoration: const ShapeDecoration(
         color: AppColors.surfacePage,
+        shadows: RaqimShadows.sheet,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.vertical(
             top: Radius.circular(_sheetRadius),

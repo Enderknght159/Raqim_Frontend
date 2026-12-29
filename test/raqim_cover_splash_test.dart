@@ -97,12 +97,12 @@ void main() {
     expect(find.bySemanticsLabel('جارٍ التجهيز'), findsOneWidget);
     semantics.dispose();
 
-    // Character: wave-hi, 168, bob.
+    // Character: wave-hi, 190 (new-identity hero scale), bob.
     final character = tester.widget<RaqimCharacter>(
       find.byType(RaqimCharacter),
     );
     expect(character.pose, RaqimPose.waveHi);
-    expect(character.size, 168);
+    expect(character.size, 190);
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.semanticLabel, 'شخصية رقيم ترحب');
 

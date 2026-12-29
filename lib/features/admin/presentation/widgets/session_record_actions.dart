@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../data/admin_repository.dart';
 import '../../domain/admin_models.dart';
 
@@ -52,7 +53,7 @@ Future<bool> confirmDeleteSessionRecord(
   final tokens = Theme.of(context).extension<AppTokens>()!;
   final student = record.studentName.trim();
   final noun = sessionRecordKindNoun(record.kind);
-  final result = await showDialog<bool>(
+  final result = await showRaqimDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       icon: Icon(Icons.delete_outline, color: tokens.danger),

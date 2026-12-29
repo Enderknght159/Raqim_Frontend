@@ -10,8 +10,10 @@ import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/app_loading.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/features/auth/data/auth_remote_data_source.dart';
 import 'package:raqim/features/auth/data/auth_repository.dart';
 import 'package:raqim/features/auth/domain/auth_session.dart';
@@ -99,7 +101,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 300);
+    expect(scaffold.coverHeight, 356);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'تسجيل الدخول');
@@ -112,14 +114,22 @@ void main() {
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.slow, isTrue);
     expect(character.atEnd, isFalse);
+    expect(character.width, 110);
+    expect(character.left, 4);
+    expect(character.bottom, 34);
 
-    // Cover texts.
+    // Cover texts: h1 title, plain step meta line, no badge, no sub line.
+    expect(find.byType(RaqimCoverBadge), findsNothing);
     expect(find.text('خطوة 2 من 2'), findsOneWidget);
     expect(find.text('كلمة المرور'), findsNWidgets(2)); // cover + field label
     expect(
       find.text('أهلًا بعودتك — أدخل كلمة المرور للمتابعة'),
-      findsOneWidget,
+      findsNothing,
     );
+
+    // Motion hooks: account card fades/pops in, password field can shake.
+    expect(find.byType(RaqimFadePop), findsOneWidget);
+    expect(find.byType(RaqimShake), findsOneWidget);
 
     // Sheet: account card, field, submit and return to welcome.
     expect(find.text('جامع الفرقان'), findsOneWidget);
@@ -175,6 +185,10 @@ void main() {
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
     expect(find.byType(RaqimCoverCharacter), findsOneWidget);
+    final scaffold = tester.widget<RaqimCoverScaffold>(
+      find.byType(RaqimCoverScaffold),
+    );
+    expect(scaffold.coverHeight, 356);
     expect(find.text('خطوة 2 من 2'), findsOneWidget);
     expect(find.text('جارٍ التعرف على المسجد…'), findsOneWidget);
     expect(find.byType(AppLoadingView), findsOneWidget);

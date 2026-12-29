@@ -257,40 +257,42 @@ void main() {
     }
 
     testWidgets('fills the .cv-char slot in a cover Stack', (tester) async {
+      // New-identity enum defaults: md 104 / sm 96 / xs 88 and bottoms
+      // 30 / 30 / 32.
       var slot = await pumpSlot(tester);
       expect(slot.left, 8);
       expect(slot.right, isNull);
-      expect(slot.bottom, 24);
-      expect(slot.width, 86);
+      expect(slot.bottom, 30);
+      expect(slot.width, 104);
 
       slot = await pumpSlot(tester, size: RaqimCoverCharSize.sm);
       expect(slot.left, 8);
       expect(slot.right, isNull);
-      expect(slot.bottom, 24);
-      expect(slot.width, 80);
+      expect(slot.bottom, 30);
+      expect(slot.width, 96);
 
       slot = await pumpSlot(tester, size: RaqimCoverCharSize.xs);
       expect(slot.left, 10);
       expect(slot.right, isNull);
-      expect(slot.bottom, 26);
-      expect(slot.width, 72);
+      expect(slot.bottom, 32);
+      expect(slot.width, 88);
 
       slot = await pumpSlot(tester, atEnd: true);
       expect(slot.left, isNull);
       expect(slot.right, 8);
-      expect(slot.bottom, 24);
-      expect(slot.width, 86);
+      expect(slot.bottom, 30);
+      expect(slot.width, 104);
 
       final character = tester.widget<RaqimCharacter>(
         find.byType(RaqimCharacter),
       );
       expect(character.pose, RaqimPose.wave);
-      expect(character.size, 86);
+      expect(character.size, 104);
       expect(character.motion, RaqimCharacterMotion.none);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('defaults to a bobbing 86 px character', (tester) async {
+    testWidgets('defaults to a bobbing 104 px character', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Stack(
@@ -304,7 +306,7 @@ void main() {
         find.byType(RaqimCharacter),
       );
       expect(character.motion, RaqimCharacterMotion.bob);
-      expect(character.size, 86);
+      expect(character.size, 104);
       expect(character.semanticLabel, isNull);
       expect(tester.binding.transientCallbackCount, greaterThan(0));
 

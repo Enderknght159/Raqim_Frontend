@@ -117,7 +117,7 @@ class _MoreButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RaqimRadii.squircle(RaqimRadii.sm);
+    final shape = RaqimRadii.squircle(RaqimRadii.r1);
     return Tooltip(
       message: 'المزيد',
       child: Material(
@@ -231,7 +231,6 @@ class _ActionRow extends StatelessWidget {
     final destructive = action.isDestructive;
 
     return AppCard(
-      radius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: () {
         Navigator.of(context).pop();

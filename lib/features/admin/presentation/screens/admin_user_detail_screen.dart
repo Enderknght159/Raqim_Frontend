@@ -8,6 +8,7 @@ import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -207,7 +208,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
     final isTeacher =
         widget.isTeacher || _teacherId != null || (_row?.isTeacher ?? false);
     return RaqimCoverScaffold(
-      coverHeight: 236,
+      coverHeight: 280,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: widget.name,
@@ -225,7 +226,6 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
         roleLabel: _roleLabel,
         isSupervisor: _isSupervisor,
         isTeacher: isTeacher,
-        active: _row?.active ?? true,
       ),
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
@@ -354,9 +354,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(
                         'صلاحيات الإشراف',
-                        style: TextStyle(
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
                           color: tokens.textPrimary,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -391,9 +391,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(
                         'صلاحيات الإشراف — للمدير العام فقط',
-                        style: TextStyle(
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
                           color: tokens.textMuted,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -414,9 +414,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     child: Text(
                       'صلاحيات التدريس',
-                      style: TextStyle(
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
                         color: tokens.textPrimary,
-                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -448,9 +448,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(
                         'ملف الطالب',
-                        style: TextStyle(
+                        style: RaqimType.styleOf(
+                          RaqimType.body,
                           color: tokens.textPrimary,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
@@ -481,9 +481,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Text(
                     'إعادة ضبط كلمة المرور',
-                    style: TextStyle(
+                    style: RaqimType.styleOf(
+                      RaqimType.body,
                       color: tokens.textPrimary,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -533,7 +533,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
       ),
     );
     if (password == null || !mounted) return;
-    await showDialog<void>(
+    await showRaqimDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('تمت إعادة الضبط'),
@@ -633,7 +633,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
     required String message,
     required String confirmLabel,
   }) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -655,9 +655,9 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
   }
 }
 
-/// Cover content for `s3-user` (`.pa-row` avatar + name, username · badges and
-/// the status/role chips). Scrolls internally so 320px + textScale 1.3 clips
-/// instead of overflowing the fixed 236 cover box.
+/// Cover content for `s3-user` (`.pa-row` avatar + name and the single
+/// `username · badges` meta line). Scrolls internally so 320px + textScale 1.3
+/// clips instead of overflowing the fixed 280 cover box.
 class _UserCover extends StatelessWidget {
   const _UserCover({
     required this.name,
@@ -665,7 +665,6 @@ class _UserCover extends StatelessWidget {
     required this.roleLabel,
     required this.isSupervisor,
     required this.isTeacher,
-    required this.active,
   });
 
   final String name;
@@ -673,7 +672,6 @@ class _UserCover extends StatelessWidget {
   final String roleLabel;
   final bool isSupervisor;
   final bool isTeacher;
-  final bool active;
 
   String _initial() {
     final n = name.trim();
@@ -707,11 +705,11 @@ class _UserCover extends StatelessWidget {
               height: 56,
               alignment: Alignment.center,
               decoration: ShapeDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
+                color: RaqimSurface.greenDeep.fill,
                 shape: RaqimRadii.squircle(
                   RaqimRadii.pill,
                   side: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.25),
+                    color: RaqimSurface.greenDeep.on,
                     width: 1.5,
                   ),
                 ),
@@ -722,8 +720,10 @@ class _UserCover extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
                     _initial(),
-                    style: RaqimType.styleOf(RaqimType.h2, color: Colors.white)
-                        .copyWith(fontWeight: FontWeight.w800),
+                    style: RaqimType.styleOf(
+                      RaqimType.h2,
+                      color: RaqimSurface.greenDeep.on,
+                    ).copyWith(fontWeight: FontWeight.w800),
                   ),
                 ),
               ),
@@ -740,25 +740,6 @@ class _UserCover extends StatelessWidget {
                       text: subParts.join(' · '),
                       maxLines: 2,
                     ),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        RaqimCoverChip(
-                          iconName: active
-                              ? RaqimIcons.checkCircle
-                              : RaqimIcons.lock,
-                          label: active ? 'نشط' : 'حساب موقوف',
-                        ),
-                        RaqimCoverChip(
-                          iconName: RaqimIcons.key,
-                          label: badges.join(' + '),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

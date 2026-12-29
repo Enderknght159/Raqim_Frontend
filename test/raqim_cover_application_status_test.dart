@@ -9,7 +9,9 @@ import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/app_loading.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/features/auth/data/mosque_application_repository.dart';
 import 'package:raqim/features/auth/domain/models/mosque_application.dart';
 import 'package:raqim/features/auth/presentation/screens/application_status_screen.dart';
@@ -74,7 +76,7 @@ Future<void> _pumpStatus(
 }
 
 void main() {
-  testWidgets('a5 cover: deep 228 scaffold, back button, prototype copy, '
+  testWidgets('a5 cover: deep 270 scaffold, back button, prototype copy, '
       'no character', (tester) async {
     final repo = _FakeStatusRepository();
     await _pumpStatus(tester, repo);
@@ -82,13 +84,14 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 228);
+    expect(scaffold.coverHeight, 270);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.onBack, isNotNull);
     expect(scaffold.title, 'متابعة حالة الطلب');
 
-    expect(find.text('استعلام سريع'), findsOneWidget);
+    expect(find.byType(RaqimCoverBadge), findsNothing);
+    expect(find.text('استعلام سريع'), findsNothing);
     expect(find.text('أين وصل طلب مسجدك؟'), findsOneWidget);
     expect(
       find.text('أدخل رقم الطلب والبريد الإلكتروني المسجّلين'),
@@ -96,6 +99,8 @@ void main() {
     );
     // a5-status prototype cover has no character.
     expect(find.byType(RaqimCharacter), findsNothing);
+    // Submit action shakes on validation / query errors.
+    expect(find.byType(RaqimShake), findsOneWidget);
 
     expect(find.byKey(const Key('status-applicationId')), findsOneWidget);
     expect(find.byKey(const Key('status-email')), findsOneWidget);
@@ -157,6 +162,14 @@ void main() {
     );
 
     expect(find.byKey(const Key('status-result')), findsOneWidget);
+    // Result card is wrapped in the core fade-pop.
+    expect(
+      find.descendant(
+        of: find.byType(RaqimFadePop),
+        matching: find.byKey(const Key('status-result')),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester.widget<Text>(find.byKey(const Key('status-label'))).data,
       'قيد المراجعة',

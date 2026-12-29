@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -96,7 +97,7 @@ class _ExcelImportHistoryState extends State<ExcelImportHistory> {
   }
 
   Future<void> _undo(ImportLogEntry entry) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const ValueKey('undo-confirm-dialog'),
@@ -142,7 +143,7 @@ class _ExcelImportHistoryState extends State<ExcelImportHistory> {
 
   Future<void> _showUndoError(String message) async {
     if (!mounted) return;
-    await showDialog<void>(
+    await showRaqimDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         key: const ValueKey('import-undo-error-dialog'),
@@ -279,11 +280,7 @@ class _ExcelImportHistoryState extends State<ExcelImportHistory> {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        Icon(
-                          Icons.schedule,
-                          size: 14,
-                          color: tokens.textMuted,
-                        ),
+                        Icon(Icons.schedule, size: 14, color: tokens.textMuted),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(

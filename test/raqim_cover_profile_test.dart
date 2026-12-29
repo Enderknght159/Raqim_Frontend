@@ -58,7 +58,15 @@ void main() {
     expect(character.pose, RaqimPose.think);
     expect(character.motion, RaqimCharacterMotion.sway);
     expect(character.slow, isTrue);
-    expect(find.byType(StudentDock), findsOneWidget);
+    expect(character.width, 94);
+    expect(character.bottom, 32);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      298,
+    );
+    expect(find.textContaining('آخر ظهور'), findsOneWidget);
     expect(find.byType(StudentDock), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

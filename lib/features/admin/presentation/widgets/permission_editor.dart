@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -398,9 +399,7 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
               child: FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  ),
+                  shape: RaqimRadii.squircle(RaqimRadii.r3),
                 ),
                 onPressed: _save,
                 child: const Text('حفظ الصلاحيات'),
@@ -446,11 +445,13 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
         ? 'إيقافه يزيل صفة المدير وكل صلاحيات الإشراف؛ يمكنك بعدها منحه حزمًا جديدة.'
         : 'عند التفعيل يمنح وصولًا كاملًا وتُقفل كل الخيارات.';
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: _isAdmin ? tokens.brandTint : tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(
-          color: _isAdmin ? tokens.brandBorder : tokens.borderStructural,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(
+            color: _isAdmin ? tokens.brandBorder : tokens.borderStructural,
+          ),
         ),
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 8, 4),
@@ -470,9 +471,12 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'مدير عام',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
+                        color: tokens.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                     if (_isAdmin)
                       StatusBadge(label: 'وصول كامل', color: tokens.brand),
@@ -502,10 +506,12 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
   Widget _scopeCard(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.borderStructural),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(color: tokens.borderStructural),
+        ),
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
       child: Row(
@@ -521,9 +527,12 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'نطاق الحساب',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
+                        color: tokens.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                     if (_scopeMixed)
                       StatusBadge(label: 'مخصص', color: tokens.danger),
@@ -554,10 +563,12 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
   Widget _compatNotice(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: AppColors.dangerTint,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.danger),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(color: tokens.danger),
+        ),
       ),
       padding: const EdgeInsets.all(10),
       child: Row(
@@ -706,10 +717,12 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
     final enabled = level.isEnabled;
     return Container(
       key: ValueKey('advanced-module-$module'),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.borderStructural),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(color: tokens.borderStructural),
+        ),
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(10, 8, 10, 8),
       child: Column(
@@ -725,7 +738,10 @@ class _AdminPermissionEditorState extends State<AdminPermissionEditor> {
                   children: [
                     Text(
                       _moduleLabels[module] ?? module,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      style: RaqimType.styleOf(
+                        RaqimType.body,
+                        color: tokens.textPrimary,
+                      ).copyWith(fontWeight: FontWeight.w700),
                     ),
                     if (unsupported)
                       StatusBadge(label: 'غير مدعوم', color: tokens.danger),
@@ -805,13 +821,15 @@ class _AdvancedScopeChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(50),
+        customBorder: RaqimRadii.squircle(RaqimRadii.pill),
         child: Container(
           padding: const EdgeInsetsDirectional.fromSTEB(9, 5, 10, 5),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: tokens.surfaceSubtle,
-            borderRadius: BorderRadius.circular(50),
-            border: Border.all(color: tokens.borderStructural),
+            shape: RaqimRadii.squircle(
+              RaqimRadii.pill,
+              side: BorderSide(color: tokens.borderStructural),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

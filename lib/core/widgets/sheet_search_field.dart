@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/raqim_radii.dart';
 
 /// Compact 44px search input for bottom sheets: RTL-friendly, themed and with
 /// a clear button when the field has text. Autofocus is off by default so it
@@ -71,8 +72,12 @@ class _SheetSearchFieldState extends State<SheetSearchField> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final hasText = _controller.text.isNotEmpty;
+    // Documented exception: InputDecoration needs an InputBorder, so the
+    // compact search field uses the identity mini-field radius r2 (22.4) on a
+    // classic OutlineInputBorder rather than RoundedSuperellipseBorder.
+    final radius = BorderRadius.circular(RaqimRadii.r2);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: radius,
       borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
     );
 
@@ -99,7 +104,7 @@ class _SheetSearchFieldState extends State<SheetSearchField> {
           enabledBorder: border,
           disabledBorder: border,
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: radius,
             borderSide: const BorderSide(color: AppColors.greenDeep, width: 2),
           ),
           prefixIcon: const Icon(Icons.search, size: 20, color: AppColors.textSecondary),

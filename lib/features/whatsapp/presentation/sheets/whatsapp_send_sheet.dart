@@ -392,7 +392,9 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                     child: Text(
                       _query.trim().isEmpty
                           ? (allSelected ? 'إلغاء الكل' : 'تحديد الكل')
-                          : (allSelected ? 'إلغاء تحديد الظاهر' : 'تحديد الظاهر'),
+                          : (allSelected
+                                ? 'إلغاء تحديد الظاهر'
+                                : 'تحديد الظاهر'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: RaqimType.styleOf(
@@ -405,13 +407,14 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                   Text(
                     '$selectedCount / $total',
                     textDirection: TextDirection.ltr,
-                    style: RaqimType.styleOf(
-                      RaqimType.label,
-                      color: tokens.textMuted,
-                    ).copyWith(
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: RaqimType.tabularFigures,
-                    ),
+                    style:
+                        RaqimType.styleOf(
+                          RaqimType.label,
+                          color: tokens.textMuted,
+                        ).copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: RaqimType.tabularFigures,
+                        ),
                   ),
                 ],
               ),
@@ -435,10 +438,8 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
                         shrinkWrap: true,
                         padding: EdgeInsets.zero,
                         itemCount: visible.length,
-                        separatorBuilder: (context, index) => Divider(
-                          height: 1,
-                          color: tokens.borderStructural,
-                        ),
+                        separatorBuilder: (context, index) =>
+                            Divider(height: 1, color: tokens.borderStructural),
                         itemBuilder: (context, position) {
                           final index = visible[position];
                           final recipient = _recipients[index];
@@ -489,7 +490,7 @@ class _ToolButton extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final enabled = onTap != null;
     final shape = RaqimRadii.squircle(
-      RaqimRadii.md,
+      RaqimRadii.r2,
       side: BorderSide(
         color: enabled ? AppColors.brandBorder : tokens.borderStructural,
         width: 1.2,
@@ -563,7 +564,7 @@ class _RecipientRow extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       contentPadding: EdgeInsets.zero,
       controlAffinity: ListTileControlAffinity.leading,
-      shape: RaqimRadii.squircle(RaqimRadii.sm),
+      shape: RaqimRadii.squircle(RaqimRadii.r1),
       title: Row(
         children: [
           Expanded(
@@ -619,7 +620,7 @@ class _PreviewCard extends StatelessWidget {
     final nearLimit = length > 0 && ratio >= 0.9;
 
     return AppCard(
-      radius: RaqimRadii.md,
+      radius: RaqimRadii.r5,
       color: tokens.surfaceSubtle,
       borderColor: tokens.borderStructural,
       padding: const EdgeInsets.all(12),
@@ -653,13 +654,14 @@ class _PreviewCard extends StatelessWidget {
               Text(
                 '$length / $limit',
                 textDirection: TextDirection.ltr,
-                style: RaqimType.styleOf(
-                  RaqimType.label,
-                  color: nearLimit ? tokens.dangerText : tokens.textMuted,
-                ).copyWith(
-                  fontWeight: nearLimit ? FontWeight.w800 : FontWeight.w700,
-                  fontFeatures: RaqimType.tabularFigures,
-                ),
+                style:
+                    RaqimType.styleOf(
+                      RaqimType.label,
+                      color: nearLimit ? tokens.dangerText : tokens.textMuted,
+                    ).copyWith(
+                      fontWeight: nearLimit ? FontWeight.w800 : FontWeight.w700,
+                      fontFeatures: RaqimType.tabularFigures,
+                    ),
               ),
             ],
           ),
@@ -676,10 +678,7 @@ class _PreviewCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'يدوي بالكامل: «تم الإرسال» تأكيد بشري بلا إثبات تسليم.',
-            style: RaqimType.styleOf(
-              RaqimType.micro,
-              color: tokens.textMuted,
-            ),
+            style: RaqimType.styleOf(RaqimType.micro, color: tokens.textMuted),
           ),
         ],
       ),

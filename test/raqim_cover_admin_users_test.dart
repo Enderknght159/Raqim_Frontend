@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_tabs.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
 import 'package:raqim/features/admin/presentation/screens/admin_teacher_management_screen.dart';
@@ -52,26 +53,27 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 274);
+    expect(frame.coverHeight, 324);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
-    expect(frame.title, 'المستخدمون والمدرسون');
+    expect(frame.title, 'المستخدمون والصلاحيات');
     expect(frame.onRefresh, isNotNull);
     expect(frame.actions, hasLength(2));
 
     expect(find.byType(BackButton), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
-    // Cover: badge counts, title, subtitle and the two chips.
+    // Cover: title (h1) + one counts meta line, no badge/sub/chips.
     expect(find.textContaining('حسابًا'), findsOneWidget);
     expect(find.textContaining('معلمين'), findsOneWidget);
-    expect(find.text('المستخدمون والصلاحيات'), findsOneWidget);
+    expect(find.text('المستخدمون والصلاحيات'), findsWidgets);
     expect(
       find.text('الأدوار تُشتق من الارتباطات والمنح — والحساب قد يجمع أكثر من دور.'),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('7 حزم صلاحيات'), findsOneWidget);
-    expect(find.text('3 مستويات'), findsOneWidget);
-    // Sheet: tabs, filters, search and the first rows.
+    expect(find.text('7 حزم صلاحيات'), findsNothing);
+    expect(find.text('3 مستويات'), findsNothing);
+    // Sheet: sliding tabs, filters, search and the first rows.
+    expect(find.byType(RaqimSlidingTabs), findsOneWidget);
     expect(find.text('المستخدمون'), findsOneWidget);
     expect(find.text('المدرسون'), findsOneWidget);
     expect(find.byType(TextField), findsOneWidget);
@@ -97,7 +99,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('teacher management uses a 236/deep detail cover with back', (
+  testWidgets('teacher management uses a 280/deep detail cover with back', (
     tester,
   ) async {
     final repo = await _repo();
@@ -115,7 +117,7 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 236);
+    expect(frame.coverHeight, 280);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'أ. أحمد');
@@ -124,8 +126,9 @@ void main() {
 
     expect(find.byType(BackButton), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
-    expect(find.text('ملف المعلم'), findsOneWidget);
-    expect(find.text('@ahmad'), findsWidgets);
+    expect(find.text('ملف المعلم'), findsNothing);
+    expect(find.text('@ahmad · بلا حلقات'), findsOneWidget);
+    expect(find.textContaining('@ahmad'), findsWidgets);
     expect(find.text('صلاحيات التدريس'), findsOneWidget);
     expect(find.text('هذا الحساب ليس مدرّسًا بعد'), findsOneWidget);
     expect(tester.takeException(), isNull);

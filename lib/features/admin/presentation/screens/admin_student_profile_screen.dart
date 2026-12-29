@@ -11,6 +11,7 @@ import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
@@ -40,9 +41,9 @@ import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 import '../widgets/course_metrics_panel.dart';
 
-/// Student file (prototype `d6-student`): deep-green cover (256) with the
-/// student avatar, name, barcode · team · year and status chips, the clipboard
-/// character bobbing slowly, a floating back bar (staff bell + avatar, or the
+/// Student file (prototype `d6-student`): deep-green cover (304) with the
+/// student avatar, name and barcode · team meta line, the clipboard character
+/// bobbing slowly, a floating back bar (staff bell + avatar, or the
 /// «قراءة فقط» pill in teacher mode) and the sheet holding the basic data,
 /// phones, teams, overview, Quran card, academic output, course records and
 /// change requests.
@@ -156,7 +157,7 @@ class _AdminStudentProfileScreenState
     });
   }
 
-  /// Shared scaffold frame (`d6-student` → coverH 256, bg deep, back + bar).
+  /// Shared scaffold frame (`d6-student` → coverH 304, bg deep, back + bar).
   Widget _frame(
     BuildContext context, {
     required AdminStudentProfile? profile,
@@ -166,7 +167,7 @@ class _AdminStudentProfileScreenState
     final cachedName = _studentName?.trim() ?? '';
     final name = typed.isNotEmpty ? typed : cachedName;
     return RaqimCoverScaffold(
-      coverHeight: 256,
+      coverHeight: 304,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: name.isEmpty ? 'ملف الطالب' : name,
@@ -411,10 +412,9 @@ class _AdminStudentProfileScreenState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Sect(
+        const _Sect(
           iconName: RaqimIcons.chart,
           title: 'نظرة عامة',
-          first: true,
         ),
         Row(
           children: [
@@ -672,7 +672,7 @@ class _AdminStudentProfileScreenState
             background: AppColors.soft,
             foreground: AppColors.textSecondary,
             size: 38,
-            radius: 14,
+            radius: RaqimRadii.r1,
             iconSize: 17,
           ),
           const SizedBox(width: 10),
@@ -749,7 +749,7 @@ class _AdminStudentProfileScreenState
 
   Future<void> _removePhone(AdminStudentProfile p, Phone phone) async {
     if (!_canEditStudents(context)) return;
-    final confirm = await showDialog<bool>(
+    final confirm = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('إزالة رقم الهاتف'),
@@ -975,7 +975,7 @@ class _AdminStudentProfileScreenState
             background: isQuran ? AppColors.greenTint : AppColors.amberTint,
             foreground: isQuran ? AppColors.greenDeep : AppColors.rewardText,
             size: 40,
-            radius: 15,
+            radius: RaqimRadii.r1,
             iconSize: 19,
           ),
           const SizedBox(width: 10),
@@ -1503,7 +1503,7 @@ class _AdminStudentProfileScreenState
             background: background,
             foreground: foreground,
             size: 40,
-            radius: 15,
+            radius: RaqimRadii.r1,
             iconSize: 19,
           ),
           const SizedBox(width: 10),
@@ -1676,17 +1676,19 @@ Widget _sectionLoader() => const Padding(
   child: Center(child: AppLoadingView(compact: true)),
 );
 
-// ── Cover (prototype `d6-student` → coverH 256, bg deep) ───────────────────
+// ── Cover (prototype `d6-student` → coverH 304, bg deep) ───────────────────
 
-/// Cover content for `d6-student`: green avatar + name + `barcode · team ·
-/// year` + status/last-seen chips, with the clipboard character bobbing
-/// slowly at the bottom-start. Scrolls internally so 320px + textScale 1.3
-/// clips instead of overflowing the fixed 256 cover box.
+/// Cover content for `d6-student`: green avatar + name (h2) + `barcode · team`
+/// meta line, with the clipboard character (98 wide, bottom 30) bobbing slowly
+/// at the bottom-start. Scrolls internally so 320px + textScale 1.3 clips
+/// instead of overflowing the fixed 304 cover box.
 class _StudentCover extends StatelessWidget {
   const _StudentCover({this.profile, this.fallbackName = ''});
 
   final AdminStudentProfile? profile;
   final String fallbackName;
+
+  static const double _charWidth = 98;
 
   @override
   Widget build(BuildContext context) {
@@ -1702,15 +1704,12 @@ class _StudentCover extends StatelessWidget {
     final teamLabel = teams.isEmpty
         ? 'بلا حلقة'
         : teams.map((t) => t.name).join('، ');
-    final year = p?.profile.yearOfBirth?.toString() ?? '—';
     final sub = p == null
         ? null
         : [
             if (barcode.isNotEmpty) barcode,
             teamLabel,
-            year,
           ].join(' · ');
-    final lastSeen = p?.profile.lastSeenAt;
 
     return Stack(
       children: [
@@ -1725,6 +1724,7 @@ class _StudentCover extends StatelessWidget {
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
                     width: 62,
@@ -1743,7 +1743,7 @@ class _StudentCover extends StatelessWidget {
                           maxLines: 1,
                           style: RaqimType.styleOf(
                             RaqimType.h2,
-                            color: Colors.white,
+                            color: RaqimSurface.greenDeep.on,
                           ).copyWith(fontWeight: FontWeight.w800),
                         ),
                       ),
@@ -1751,31 +1751,19 @@ class _StudentCover extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RaqimCoverTitle(text: title, maxLines: 2),
-                        if (sub != null) RaqimCoverSub(text: sub, maxLines: 2),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              const RaqimCoverChip(
-                                iconName: RaqimIcons.checkCircle,
-                                label: 'نشط',
-                              ),
-                              if (lastSeen != null)
-                                RaqimCoverChip(
-                                  iconName: RaqimIcons.eye,
-                                  label: 'آخر ظهور: ${_fmtDateTime(lastSeen)}',
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: _charWidth,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          RaqimCoverTitle(text: title, maxLines: 2),
+                          if (sub != null)
+                            RaqimCoverSub(text: sub, maxLines: 2),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1786,6 +1774,8 @@ class _StudentCover extends StatelessWidget {
         const RaqimCoverCharacter(
           pose: RaqimPose.clipboard,
           size: RaqimCoverCharSize.xs,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           slow: true,
         ),
@@ -1830,7 +1820,7 @@ class _Banner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(18),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1840,7 +1830,7 @@ class _Banner extends StatelessWidget {
             background: AppColors.paper,
             foreground: AppColors.teal,
             size: 30,
-            radius: 10,
+            radius: RaqimRadii.r1,
             iconSize: 16,
           ),
           const SizedBox(width: 10),
@@ -1878,18 +1868,16 @@ class _Sect extends StatelessWidget {
     required this.iconName,
     required this.title,
     this.trailing,
-    this.first = false,
   });
 
   final String iconName;
   final String title;
   final Widget? trailing;
-  final bool first;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(2, first ? 2 : 18, 2, 10),
+      padding: const EdgeInsets.fromLTRB(2, 18, 2, 10),
       child: Row(
         children: [
           RaqimIcon(iconName, size: 18, color: AppColors.greenDeep),
@@ -2074,7 +2062,7 @@ class _Tile extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.size = 40,
-    this.radius = 15,
+    this.radius = RaqimRadii.r1,
     this.iconSize = 19,
   });
 
@@ -2127,7 +2115,7 @@ class _EditButton extends StatelessWidget {
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: danger ? AppColors.dangerTint : AppColors.soft,
-            shape: RaqimRadii.squircle(12),
+            shape: RaqimRadii.squircle(RaqimRadii.r1),
           ),
           child: RaqimIcon(
             iconName,
@@ -2176,7 +2164,7 @@ class _MetaRow extends StatelessWidget {
             background: AppColors.soft,
             foreground: AppColors.tealLight,
             size: 32,
-            radius: 12,
+            radius: RaqimRadii.r1,
             iconSize: 16,
           ),
           const SizedBox(width: 9),
@@ -2236,7 +2224,7 @@ class _KvTile extends StatelessWidget {
     return AppCard(
       padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
       borderWidth: 1.5,
-      radius: 22.4,
+      radius: RaqimRadii.r2,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -2245,6 +2233,7 @@ class _KvTile extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: RaqimCountUp(
               value: value,
+              countOnce: true,
               textAlign: TextAlign.center,
               style: RaqimType.styleOf(
                 RaqimType.h3,
@@ -2284,18 +2273,18 @@ class _GrowBar extends StatelessWidget {
       height: height,
       clipBehavior: Clip.antiAlias,
       alignment: AlignmentDirectional.centerStart,
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: track,
-        borderRadius: BorderRadius.circular(height),
+        shape: RaqimRadii.squircle(RaqimRadii.pill),
       ),
       child: FractionallySizedBox(
         widthFactor: 1,
         child: RaqimGrow(
           value: value.clamp(0.0, 1.0),
-          child: Container(
-            decoration: BoxDecoration(
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
               color: color,
-              borderRadius: BorderRadius.circular(height),
+              shape: RaqimRadii.squircle(RaqimRadii.pill),
             ),
           ),
         ),
@@ -2328,7 +2317,7 @@ class _TapRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r5),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
@@ -2346,7 +2335,7 @@ class _TapRow extends StatelessWidget {
               background: background,
               foreground: foreground,
               size: 36,
-              radius: 13,
+              radius: RaqimRadii.r1,
               iconSize: 17,
             ),
             const SizedBox(width: 10),

@@ -5,15 +5,19 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -29,10 +33,12 @@ import '../cubits/auth_state.dart';
 /// screen, its real mosque/account card is shown, and the field focus is on
 /// the password.
 ///
-/// Visual identity «و»: a 300 px `deep` cover (step badge, «كلمة المرور»
-/// title, welcome sub and the `waveBook` character bobbing slow) overlapped by
-/// a cream (`surfacePage`) sheet carrying the account card, the password
-/// field, the error banner, the submit action and a return-to-welcome button.
+/// Visual identity «ز»: a 356 px `deep` cover (h1 «كلمة المرور», the plain
+/// step meta line and the `waveBook` character bobbing slow) overlapped by
+/// a cream (`surfacePage`) sheet carrying the account card (fade-pop), the
+/// password field (shakes on error), the error banner, the submit action and
+/// a return-to-welcome button. A successful login fires a calm confetti burst
+/// over the transition.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.username, this.initialLookup});
 
@@ -52,6 +58,9 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   bool _submitted = false;
   bool _inFlight = false;
+
+  /// Incremented on every validation / login failure to replay [RaqimShake].
+  int _shakeTick = 0;
 
   UsernameLookup? _lookup;
   bool _lookupLoading = false;
@@ -129,7 +138,10 @@ class _LoginScreenState extends State<LoginScreen> {
   void _submit() {
     final password = _passwordController.text;
     if (password.isEmpty) {
-      setState(() => _submitted = true);
+      setState(() {
+        _submitted = true;
+        _shakeTick++;
+      });
       return;
     }
     if (_inFlight) return;
@@ -139,67 +151,91 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
+  /// Cubit reactions: a failed login replays the field shake; a successful
+  /// login fires the calm confetti burst over the navigation transition.
+  void _onAuthState(BuildContext context, AuthState state) {
+    if (state is AuthLoginFailure) {
+      if (mounted) setState(() => _shakeTick++);
+    } else if (state is AuthAuthenticated) {
+      RaqimConfetti.show(context, y: 0.5);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return RaqimCoverScaffold(
-      coverHeight: 300,
-      backdrop: RaqimBackdropVariant.deep,
-      title: 'تسجيل الدخول',
-      showBack: true,
-      onBack: _changeUsername,
-      cover: const _LoginCover(),
-      slivers: [
-        SliverToBoxAdapter(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: BlocBuilder<AuthCubit, AuthState>(
-                builder: (context, state) {
-                  final loading = state is AuthLoginLoading;
-                  final error = state is AuthLoginFailure ? state.error : null;
-                  final lookup = _lookup;
-                  final lookupPending =
-                      lookup == null &&
-                      _lookupError == null &&
-                      (_lookupLoading || _hasUsername);
-                  if (lookup != null) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _identityCard(lookup),
-                        const SizedBox(height: 14),
-                        _passwordField(),
-                        if (error != null) ...[
-                          const SizedBox(height: 10),
-                          _errorBanner(error),
+    return BlocListener<AuthCubit, AuthState>(
+      listener: _onAuthState,
+      child: RaqimCoverScaffold(
+        coverHeight: 356,
+        backdrop: RaqimBackdropVariant.deep,
+        title: 'تسجيل الدخول',
+        showBack: true,
+        onBack: _changeUsername,
+        cover: const _LoginCover(),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: BlocBuilder<AuthCubit, AuthState>(
+                  builder: (context, state) {
+                    final loading = state is AuthLoginLoading;
+                    final error = state is AuthLoginFailure
+                        ? state.error
+                        : null;
+                    final lookup = _lookup;
+                    final lookupPending =
+                        lookup == null &&
+                        _lookupError == null &&
+                        (_lookupLoading || _hasUsername);
+                    if (lookup != null) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          RaqimFadePop(
+                            key: ValueKey<String>(
+                              'login-account-card-'
+                              '${lookup.mosqueCode}-${widget.username}',
+                            ),
+                            child: _identityCard(lookup),
+                          ),
+                          const SizedBox(height: 14),
+                          RaqimShake(
+                            trigger: _shakeTick,
+                            child: _passwordField(),
+                          ),
+                          if (error != null) ...[
+                            const SizedBox(height: 10),
+                            _errorBanner(error),
+                          ],
+                          const SizedBox(height: 14),
+                          AppButton(
+                            label: 'دخول',
+                            iconName: RaqimIcons.arrowLeft,
+                            variant: AppButtonVariant.primary,
+                            loading: loading,
+                            onPressed: _submit,
+                          ),
+                          const SizedBox(height: 14),
+                          _ruleDivider(),
+                          const SizedBox(height: 12),
+                          _GhostButton(
+                            label: 'العودة إلى الترحيب',
+                            iconName: RaqimIcons.switchIcon,
+                            onPressed: _changeUsername,
+                          ),
                         ],
-                        const SizedBox(height: 14),
-                        AppButton(
-                          label: 'دخول',
-                          iconName: RaqimIcons.arrowLeft,
-                          variant: AppButtonVariant.primary,
-                          loading: loading,
-                          onPressed: _submit,
-                        ),
-                        const SizedBox(height: 14),
-                        _ruleDivider(),
-                        const SizedBox(height: 12),
-                        _GhostButton(
-                          label: 'العودة إلى الترحيب',
-                          iconName: RaqimIcons.switchIcon,
-                          onPressed: _changeUsername,
-                        ),
-                      ],
-                    );
-                  }
-                  if (lookupPending) return _lookupSkeleton();
-                  return _lookupFailure();
-                },
+                      );
+                    }
+                    if (lookupPending) return _lookupSkeleton();
+                    return _lookupFailure();
+                  },
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -240,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> {
         decoration: ShapeDecoration(
           color: AppColors.paper,
           shape: RaqimRadii.squircle(
-            33.6,
+            RaqimRadii.r5,
             side: const BorderSide(
               color: AppColors.borderStructural,
               width: 1.5,
@@ -315,7 +351,7 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.all(16),
       decoration: ShapeDecoration(
         color: AppColors.dangerTint,
-        shape: RaqimRadii.squircle(22.4),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -381,7 +417,9 @@ class _LoginScreenState extends State<LoginScreen> {
         : isStudent
         ? AppColors.greenDeep
         : AppColors.teal;
-    final avatarFg = isAdmin ? AppColors.textPrimary : Colors.white;
+    final avatarFg = isAdmin
+        ? AppColors.textPrimary
+        : RaqimSurface.greenDeep.on;
     final badgeTone = isAdmin
         ? StatusBadgeTone.amber
         : isTeacher
@@ -396,8 +434,9 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       decoration: ShapeDecoration(
         color: AppColors.paper,
+        shadows: RaqimShadows.card,
         shape: RaqimRadii.squircle(
-          33.6,
+          RaqimRadii.r5,
           side: const BorderSide(color: AppColors.borderStructural, width: 1.5),
         ),
       ),
@@ -524,19 +563,19 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _mosqueLogo(UsernameLookup lookup) {
+    final shape = RaqimRadii.squircle(RaqimRadii.r1);
     final fallback = Container(
       width: 38,
       height: 38,
       alignment: Alignment.center,
-      decoration: ShapeDecoration(
-        color: AppColors.greenTint,
-        shape: RaqimRadii.squircle(14),
-      ),
+      decoration: ShapeDecoration(color: AppColors.greenTint, shape: shape),
       child: RaqimIcon(RaqimIcons.mosque, size: 19, color: AppColors.greenDeep),
     );
     if (!lookup.hasLogo) return fallback;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+    return Material(
+      color: Colors.transparent,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
       child: Image.network(
         lookup.mosqueLogoUrl!,
         width: 38,
@@ -564,7 +603,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final tileFg = hasError
         ? AppColors.danger
         : focused
-        ? Colors.white
+        ? RaqimSurface.green.on
         : AppColors.greenDeep;
 
     return Column(
@@ -598,9 +637,9 @@ class _LoginScreenState extends State<LoginScreen> {
           constraints: const BoxConstraints(minHeight: 50),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
           decoration: ShapeDecoration(
-            color: hasError ? const Color(0xFFFFFBF9) : AppColors.paper,
+            color: hasError ? AppColors.dangerSurface : AppColors.paper,
             shape: RaqimRadii.squircle(
-              25.2,
+              RaqimRadii.r3,
               side: BorderSide(color: borderColor, width: 2),
             ),
           ),
@@ -612,7 +651,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 alignment: Alignment.center,
                 decoration: ShapeDecoration(
                   color: tileBg,
-                  shape: RaqimRadii.squircle(16.8),
+                  shape: RaqimRadii.squircle(RaqimRadii.r1),
                 ),
                 child: RaqimIcon(RaqimIcons.key, size: 18, color: tileFg),
               ),
@@ -723,7 +762,7 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: ShapeDecoration(
         color: background,
-        shape: RaqimRadii.squircle(16),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -746,8 +785,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// Cover content for `a3-login`: dark-green `deep` cover, lock badge, title,
-/// welcome sub and the `waveBook` character bob-slow at the start slot.
+/// Cover content for `a3-login`: dark-green `deep` cover, h1 «كلمة المرور»,
+/// the plain step meta line (reserving the start character lane) and the
+/// `waveBook` character (110) bob-slow at the start slot.
 class _LoginCover extends StatelessWidget {
   const _LoginCover();
 
@@ -764,27 +804,19 @@ class _LoginCover extends StatelessWidget {
               18,
               30,
             ),
-            child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.lock,
-                    label: 'خطوة 2 من 2',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(text: 'كلمة المرور', large: true),
-                  RaqimCoverSub(text: 'أهلًا بعودتك — أدخل كلمة المرور للمتابعة'),
-                ],
+            child: const SingleChildScrollView(
+              physics: NeverScrollableScrollPhysics(),
+              child: RaqimCoverHello(
+                title: 'كلمة المرور',
+                subtitle: 'خطوة 2 من 2',
+                endReserve: 110,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.waveBook,
-          width: 92,
+          width: 110,
           left: 4,
           bottom: 34,
           motion: RaqimCharacterMotion.bob,
@@ -848,7 +880,7 @@ class _GhostButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RaqimRadii.squircle(
-      22.4,
+      RaqimRadii.r2,
       side: const BorderSide(color: AppColors.line3, width: 2),
     );
     return Material(

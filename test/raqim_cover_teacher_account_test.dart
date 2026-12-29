@@ -9,8 +9,10 @@ import 'package:raqim/core/icons/raqim_icons.dart';
 import 'package:raqim/core/storage/secure_storage.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/shared/mode_switcher.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
 import 'package:raqim/features/auth/data/auth_remote_data_source.dart';
@@ -57,6 +59,24 @@ const UserProfile _teacher = UserProfile(
   },
 );
 
+/// Dual supervisor + teacher account: the teacher surface must keep the
+/// masculine teacher label «معلم» (never «مشرف») and offer the mode switcher.
+const UserProfile _dualSupervisorTeacher = UserProfile(
+  id: 8,
+  name: 'سلمى عبد الله',
+  username: 'frq-202',
+  mosqueName: 'جامع الفرقان',
+  mosqueCode: 'frq',
+  role: AppRole.supervisor,
+  sections: [AppSection.teacher],
+  teacherCapabilities: {
+    'teams': ModulePermission(module: 'teams', canView: true),
+  },
+  supervisorCapabilities: {
+    'courses': ModulePermission(module: 'courses', canView: true),
+  },
+);
+
 Future<AdminLocalRepository> _repo() async {
   final db = StudentDatabase.forTesting(NativeDatabase.memory());
   await seedDemoDataIfNeeded(db);
@@ -66,13 +86,14 @@ Future<AdminLocalRepository> _repo() async {
 Future<void> _pump(
   WidgetTester tester, {
   required AdminLocalRepository repo,
+  UserProfile profile = _teacher,
   Size size = const Size(390, 844),
   TextScaler? textScaler,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
-  final cubit = AuthCubit(_FakeAuthRepository(_teacher));
+  final cubit = AuthCubit(_FakeAuthRepository(profile));
   addTearDown(cubit.close);
   await cubit.restoreSession();
   await tester.pumpWidget(
@@ -108,14 +129,16 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 246);
+    expect(scaffold.coverHeight, 292);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.title, 'حسابي');
     expect(scaffold.subtitle, 'المعلم');
     expect(scaffold.bottomBar, isA<TeacherDock>());
     expect(find.byType(RaqimCoverCharacter), findsNothing);
 
-    // Floating bar action: calendar-check → teacher today.
+    // Floating bar: mode switcher first, then the existing calendar action.
+    expect(scaffold.actions, hasLength(2));
+    expect(scaffold.actions.first, isA<ModeSwitcher>());
     final action = tester.widget<RaqimBarButton>(find.byType(RaqimBarButton));
     expect(action.iconName, RaqimIcons.calendarCheck);
     expect(action.tooltip, 'اليوم');
@@ -124,12 +147,14 @@ void main() {
     final dock = tester.widget<TeacherDock>(find.byType(TeacherDock));
     expect(dock.selectedIndex, 2);
 
-    // Cover identity: avatar letter, name, username · معلم, mosque chip.
+    // Cover identity: avatar letter, name, ONE meta line `@username · معلم`.
+    // No mosque chip in the cover; the mosque stays in the sheet row.
     expect(find.text('م'), findsOneWidget);
     expect(find.text('محمود السيد'), findsWidgets);
-    expect(find.text('frq-101'), findsWidgets);
+    expect(find.text('@frq-101'), findsOneWidget);
     expect(find.text('معلم'), findsOneWidget);
-    expect(find.text('جامع الفرقان'), findsWidgets);
+    expect(find.byType(RaqimCoverChip), findsNothing);
+    expect(find.byType(RaqimCoverBadge), findsNothing);
 
     // Prototype sheet texts + existing account editing fields and keys.
     expect(find.text('بيانات الحساب'), findsOneWidget);
@@ -161,10 +186,12 @@ void main() {
       findsOneWidget,
     );
 
-    // Scroll to the account rows and the logout button.
+    // Scroll to the account rows and the logout button (mosque row lives
+    // here in the sheet, not in the cover).
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
     await tester.pumpAndSettle();
     expect(find.text('تبديل الحساب'), findsOneWidget);
+    expect(find.text('جامع الفرقان'), findsOneWidget);
     expect(find.text('تسجيل الخروج'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -190,4 +217,41 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('تسجيل الخروج'), findsOneWidget);
   });
+
+  testWidgets(
+    'dual supervisor + teacher stays masculine «معلم» with the mode switcher',
+    (tester) async {
+      final repo = await _repo();
+      await _pump(
+        tester,
+        repo: repo,
+        profile: _dualSupervisorTeacher,
+        size: const Size(320, 640),
+        textScaler: const TextScaler.linear(1.3),
+      );
+
+      final scaffold = tester.widget<RaqimCoverScaffold>(
+        find.byType(RaqimCoverScaffold),
+      );
+      expect(scaffold.coverHeight, 292);
+      expect(scaffold.actions.first, isA<ModeSwitcher>());
+      expect(find.byType(ModeSwitcher), findsOneWidget);
+      // Two surfaces (supervisor + teacher): the switcher renders its pill.
+      expect(find.text('المشرف'), findsOneWidget);
+      expect(find.text('المدرس'), findsOneWidget);
+
+      // Cover identity stays on the teacher surface label.
+      expect(find.text('@frq-202'), findsOneWidget);
+      expect(find.text('معلم'), findsOneWidget);
+      expect(find.text('مشرف'), findsNothing);
+      expect(find.text('المشرفة'), findsNothing);
+      expect(find.byType(RaqimCoverChip), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -2400));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('تسجيل الخروج'), findsOneWidget);
+    },
+  );
 }

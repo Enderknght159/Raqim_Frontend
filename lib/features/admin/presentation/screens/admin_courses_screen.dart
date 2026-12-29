@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
@@ -14,6 +16,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
@@ -24,8 +27,8 @@ import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
-import '../../../../core/widgets/stat_tile.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_repository.dart';
 import '../../domain/admin_models.dart';
@@ -43,36 +46,6 @@ typedef _LastSessionData = ({
 /// Course cards for the grid. `inline` means they came from the aggregate,
 /// so no per-card summary request is needed.
 typedef _CourseCards = ({List<AdminCourseSummary> courses, bool inline});
-
-const List<String> _arWeekdays = <String>[
-  'الاثنين',
-  'الثلاثاء',
-  'الأربعاء',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الأحد',
-];
-
-const List<String> _arMonths = <String>[
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
-
-/// Prototype `D.today.label`: «الأحد 27 ديسمبر 2026».
-String _arabicToday(DateTime date) =>
-    '${_arWeekdays[date.weekday - 1]} ${date.day} '
-    '${_arMonths[date.month - 1]} ${date.year}';
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
@@ -161,7 +134,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     );
   }
 
-  /// Prototype frame (`d1-courses`, coverH 252, green). Loading and error
+  /// Prototype frame (`d1-courses`, coverH 298, green). Loading and error
   /// states render inside this same frame through the per-section
   /// [AsyncSection]s.
   Widget _frame({required List<Widget> slivers}) {
@@ -174,27 +147,26 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     final staffName = rawName.isEmpty
         ? ''
         : rawName.split(RegExp(r'\s+')).first;
-    final staffLabel = isAdmin ? 'المدير' : 'المشرفة';
+    final staffLabel = isAdmin ? 'المدير' : 'المشرف';
     final avatarLetter = rawName.isEmpty
         ? (isAdmin ? 'ع' : 'س')
         : rawName.characters.first;
     final mosqueName = profile?.mosqueName?.trim() ?? '';
-    final mosqueCode = profile?.mosqueCode?.trim() ?? '';
-    final mosqueLabel = mosqueName.isEmpty
-        ? ''
-        : (mosqueCode.isEmpty ? mosqueName : '$mosqueName · $mosqueCode');
     final barSubtitle = mosqueName.isEmpty
         ? staffLabel
         : '$mosqueName · $staffLabel';
+    final showPill = (profile?.availableModes.length ?? 0) <= 1;
     final repo = AdminRepositoryScope.of(context);
 
     return RaqimCoverScaffold(
-      coverHeight: 252,
+      coverHeight: 298,
       backdrop: RaqimBackdropVariant.green,
       title: 'الدورات',
       subtitle: barSubtitle,
       actions: [
-        RaqimBarPill(label: staffLabel, iconName: RaqimIcons.shieldCheck),
+        const ModeSwitcher(),
+        if (showPill)
+          RaqimBarPill(label: staffLabel, iconName: RaqimIcons.shieldCheck),
         RaqimBarButton(
           iconName: RaqimIcons.bell,
           dot: true,
@@ -210,8 +182,6 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
       cover: _CoursesCover(
         courses: _loadCoverCourses(repo),
         staffName: staffName,
-        staffLabel: staffLabel,
-        mosqueLabel: mosqueLabel,
       ),
       onRefresh: _refresh,
       bottomBar: compact ? const AdminDock(selectedPath: '/admin/courses') : null,
@@ -421,30 +391,30 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         color: AppColors.greenDeep,
       ),
     ];
+    Widget tile(int index, ({String label, int value, String icon, Color color}) item) {
+      return RaqimReveal(
+        index: index,
+        child: _KpiStat(
+          label: item.label,
+          value: item.value,
+          iconName: item.icon,
+          color: item.color,
+        ),
+      );
+    }
+
     if (!ResponsiveScope.of(context).isCompact) {
       return ResponsiveGrid(
         minItemWidth: 100,
         maxColumns: 6,
         spacing: 8,
         children: [
-          for (final item in items)
-            StatTile(
-              label: item.label,
-              value: item.value,
-              iconName: item.icon,
-              color: item.color,
-            ),
+          for (var i = 0; i < items.length; i++) tile(i, items[i]),
         ],
       );
     }
     return _statsCompactWrap(context, [
-      for (final item in items)
-        StatTile(
-          label: item.label,
-          value: item.value,
-          iconName: item.icon,
-          color: item.color,
-        ),
+      for (var i = 0; i < items.length; i++) tile(i, items[i]),
     ]);
   }
 
@@ -479,13 +449,13 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         spacing: 8,
         children: [
           for (var i = 0; i < 6; i++)
-            const Skeleton(height: 118, radius: RaqimRadii.lg),
+            const Skeleton(height: 118, radius: RaqimRadii.r2),
         ],
       );
     }
     return _statsCompactWrap(context, [
       for (var i = 0; i < 6; i++)
-        const Skeleton(height: 118, radius: RaqimRadii.lg),
+        const Skeleton(height: 118, radius: RaqimRadii.r2),
     ]);
   }
 
@@ -493,7 +463,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
     return const AppCard(
       child: Row(
         children: [
-          Skeleton(width: 48, height: 48, radius: 16),
+          Skeleton(width: 48, height: 48, radius: RaqimRadii.r1),
           SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -533,7 +503,10 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
                 : null,
           ),
         ),
-        _lastSessionCard(context, session, courses),
+        RaqimReveal(
+          index: 6,
+          child: _lastSessionCard(context, session, courses),
+        ),
       ],
     );
   }
@@ -567,7 +540,6 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
               color: AppColors.greenDeep,
               size: 48,
               iconSize: 24,
-              borderRadius: 16,
             ),
           ),
           const SizedBox(width: 12),
@@ -664,7 +636,6 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
           color: AppColors.greenDeep,
           size: 48,
           iconSize: 24,
-          borderRadius: 16,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -784,27 +755,20 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   }
 }
 
-/// Cover content for `d1-courses`: date kicker, staff greeting, the mosque chip
-/// and the active-course chip, and the pointing character (`point`, bob).
+/// Cover content for `d1-courses`: staff greeting with one active-course meta
+/// line and the pointing character (`point`, bob).
 class _CoursesCover extends StatelessWidget {
-  const _CoursesCover({
-    required this.courses,
-    required this.staffName,
-    required this.staffLabel,
-    required this.mosqueLabel,
-  });
+  const _CoursesCover({required this.courses, required this.staffName});
 
   final Future<List<AdminCourseSummary>> courses;
   final String staffName;
-  final String staffLabel;
-  final String mosqueLabel;
+
+  static const double _charWidth = 136;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final scopeText = staffLabel == 'المدير'
-        ? 'كل الصلاحيات متاحة'
-        : 'نطاقك: كل الدورات';
+    final title = staffName.isEmpty ? 'أهلًا بك' : 'أهلًا يا $staffName';
     return Stack(
       children: [
         Positioned.fill(
@@ -812,54 +776,107 @@ class _CoursesCover extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverHello(
-                    kicker: _arabicToday(DateTime.now()),
-                    kickerIcon: RaqimIcons.calendar,
-                    title: staffName.isEmpty ? 'أهلًا بك' : 'أهلًا يا $staffName',
+              child: FutureBuilder<List<AdminCourseSummary>>(
+                future: courses,
+                builder: (context, snapshot) {
+                  final list = snapshot.data;
+                  final active = list?.where((c) => c.isActive).length;
+                  return RaqimCoverHello(
+                    title: title,
                     highlight: staffName.isEmpty ? null : staffName,
-                    subtitle: 'نظرة سريعة على المسجد اليوم — $scopeText.',
-                  ),
-                  FutureBuilder<List<AdminCourseSummary>>(
-                    future: courses,
-                    builder: (context, snapshot) {
-                      final list = snapshot.data;
-                      final active = list?.where((c) => c.isActive).length;
-                      if (mosqueLabel.isEmpty && active == null) {
-                        return const SizedBox.shrink();
-                      }
-                      return RaqimCoverChips(
-                        children: [
-                          if (mosqueLabel.isNotEmpty)
-                            RaqimCoverChip(
-                              iconName: RaqimIcons.mosque,
-                              label: mosqueLabel,
-                            ),
-                          if (active != null)
-                            RaqimCoverChip(
-                              iconName: RaqimIcons.checkCircle,
-                              label: '${formatNumber(active)} دورات نشطة',
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ],
+                    subtitle: active == null
+                        ? null
+                        : '${formatNumber(active)} دورات نشطة',
+                    endReserve: _charWidth,
+                  );
+                },
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.point,
-          width: 114,
+          width: _charWidth,
           bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
         ),
       ],
+    );
+  }
+}
+
+/// KPI card matching [StatTile] geometry with a one-shot [RaqimCountUp]
+/// value.
+class _KpiStat extends StatelessWidget {
+  const _KpiStat({
+    required this.label,
+    required this.value,
+    required this.iconName,
+    required this.color,
+  });
+
+  final String label;
+  final int value;
+  final String iconName;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = Theme.of(context).extension<AppTokens>()!;
+    return AppCard(
+      radius: RaqimRadii.r4,
+      shadow: RaqimShadows.stat,
+      padding: const EdgeInsets.all(14),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 92),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                IconTile(
+                  iconName: iconName,
+                  color: color,
+                  size: 30,
+                  iconSize: 16,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Tooltip(
+                    message: label,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textSecondary,
+                      ).copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: RaqimCountUp(
+                  value: value,
+                  countOnce: true,
+                  style: RaqimType.styleOf(
+                    RaqimType.stat,
+                    color: tokens.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

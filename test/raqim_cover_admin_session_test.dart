@@ -28,7 +28,7 @@ void main() {
 
   tearDown(() => ScreenCache.instance.clear());
 
-  testWidgets('session uses the d3-session cover (272/deep), back bar, pill '
+  testWidgets('session uses the d3-session cover (322/deep), back bar, pill '
       'and the session data', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(800, 1600);
@@ -40,7 +40,7 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 272);
+    expect(frame.coverHeight, 322);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'الجلسة 3');
@@ -55,16 +55,17 @@ void main() {
     expect(find.text('جلسة #3'), findsOneWidget);
     expect(find.byTooltip('حسابي'), findsOneWidget);
 
-    // Cover: date badge, session · course title, thresholds and point chips.
-    expect(find.text('الجمعة 2 يناير 2026'), findsOneWidget);
+    // Cover contract: session · course title + ONE meta line (thresholds) only;
+    // no date badge and no point chips.
+    expect(find.text('الجمعة 2 يناير 2026'), findsNothing);
     expect(find.text('الجلسة 3 · دورة'), findsOneWidget);
     expect(
       find.text('إبكار حتى 4:00 م · في الوقت حتى 4:20 م · تأخير بعدها'),
       findsOneWidget,
     );
-    expect(find.text('مبكر +2'), findsOneWidget);
-    expect(find.text('في الوقت +1'), findsOneWidget);
-    expect(find.text('متأخر +0'), findsOneWidget);
+    expect(find.text('مبكر +2'), findsNothing);
+    expect(find.text('في الوقت +1'), findsNothing);
+    expect(find.text('متأخر +0'), findsNothing);
 
     // Sheet keeps the existing attendance block, roster and records.
     expect(find.text('الحضور اللحظي'), findsOneWidget);

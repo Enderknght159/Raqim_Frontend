@@ -15,13 +15,14 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_scan_line.dart';
 
 /// Full-screen barcode scan that pops with the raw scanned value (used by
 /// [StudentPickerField] and other student lookups). Falls back to manual
 /// typing when the camera is unavailable.
 ///
-/// Prototype `d4-scan` («تسجيل الحضور — المسح»): 224 deep-green cover with the
-/// scan badge, headline and camera hint, the floating bar (back + «كشك» pill)
+/// Prototype `d4-scan` («تسجيل الحضور — المسح»): 266 deep-green cover with the
+/// headline and one meta line, the floating bar (back + «كشك» pill)
 /// and a sheet holding the scan stage and manual barcode entry. The prototype
 /// empty-state character (`think`, 84, bob, «لا نتائج») fills the stage when
 /// the camera cannot start.
@@ -61,7 +62,7 @@ class _StudentBarcodeScanScreenState extends State<StudentBarcodeScanScreen> {
   @override
   Widget build(BuildContext context) {
     return RaqimCoverScaffold(
-      coverHeight: 224,
+      coverHeight: 266,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'تسجيل الحضور',
@@ -98,22 +99,29 @@ class _StudentBarcodeScanScreenState extends State<StudentBarcodeScanScreen> {
   }
 
   /// Prototype `.scan-stage`: 238 tall, squircle 36.4, ink fill. The live
-  /// camera fills it; when it cannot start the empty state takes over.
+  /// camera fills it with an ambient-gated scan-line sweep; when the camera
+  /// cannot start the empty state takes over.
   Widget _scanStage() {
     return SizedBox(
       height: _stageHeight,
       child: Material(
         color: AppColors.textPrimary,
-        shape: RaqimRadii.squircle(36.4),
+        shape: RaqimRadii.squircle(RaqimRadii.r6),
         clipBehavior: Clip.antiAlias,
-        child: MobileScanner(
-          controller: _controller,
-          onDetect: (capture) {
-            final barcode = capture.barcodes.firstOrNull;
-            final value = barcode?.rawValue;
-            if (value != null) _submit(value);
-          },
-          errorBuilder: (context, error) => const _ScanEmptyState(),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _controller,
+              onDetect: (capture) {
+                final barcode = capture.barcodes.firstOrNull;
+                final value = barcode?.rawValue;
+                if (value != null) _submit(value);
+              },
+              errorBuilder: (context, error) => const _ScanEmptyState(),
+            ),
+            const Positioned.fill(child: IgnorePointer(child: RaqimScanLine())),
+          ],
         ),
       ),
     );
@@ -149,8 +157,8 @@ class _StudentBarcodeScanScreenState extends State<StudentBarcodeScanScreen> {
   }
 }
 
-/// Cover content for `d4-scan` (224, deep green, no character): scan badge,
-/// headline and the camera hint.
+/// Cover content for `d4-scan` (266, deep green, no character): headline and
+/// one meta line.
 class _ScanCover extends StatelessWidget {
   const _ScanCover();
 
@@ -165,20 +173,8 @@ class _ScanCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.scan,
-              label: 'مسح الباركود + بحث يدوي',
-            ),
-            SizedBox(height: 8),
-            RaqimCoverTitle(
-              text: 'سجّل الحضور بسرعة',
-              large: true,
-              maxLines: 1,
-            ),
-            RaqimCoverSub(
-              text: 'وجّه الكاميرا نحو باركود الطالب — يُسجَّل الوقت تلقائيًا.',
-              maxLines: 2,
-            ),
+            RaqimCoverTitle(text: 'سجّل الحضور بسرعة', large: true),
+            RaqimCoverSub(text: 'مسح الباركود + بحث يدوي'),
           ],
         ),
       ),

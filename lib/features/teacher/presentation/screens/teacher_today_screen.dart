@@ -5,10 +5,13 @@ import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/storage/screen_cache.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_chip.dart';
@@ -20,12 +23,14 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -39,18 +44,17 @@ import '../widgets/teacher_session_picker.dart';
 import '../widgets/teacher_session_records_sheet.dart';
 import '../widgets/teacher_student_actions_sheet.dart';
 
-/// Prototype c1-today sheet literals: tinted session card (#F3FAF7 on
-/// #B7E3D2) and the green-l chip fill (#E1F5ED).
-const Color _sessionCardBg = Color(0xFFF3FAF7);
-const Color _sessionCardLine = Color(0xFFB7E3D2);
-const Color _greenL = Color(0xFFE1F5ED);
+/// Tinted session card surface/outline and the green chip fill — tokenized.
+const Color _sessionCardBg = AppColors.sessionSurface;
+const Color _sessionCardLine = AppColors.sessionOutline;
+const Color _greenL = AppColors.greenLight;
 
 /// Teacher home (root tab, prototype `c1-today`): course → session → my
 /// students → records.
 ///
 /// The screen owns its full prototype frame: the green cover with the
-/// `clipboard` and `think` characters, the floating app bar (account switch +
-/// avatar), the sheet, the teacher dock (`TeacherDock`, index 0) on compact
+/// `clipboard` character, the floating app bar (mode switcher + account switch
+/// + avatar), the sheet, the teacher dock (`TeacherDock`, index 0) on compact
 /// windows and the «إضافة سجل» FAB with its two actions.
 ///
 /// The shell (session card, summary, bulk actions, filters) paints as soon as
@@ -483,7 +487,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     return items;
   }
 
-  // ── Prototype frame (c1-today, coverH 258, green) ───────────────────────
+  // ── Prototype frame (c1-today, coverH 306, green) ───────────────────────
 
   Widget _frame({required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
@@ -493,11 +497,12 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         ? 'اختر الدورة والجلسة'
         : '${selection.courseName} · الجلسة ${selection.session.index}';
     return RaqimCoverScaffold(
-      coverHeight: 258,
+      coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
       title: 'اليوم',
       subtitle: barSub,
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.switchIcon,
           tooltip: 'حسابي',
@@ -509,11 +514,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
           onTap: () => context.go('/teacher/account'),
         ),
       ],
-      cover: _TodayCover(
-        teacherName: teacherName,
-        roster: _roster,
-        rosterLoaded: !_loadingRoster && _rosterError == null,
-      ),
+      cover: _TodayCover(teacherName: teacherName, roster: _roster),
       onRefresh: _refresh,
       bottomBar: compact ? const TeacherDock(selectedIndex: 0) : null,
       floatingActionButton: RaqimFab(
@@ -540,7 +541,9 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     final selection = _selection;
     final slivers = <Widget>[
       const SliverToBoxAdapter(child: ConnectivityBanner()),
-      SliverToBoxAdapter(child: _sessionCard(context)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(index: 0, child: _sessionCard(context)),
+      ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
     ];
     if (selection == null) {
@@ -575,11 +578,20 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       return slivers;
     }
     slivers.addAll([
-      SliverToBoxAdapter(child: _summarySection(context, selection)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(
+          index: 1,
+          child: _summarySection(context, selection),
+        ),
+      ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
-      SliverToBoxAdapter(child: _bulkRow(context)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(index: 2, child: _bulkRow(context)),
+      ),
       const SliverToBoxAdapter(child: SizedBox(height: 10)),
-      SliverToBoxAdapter(child: _filters(context)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(index: 3, child: _filters(context)),
+      ),
       const SliverToBoxAdapter(child: SizedBox(height: 10)),
       SliverToBoxAdapter(child: _rosterBody(context, selection.session.id)),
       const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -665,7 +677,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             iconName: RaqimIcons.users,
             label: 'حاضر',
             tone: _StatTone.green,
-            value: formatNumber(present),
+            value: present,
             suffix: '/${formatNumber(total)}',
             ready: _attendanceReady,
           ),
@@ -676,7 +688,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             iconName: RaqimIcons.mic,
             label: 'سجلات اليوم',
             tone: _StatTone.teal,
-            value: formatNumber(records.length),
+            value: records.length,
           ),
         ),
         const SizedBox(width: 8),
@@ -685,7 +697,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             iconName: RaqimIcons.hourglass,
             label: 'متبقّون',
             tone: _StatTone.amber,
-            value: formatNumber(pending),
+            value: pending,
             ready: _attendanceReady,
           ),
         ),
@@ -763,7 +775,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       color: _sessionCardBg,
       borderColor: _sessionCardLine,
       borderWidth: 1.5,
-      radius: 22.4,
+      radius: RaqimRadii.r2,
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -776,7 +788,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
                 alignment: Alignment.center,
                 decoration: ShapeDecoration(
                   color: AppColors.greenTint,
-                  shape: RaqimRadii.squircle(16),
+                  shape: RaqimRadii.squircle(RaqimRadii.r1),
                 ),
                 child: const RaqimIcon(
                   RaqimIcons.calendarCheck,
@@ -820,7 +832,10 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
                             TextSpan(text: '${selection.courseName} · '),
                             TextSpan(
                               text: selection.dateLabel,
-                              style: const TextStyle(
+                              style: RaqimType.styleOf(
+                                RaqimType.caption,
+                                color: AppColors.textSecondary,
+                              ).copyWith(
                                 fontFeatures: RaqimType.tabularFigures,
                               ),
                             ),
@@ -889,7 +904,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
             height: 64,
             decoration: ShapeDecoration(
               color: AppColors.tealTint,
-              shape: RaqimRadii.squircle(RaqimRadii.md),
+              shape: RaqimRadii.squircle(RaqimRadii.r4),
             ),
             child: const Icon(
               Icons.today_outlined,
@@ -995,7 +1010,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
         .where((entry) => !_attendance.containsKey(entry.student.id))
         .toList();
     if (targets.isEmpty) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تسجيل الكل حاضر'),
@@ -1079,87 +1094,52 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
 // ── Cover (prototype c1-today) ─────────────────────────────────────────────
 
-/// Green cover: date kicker, «أهلًا يا أستاذ …» greeting with the sun-coloured
-/// first name, the «جلسة اليوم جاهزة» line, the team/type chips, and the
-/// `clipboard` (start) + `think` (end) bobbing characters.
+/// Green cover: «أهلًا يا أستاذ …» greeting with the sun-coloured first name,
+/// ONE meta line (teams · student count) and the `clipboard` bobbing character
+/// in the start lane. No kicker, chips, second line or end character.
 class _TodayCover extends StatelessWidget {
-  const _TodayCover({
-    required this.teacherName,
-    required this.roster,
-    required this.rosterLoaded,
-  });
+  const _TodayCover({required this.teacherName, required this.roster});
 
   final String teacherName;
   final List<TeacherRosterEntry> roster;
-  final bool rosterLoaded;
+
+  /// Clipboard slot width; the greeting reserves this lane so the text never
+  /// collides with the character on the left.
+  static const double charWidth = 142;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final teams = <String>[];
-    final types = <String>[];
     for (final entry in roster) {
       for (final team in entry.teams) {
         final name = team.name.trim();
         if (name.isNotEmpty && !teams.contains(name)) teams.add(name);
-        final type = team.typeName.trim();
-        if (type.isNotEmpty && !types.contains(type)) types.add(type);
       }
     }
-    final chips = <Widget>[
-      if (rosterLoaded && roster.isNotEmpty)
-        RaqimCoverChip(
-          iconName: RaqimIcons.team,
-          label:
-              '${teams.isEmpty ? 'طلابي' : teams.join(' · ')} · '
-              '${formatNumber(roster.length)} طالبًا',
-        ),
-      RaqimCoverChip(
-        iconName: RaqimIcons.book,
-        label: types.isEmpty ? 'قرآن كريم' : types.join(' · '),
-      ),
-    ];
+    final meta =
+        '${teams.isEmpty ? 'طلابي' : teams.join(' · ')} · '
+        '${formatNumber(roster.length)} طالبًا';
     return Stack(
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              topInset + kRaqimCoverTopGap,
-              18,
-              30,
-            ),
+            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverHello(
-                    kicker: _todayLabel(DateTime.now()),
-                    kickerIcon: RaqimIcons.calendar,
-                    title: 'أهلًا يا أستاذ $teacherName',
-                    highlight: teacherName,
-                    subtitle:
-                        'جلسة اليوم جاهزة — سجّل الحضور والتسميع لطلاب حلقتك.',
-                  ),
-                  RaqimCoverChips(children: chips),
-                ],
+              child: RaqimCoverHello(
+                endReserve: charWidth,
+                title: 'أهلًا يا أستاذ $teacherName',
+                highlight: teacherName,
+                subtitle: meta,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.clipboard,
-          width: 118,
+          width: charWidth,
           bottom: 30,
-          motion: RaqimCharacterMotion.bob,
-          semanticLabel: 'شخصية رقيم',
-        ),
-        const RaqimCoverCharacter(
-          pose: RaqimPose.think,
-          size: RaqimCoverCharSize.sm,
-          atEnd: true,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
         ),
@@ -1195,7 +1175,7 @@ class _AttChip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(9, 0, 9, 1),
       decoration: ShapeDecoration(
         color: bg,
-        shape: RaqimRadii.squircle(16.8),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1242,7 +1222,7 @@ class _SheetButton extends StatelessWidget {
     final fg = ghost ? AppColors.teal : AppColors.greenDeep;
     final border = ghost ? AppColors.line3 : AppColors.brandBorder;
     final shape = RaqimRadii.squircle(
-      22.4,
+      RaqimRadii.r2,
       side: BorderSide(color: border, width: 2),
     );
     final body = ConstrainedBox(
@@ -1283,8 +1263,8 @@ class _SheetButton extends StatelessWidget {
 
 enum _StatTone { green, teal, amber }
 
-/// `.t-stat`: session stat tile — 30px icon tile over an 18px w800 LTR value
-/// (with optional small `/total` suffix) and a 10.5px w700 label.
+/// `.t-stat`: session stat tile — 30px icon tile over a counting w800 LTR
+/// value (with optional small `/total` suffix) and a w700 label.
 class _StatTile extends StatelessWidget {
   const _StatTile({
     required this.iconName,
@@ -1298,7 +1278,7 @@ class _StatTile extends StatelessWidget {
   final String iconName;
   final String label;
   final _StatTone tone;
-  final String? value;
+  final int? value;
   final String? suffix;
   final bool ready;
 
@@ -1309,7 +1289,7 @@ class _StatTile extends StatelessWidget {
         AppColors.paper,
         AppColors.borderStructural,
         AppColors.brand,
-        Colors.white,
+        RaqimSurface.green.on,
       ),
       _StatTone.teal => (
         AppColors.tealTint,
@@ -1324,17 +1304,28 @@ class _StatTile extends StatelessWidget {
         AppColors.rewardText,
       ),
     };
-    final showValue = ready && value != null;
+    final count = value;
+    final suffixText = suffix;
+    final showValue = ready && count != null;
+    final valueStyle = RaqimType.styleOf(
+      RaqimType.h3,
+      color: AppColors.textPrimary,
+    ).copyWith(fontWeight: FontWeight.w800);
+    final suffixStyle = RaqimType.styleOf(
+      RaqimType.caption,
+      color: AppColors.textMuted,
+    );
     return Container(
       padding: const EdgeInsets.fromLTRB(4, 9, 4, 8),
       decoration: ShapeDecoration(
         color: bg,
         shape: RaqimRadii.squircle(
-          22.4,
+          RaqimRadii.r2,
           side: border == null
               ? BorderSide.none
               : BorderSide(color: border, width: 1.5),
         ),
+        shadows: RaqimShadows.stat,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1345,7 +1336,7 @@ class _StatTile extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: iconBg,
-              shape: RaqimRadii.squircle(12),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(iconName, size: 18, color: iconFg),
           ),
@@ -1353,31 +1344,20 @@ class _StatTile extends StatelessWidget {
           if (showValue)
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: value,
-                      style: RaqimType.styleOf(
-                        RaqimType.h3,
-                        color: AppColors.textPrimary,
-                      ).copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: RaqimType.tabularFigures,
-                      ),
-                    ),
-                    if (suffix != null)
-                      TextSpan(
-                        text: suffix,
-                        style: RaqimType.styleOf(
-                          RaqimType.caption,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 1,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 textDirection: TextDirection.ltr,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  RaqimCountUp(
+                    value: count,
+                    countOnce: true,
+                    style: valueStyle,
+                  ),
+                  if (suffixText != null)
+                    Text(suffixText, style: suffixStyle),
+                ],
               ),
             )
           else
@@ -1448,36 +1428,6 @@ class _RosterEmpty extends StatelessWidget {
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
-
-const List<String> _arabicWeekdays = [
-  'الاثنين',
-  'الثلاثاء',
-  'الأربعاء',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الأحد',
-];
-
-const List<String> _arabicMonths = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
-
-/// Prototype `D.today.label` shape: «الأحد 27 ديسمبر 2026».
-String _todayLabel(DateTime date) =>
-    '${_arabicWeekdays[date.weekday - 1]} ${date.day} '
-    '${_arabicMonths[date.month - 1]} ${date.year}';
 
 /// Converts a 24h `HH:MM[:SS]` threshold into «4:00 م» / «9:30 ص».
 String _clockLabel(String value) {

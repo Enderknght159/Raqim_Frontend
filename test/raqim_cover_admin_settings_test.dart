@@ -124,7 +124,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.title, 'إعدادات المسجد');
     expect(scaffold.subtitle, 'جامع الفرقان');
@@ -139,8 +139,8 @@ void main() {
     expect(find.byTooltip('الإشعارات الإدارية'), findsOneWidget);
     expect(find.byTooltip('حسابي'), findsOneWidget);
 
-    // Cover: supervisor badge, title, subtitle.
-    expect(find.text('للمشرف العام · تغييرات مُدقّقة'), findsOneWidget);
+    // Cover: title (h1) + one meta line, no supervisor badge.
+    expect(find.text('للمشرف العام · تغييرات مُدقّقة'), findsNothing);
     expect(find.text('إعدادات المسجد'), findsWidgets);
     expect(
       find.text('هوية المسجد، السياسة، النسخة الكاملة، ودورة حياة الحذف.'),
@@ -194,11 +194,11 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
 
-    expect(find.text('للمشرف العام فقط'), findsOneWidget);
+    expect(find.text('للمشرف العام فقط'), findsNothing);
     expect(
       find.text('هوية المسجد والتبرعات والحذف متاحة للمشرف العام فقط.'),
       findsOneWidget,

@@ -7,6 +7,7 @@ import 'icon_tile.dart';
 
 /// Card showing the first [limit] rows + a "عرض المزيد" button which
 /// navigates to a full screen (or opens a sheet) via [onShowAll].
+/// Inherits [AppCard]'s identity surface (r5 squircle + card shadow).
 class PreviewListCard extends StatelessWidget {
   const PreviewListCard({
     super.key,
@@ -46,7 +47,6 @@ class PreviewListCard extends StatelessWidget {
                       color: AppColors.greenDeep,
                       size: 32,
                       iconSize: 17,
-                      borderRadius: 10,
                     ),
                     const SizedBox(width: 8),
                   ],

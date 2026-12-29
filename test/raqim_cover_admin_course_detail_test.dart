@@ -194,7 +194,7 @@ void main() {
   setUp(ScreenCache.instance.clear);
   tearDown(ScreenCache.instance.clear);
 
-  testWidgets('course detail uses the d2 cover (274/deep) and clipboard char', (
+  testWidgets('course detail uses the d2 cover (324/deep) and clipboard char', (
     tester,
   ) async {
     _useSurface(tester, const Size(390, 900));
@@ -207,17 +207,18 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 274);
+    expect(frame.coverHeight, 324);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'دورة القرآن المكثفة');
     expect(frame.subtitle, 'صفحة الدورة');
     expect(frame.onRefresh, isNotNull);
-    expect(frame.actions, hasLength(2));
+    expect(frame.actions, hasLength(3));
 
-    // Floating bar: back button + staff actions (bell, avatar).
+    // Floating bar: back button + staff actions (edit, bell, avatar).
     expect(find.byType(BackButton), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
+    expect(find.byTooltip('تعديل الدورة'), findsOneWidget);
     expect(find.byTooltip('الإشعارات'), findsOneWidget);
     expect(find.byTooltip('حسابي'), findsOneWidget);
 
@@ -229,14 +230,16 @@ void main() {
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.slow, isTrue);
     expect(character.atEnd, isFalse);
+    expect(character.width, 104);
+    expect(character.left, 10);
+    expect(character.bottom, 34);
 
-    // Cover content from the loaded summary.
-    expect(find.text('نشطة · 12 جلسة'), findsOneWidget);
+    // Cover content from the loaded summary: title + LTR date range only.
     expect(find.text('دورة القرآن المكثفة'), findsWidgets);
     expect(find.text('2026-01-01 ← 2026-12-31'), findsOneWidget);
-    expect(find.text('3 طالبًا'), findsOneWidget);
-    expect(find.text('حضور 90%'), findsOneWidget);
-    expect(find.text('تعديل'), findsOneWidget);
+    expect(find.text('نشطة · 12 جلسة'), findsNothing);
+    expect(find.text('3 طالبًا'), findsNothing);
+    expect(find.text('حضور 90%'), findsNothing);
 
     // Sheet header: the three prototype stat tiles, action row, tabs.
     expect(find.text('حضور اليوم'), findsOneWidget);

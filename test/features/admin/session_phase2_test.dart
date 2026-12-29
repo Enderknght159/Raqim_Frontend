@@ -94,6 +94,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-sort-button')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-sort-button')));
     await tester.pumpAndSettle();
     expect(find.text('تسميعات'), findsOneWidget);
@@ -117,6 +121,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-filter-button')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-filter-button')));
     await tester.pumpAndSettle();
     expect(find.text('تسميعات'), findsOneWidget);
@@ -143,7 +151,7 @@ void main() {
     expect(find.text('يمكنك الاطلاع على سجلات الجلسة فقط'), findsOneWidget);
     expect(find.text('ملخص السجلات'), findsOneWidget);
 
-    // The 272 cover puts the records card below the 600px fold; scroll to it.
+    // The 322 cover puts the records card below the 600px fold; scroll to it.
     await _revealInCover(tester, find.text('سجلات الجلسة'));
     expect(find.text('سجلات الجلسة'), findsOneWidget);
     expect(find.text('بدر'), findsWidgets);
@@ -380,6 +388,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-selection-start')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
     await _revealInCover(
@@ -422,6 +434,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-filter-button')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-filter-button')));
     await tester.pumpAndSettle();
 
@@ -444,6 +460,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-selection-start')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
     expect(find.text('0 محدد'), findsOneWidget);
@@ -461,6 +481,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-selection-start')),
+    );
     final before = tester.getTopLeft(
       find.byKey(const ValueKey('session-member-1')),
     );
@@ -480,6 +504,10 @@ void main() {
 
     // Visible entry point instead of long-press only.
     expect(find.text('تحديد'), findsOneWidget);
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-selection-start')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
     expect(find.text('0 محدد'), findsOneWidget);
@@ -530,6 +558,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-selection-start')),
+    );
     await tester.tap(find.byKey(const ValueKey('session-selection-start')));
     await tester.pumpAndSettle();
     // More than the six preview rows, so the sheet entry stays reachable
@@ -569,6 +601,10 @@ void main() {
     await tester.pumpWidget(_wrap(repository));
     await tester.pumpAndSettle();
 
+    await _revealInCover(
+      tester,
+      find.byKey(const ValueKey('session-member-1')),
+    );
     await tester.longPress(find.byKey(const ValueKey('session-member-1')));
     await tester.pumpAndSettle();
 

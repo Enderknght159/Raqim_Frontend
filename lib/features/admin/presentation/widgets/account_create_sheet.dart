@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/identity_code.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -334,16 +335,18 @@ class _CreateAccountSheetState extends State<_CreateAccountSheet> {
         ? tokens.accentMatn
         : tokens.info;
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: _busy ? null : () => setState(() => _role = role),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: selected ? tokens.infoTint : tokens.surfacePage,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(
-            color: selected ? color : tokens.borderStructural,
-            width: selected ? 2 : 1,
+          shape: RaqimRadii.squircle(
+            RaqimRadii.r2,
+            side: BorderSide(
+              color: selected ? color : tokens.borderStructural,
+              width: selected ? 2 : 1,
+            ),
           ),
         ),
         child: Row(
@@ -359,7 +362,7 @@ class _CreateAccountSheetState extends State<_CreateAccountSheet> {
             Expanded(
               child: Text(
                 role.label,
-                style: TextStyle(
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: selected ? color : tokens.textPrimary,
                   fontWeight: FontWeight.w800,
                 ),

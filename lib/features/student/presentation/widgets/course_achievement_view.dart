@@ -8,6 +8,8 @@ import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/progress_bar.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -59,57 +61,73 @@ class CourseAchievementView extends StatelessWidget {
 
     final children = <Widget>[
       // Header
-      Text(
-        course.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: RaqimType.styleOf(RaqimType.h2, color: AppColors.teal),
-      ),
-      const SizedBox(height: 4),
-      Row(
-        children: [
-          Flexible(
-            child: Text(
-              '${formatDate(course.startDate)} – ${formatDate(course.endDate)}',
-              maxLines: 1,
+      RaqimReveal(
+        index: 0,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              course.name,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: RaqimType.styleOf(
-                RaqimType.bodySm,
-                color: AppColors.textMuted,
-              ),
+              style: RaqimType.styleOf(RaqimType.h2, color: AppColors.teal),
             ),
-          ),
-          const SizedBox(width: 8),
-          StatusBadge(
-            label: course.isActive ? 'نشطة' : 'منتهية',
-            color: course.isActive ? AppColors.brand : AppColors.textMuted,
-          ),
-        ],
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    '${formatDate(course.startDate)} – ${formatDate(course.endDate)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                StatusBadge(
+                  label: course.isActive ? 'نشطة' : 'منتهية',
+                  color: course.isActive
+                      ? AppColors.brand
+                      : AppColors.textMuted,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
       const SizedBox(height: 16),
 
       // Points hero
-      _PointsCard(bundle: bundle, onTap: onPointsTap),
+      RaqimReveal(
+        index: 1,
+        child: _PointsCard(bundle: bundle, onTap: onPointsTap),
+      ),
       const SizedBox(height: 12),
 
       // Attendance
-      _AttendanceCard(bundle: bundle),
+      RaqimReveal(index: 2, child: _AttendanceCard(bundle: bundle)),
       const SizedBox(height: 12),
 
       // Tasmi'
-      _TasmiCard(bundle: bundle),
+      RaqimReveal(index: 3, child: _TasmiCard(bundle: bundle)),
       const SizedBox(height: 12),
 
       // Matn
-      _MatnCard(bundle: bundle),
+      RaqimReveal(index: 4, child: _MatnCard(bundle: bundle)),
 
       // Leaderboard
       if (showLeaderboard) ...[
         const SizedBox(height: 12),
-        StudentLeaderboardCard(
-          entries: leaderboard,
-          loading: leaderboardLoading,
-          failed: leaderboardFailed,
+        RaqimReveal(
+          index: 5,
+          child: StudentLeaderboardCard(
+            entries: leaderboard,
+            loading: leaderboardLoading,
+            failed: leaderboardFailed,
+          ),
         ),
       ],
     ];
@@ -158,10 +176,9 @@ class _PointsCard extends StatelessWidget {
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: AlignmentDirectional.centerStart,
-                            child: Text(
-                              '${b.total}',
-                              maxLines: 1,
-                              textDirection: TextDirection.ltr,
+                            child: RaqimCountUp(
+                              value: b.total,
+                              countOnce: true,
                               style: RaqimType.styleOf(
                                 RaqimType.stat,
                                 color: b.total < 0
@@ -494,7 +511,7 @@ class _MatnCard extends StatelessWidget {
     final percent = matn.totalVerses == 0 ? 0.0 : reached / matn.totalVerses;
     return InkWell(
       onTap: () => _showMatnRecitations(context, matn),
-      customBorder: RaqimRadii.squircle(RaqimRadii.sm),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r3),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         child: Column(
@@ -753,7 +770,7 @@ class _LeaderboardRow extends StatelessWidget {
       decoration: ShapeDecoration(
         color: tint,
         shape: RaqimRadii.squircle(
-          RaqimRadii.md,
+          RaqimRadii.r4,
           side: border == null
               ? BorderSide.none
               : BorderSide(color: border, width: 1.5),

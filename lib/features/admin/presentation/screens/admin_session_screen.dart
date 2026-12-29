@@ -10,6 +10,8 @@ import '../../../../core/router/route_guards.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
@@ -21,8 +23,11 @@ import '../../../../core/widgets/async_view.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/metric_charts.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_grow.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -228,7 +233,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
   }
 
-  /// Prototype `d3-session` frame: a 272 deep-green cover (no character) with
+  /// Prototype `d3-session` frame: a 322 deep-green cover (no character) with
   /// the floating back bar, the session pill and the staff avatar. Loading and
   /// error states render inside this same frame through [AsyncView.frame].
   Widget _frame(
@@ -246,7 +251,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final index = session?.index;
     final courseName = session?.courseName.trim() ?? '';
     return RaqimCoverScaffold(
-      coverHeight: 272,
+      coverHeight: 322,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: index == null ? 'الجلسة' : 'الجلسة $index',
@@ -348,30 +353,34 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final canBarcode = hasAnyAbility(context, const ['barcodeExport']);
     final canMessage = hasAnyAbility(context, const ['messagesExport']);
     if (!canBarcode && !canMessage) return null;
-    return SelectionActionBar(
-      barcode: canBarcode
-          ? SelectionAction(
-              label: 'باركود',
-              icon: Icons.qr_code_2,
-              onPressed: _exportSelectedBarcodes,
-            )
-          : null,
-      message: canMessage
-          ? SelectionAction(
-              label: 'رسالة',
-              icon: Icons.chat_bubble_outline,
-              onPressed: _showSelectedPhones,
-            )
-          : null,
-      more: [
-        if (canMessage)
-          SelectionAction(
-            label: 'رسالة مخصصة',
-            subtitle: 'اكتب نصًا وأرسله للمحددين',
-            icon: Icons.edit_note,
-            onPressed: _messageSelected,
-          ),
-      ],
+    return RaqimFadePop(
+      key: const ValueKey('session-selection-bar'),
+      alignment: Alignment.bottomCenter,
+      child: SelectionActionBar(
+        barcode: canBarcode
+            ? SelectionAction(
+                label: 'باركود',
+                icon: Icons.qr_code_2,
+                onPressed: _exportSelectedBarcodes,
+              )
+            : null,
+        message: canMessage
+            ? SelectionAction(
+                label: 'رسالة',
+                icon: Icons.chat_bubble_outline,
+                onPressed: _showSelectedPhones,
+              )
+            : null,
+        more: [
+          if (canMessage)
+            SelectionAction(
+              label: 'رسالة مخصصة',
+              subtitle: 'اكتب نصًا وأرسله للمحددين',
+              icon: Icons.edit_note,
+              onPressed: _messageSelected,
+            ),
+        ],
+      ),
     );
   }
 
@@ -495,10 +504,12 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                           horizontal: 10,
                           vertical: 6,
                         ),
-                        decoration: BoxDecoration(
+                        decoration: ShapeDecoration(
                           color: tokens.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: tokens.borderStructural),
+                          shape: RaqimRadii.squircle(
+                            RaqimRadii.r1,
+                            side: BorderSide(color: tokens.borderStructural),
+                          ),
                         ),
                         child: Text(
                           '${entry.label} ${formatNumber(entry.count)}',
@@ -700,7 +711,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       padding: const EdgeInsets.fromLTRB(6, 10, 6, 9),
       decoration: ShapeDecoration(
         color: background,
-        shape: RaqimRadii.squircle(RaqimRadii.md),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -712,24 +723,26 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
               height: 32,
               alignment: Alignment.center,
               decoration: ShapeDecoration(
-                color: Colors.white,
-                shape: RaqimRadii.squircle(RaqimRadii.xs),
+                color: RaqimSurface.paper.fill,
+                shape: RaqimRadii.squircle(RaqimRadii.r1),
               ),
               child: RaqimIcon(iconName, size: 18, color: iconColor),
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            formatNumber(count),
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            textDirection: TextDirection.ltr,
-            style: RaqimType.styleOf(
-              RaqimType.h3,
-              color: AppColors.textPrimary,
-            ).copyWith(
-              fontWeight: FontWeight.w800,
-              fontFeatures: RaqimType.tabularFigures,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RaqimCountUp(
+              value: count,
+              countOnce: true,
+              textAlign: TextAlign.center,
+              style: RaqimType.styleOf(
+                RaqimType.h3,
+                color: AppColors.textPrimary,
+              ).copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: RaqimType.tabularFigures,
+              ),
             ),
           ),
           Text(
@@ -1053,10 +1066,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
               '${_selection.count} محدد',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
                 color: tokens.brandText,
-                fontWeight: FontWeight.w800,
-              ),
+              ).copyWith(fontWeight: FontWeight.w800),
             ),
           ),
           Flexible(
@@ -1074,7 +1087,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                 all ? 'إلغاء' : 'تحديد الكل (${visibleRows.length})',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: tokens.brandText),
+                style: RaqimType.styleOf(
+                  RaqimType.buttonSm,
+                  color: tokens.brandText,
+                ),
               ),
             ),
           ),
@@ -1355,7 +1371,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
 
     return InkWell(
       key: ValueKey('session-member-${m.studentId}'),
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: selecting
           ? toggle
           : (canViewRecords
@@ -1400,8 +1416,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                     m.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
+                    style: RaqimType.styleOf(
+                      RaqimType.body,
                       color: absent ? tokens.textMuted : tokens.textPrimary,
+                    ).copyWith(
                       decoration: absent ? TextDecoration.lineThrough : null,
                       fontWeight: absent ? FontWeight.w400 : FontWeight.w600,
                     ),
@@ -1561,10 +1579,10 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                     backgroundColor: tokens.brandTint,
                     child: Text(
                       m.name.characters.first,
-                      style: TextStyle(
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
                         color: tokens.brandText,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1574,7 +1592,9 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
                       children: [
                         Text(
                           m.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          style: RaqimType.styleOf(
+                            RaqimType.body,
+                          ).copyWith(fontWeight: FontWeight.w700),
                         ),
                         Text(
                           present
@@ -1892,30 +1912,32 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     required int absent,
   }) {
     final empty = present <= 0 && absent <= 0;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: Tooltip(
-        message: 'حضور $present · غياب $absent',
-        triggerMode: TooltipTriggerMode.longPress,
-        child: SizedBox(
-          height: 8,
-          child: Row(
-            children: [
-              if (present > 0)
-                Expanded(
-                  flex: present,
-                  child: ColoredBox(color: tokens.brand),
-                ),
-              if (absent > 0)
-                Expanded(
-                  flex: absent,
-                  child: ColoredBox(
-                    color: tokens.textMuted.withValues(alpha: 0.22),
+    return RaqimGrow(
+      child: ClipPath(
+        clipper: ShapeBorderClipper(
+          shape: RaqimRadii.squircle(RaqimRadii.r1),
+        ),
+        child: Tooltip(
+          message: 'حضور $present · غياب $absent',
+          triggerMode: TooltipTriggerMode.longPress,
+          child: SizedBox(
+            height: 8,
+            child: Row(
+              children: [
+                if (present > 0)
+                  Expanded(
+                    flex: present,
+                    child: ColoredBox(color: tokens.brand),
                   ),
-                ),
-              if (empty)
-                Expanded(child: ColoredBox(color: tokens.surfaceSubtle)),
-            ],
+                if (absent > 0)
+                  Expanded(
+                    flex: absent,
+                    child: ColoredBox(color: tokens.textMuted),
+                  ),
+                if (empty)
+                  Expanded(child: ColoredBox(color: tokens.surfaceSubtle)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1951,37 +1973,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   }
 }
 
-const List<String> _arWeekdays = <String>[
-  'الاثنين',
-  'الثلاثاء',
-  'الأربعاء',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الأحد',
-];
-
-const List<String> _arMonths = <String>[
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
-];
-
-/// Prototype `D.today.label`: «الأحد 27 ديسمبر 2026».
-String _arabicDate(DateTime date) =>
-    '${_arWeekdays[date.weekday - 1]} ${date.day} '
-    '${_arMonths[date.month - 1]} ${date.year}';
-
-/// `16:00[:00]` → «4:00 م» (prototype clock spans inside the cover subtitle).
+/// `16:00[:00]` → «4:00 م» (prototype clock spans inside the cover meta).
 String _arabicClock(String value) {
   final trimmed = value.trim();
   final parts = trimmed.split(':');
@@ -1995,10 +1987,11 @@ String _arabicClock(String value) {
   return '$hour12:${minute.toString().padLeft(2, '0')} $period';
 }
 
-/// Cover content for `d3-session`: date badge, «الجلسة N · الدورة» title,
-/// the thresholds subtitle (early until · on-time until · late after) and the
-/// three attendance-point chips. Wrapped in a non-scrollable view so 320px +
-/// textScale 1.3 clips inside the fixed 272 cover instead of overflowing.
+/// Cover content for `d3-session`: the «الجلسة N · الدورة» title (h2) and ONE
+/// meta line with the attendance thresholds (early until · on-time until ·
+/// late after). Badge, point chips and extra lines are gone (cover contract:
+/// title + one meta line only). Wrapped in a non-scrollable view so 320px +
+/// textScale 1.3 clips inside the fixed 322 cover instead of overflowing.
 class _SessionCover extends StatelessWidget {
   const _SessionCover({this.session});
 
@@ -2029,31 +2022,9 @@ class _SessionCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.calendar,
-              label: _arabicDate(s?.date ?? DateTime.now()),
-            ),
-            const SizedBox(height: 8),
             RaqimCoverTitle(text: title, maxLines: 2),
             if (subParts.isNotEmpty)
-              RaqimCoverSub(text: subParts.join(' · '), maxLines: 3),
-            if (s != null)
-              RaqimCoverChips(
-                children: [
-                  RaqimCoverChip(
-                    iconName: RaqimIcons.sunrise,
-                    label: 'مبكر +${formatNumber(s.earlyPoints)}',
-                  ),
-                  RaqimCoverChip(
-                    iconName: RaqimIcons.checkCircle,
-                    label: 'في الوقت +${formatNumber(s.midPoints)}',
-                  ),
-                  RaqimCoverChip(
-                    iconName: RaqimIcons.clockAlert,
-                    label: 'متأخر +${formatNumber(s.latePoints)}',
-                  ),
-                ],
-              ),
+              RaqimCoverSub(text: subParts.join(' · '), maxLines: 2),
           ],
         ),
       ),
@@ -2124,22 +2095,25 @@ class _FilterIconChip extends StatelessWidget {
         label: label,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
+          customBorder: RaqimRadii.squircle(RaqimRadii.r1),
           child: SizedBox(
             height: 44,
             child: Center(
               widthFactor: 1,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: RaqimMotion.duration(context, RaqimMotion.t1),
+                curve: RaqimMotion.out,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
                 ),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: selected ? tokens.brand : tokens.surfaceCard,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: selected ? tokens.brand : tokens.borderStructural,
+                  shape: RaqimRadii.squircle(
+                    RaqimRadii.r1,
+                    side: BorderSide(
+                      color: selected ? tokens.brand : tokens.borderStructural,
+                    ),
                   ),
                 ),
                 child: Row(
@@ -2508,7 +2482,10 @@ class _SessionFilterSheetState extends State<_SessionFilterSheet> {
                           'إعادة تعيين',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: tokens.textSecondary),
+                          style: RaqimType.styleOf(
+                            RaqimType.buttonSm,
+                            color: tokens.textSecondary,
+                          ),
                         ),
                       ),
                     ),

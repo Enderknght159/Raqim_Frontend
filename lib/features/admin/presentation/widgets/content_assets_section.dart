@@ -6,6 +6,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
@@ -194,6 +196,16 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
     setState(() => _revision++);
   }
 
+  /// After an add/edit/delete the reloaded result pops in ([RaqimFadePop]);
+  /// the first load relies on the per-card [RaqimReveal] stagger instead.
+  Widget _resultPop(Widget child) {
+    if (_revision == 0) return child;
+    return RaqimFadePop(
+      key: ValueKey('content-result-${widget.kind.typeParam}-$_revision'),
+      child: child,
+    );
+  }
+
   Future<void> _refresh() async => _reload();
 
   void _invalidateOtherCaches() {
@@ -286,13 +298,15 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
       load: () => kind.load(repo),
       builder: (context, items) {
         _reportCount(kind, items.length);
-        return items.isEmpty
-            ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
-            : _itemsGrid(
-                items,
-                onEdit: canEdit ? _edit : null,
-                onDelete: canDelete ? _delete : null,
-              );
+        return _resultPop(
+          items.isEmpty
+              ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
+              : _itemsGrid(
+                  items,
+                  onEdit: canEdit ? _edit : null,
+                  onDelete: canDelete ? _delete : null,
+                ),
+        );
       },
     );
   }
@@ -321,19 +335,23 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
         final levels = _sortLevels(data.levels);
         // No levels yet: keep the original flat list untouched.
         if (levels.isEmpty) {
-          return data.subjects.isEmpty
-              ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
-              : _itemsGrid(
-                  data.subjects,
-                  onEdit: canEdit ? _edit : null,
-                  onDelete: canDelete ? _delete : null,
-                );
+          return _resultPop(
+            data.subjects.isEmpty
+                ? AdminEmptyHint(icon: kind.icon, message: kind.emptyText)
+                : _itemsGrid(
+                    data.subjects,
+                    onEdit: canEdit ? _edit : null,
+                    onDelete: canDelete ? _delete : null,
+                  ),
+          );
         }
-        return _groupedSubjects(
-          data.subjects,
-          levels,
-          canEdit: canEdit,
-          canDelete: canDelete,
+        return _resultPop(
+          _groupedSubjects(
+            data.subjects,
+            levels,
+            canEdit: canEdit,
+            canDelete: canDelete,
+          ),
         );
       },
     );
@@ -357,16 +375,27 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
       builder: (context, levels) {
         _reportCount(kind, levels.length);
         if (levels.isEmpty) {
-          return AdminEmptyHint(icon: kind.icon, message: kind.emptyText);
+          return _resultPop(
+            AdminEmptyHint(icon: kind.icon, message: kind.emptyText),
+          );
         }
         final sorted = _sortLevels(levels);
-        return ResponsiveGrid(
-          minItemWidth: 280,
-          maxColumns: 3,
-          children: [
-            for (final level in sorted)
-              _levelCard(level, canEdit: canEdit, canDelete: canDelete),
-          ],
+        return _resultPop(
+          ResponsiveGrid(
+            minItemWidth: 280,
+            maxColumns: 3,
+            children: [
+              for (var i = 0; i < sorted.length; i++)
+                RaqimReveal(
+                  index: i,
+                  child: _levelCard(
+                    sorted[i],
+                    canEdit: canEdit,
+                    canDelete: canDelete,
+                  ),
+                ),
+            ],
+          ),
         );
       },
     );
@@ -555,56 +584,61 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
       minItemWidth: 280,
       maxColumns: 3,
       children: [
-        for (final it in items)
-          AppCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            onTap: onEdit == null ? null : () => onEdit(it),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          it.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if ((it.subtitle ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 2),
+        for (var i = 0; i < items.length; i++)
+          RaqimReveal(
+            index: i,
+            child: AppCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              onTap: onEdit == null ? null : () => onEdit(items[i]),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            it.subtitle!,
+                            items[i].name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textMuted),
                           ),
+                          if ((items[i].subtitle ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              items[i].subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.textMuted),
+                            ),
+                          ],
+                          if ((items[i].levelName ?? '').isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              'المستوى: ${items[i].levelName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.textMuted),
+                            ),
+                          ],
                         ],
-                        if ((it.levelName ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            'المستوى: ${it.levelName}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textMuted),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                IconButton(
-                  tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  color: tokens.dangerText,
-                  onPressed: onDelete == null ? null : () => onDelete(it),
-                ),
-                Icon(Icons.chevron_left, color: tokens.borderStructural),
-              ],
+                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: 'حذف',
+                    icon: const Icon(Icons.delete_outline, size: 20),
+                    color: tokens.dangerText,
+                    onPressed: onDelete == null
+                        ? null
+                        : () => onDelete(items[i]),
+                  ),
+                  Icon(Icons.chevron_left, color: tokens.borderStructural),
+                ],
+              ),
             ),
           ),
       ],
@@ -639,7 +673,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
 
   Future<void> _delete(AdminContentItem item) async {
     final kind = widget.kind;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('حذف ${kind.deleteNoun} «${item.name}»'),
@@ -671,7 +705,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
   }
 
   Future<void> _deleteLevel(AdminLevel level) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('حذف المستوى «${level.name}»'),
@@ -755,7 +789,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
                 const SizedBox(height: 10),
                 Text(
                   error,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(
                       context,
                     ).extension<AppTokens>()!.dangerText,
@@ -979,7 +1013,7 @@ class _ContentAssetsSectionState extends State<ContentAssetsSection> {
                 const SizedBox(height: 10),
                 Text(
                   error,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(
                       context,
                     ).extension<AppTokens>()!.dangerText,

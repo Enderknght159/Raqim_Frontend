@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -339,14 +340,16 @@ class _SessionSetupSheetState extends State<_SessionSetupSheet> {
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
+          shape: RaqimRadii.squircle(
+            RaqimRadii.r2,
+            side: BorderSide(color: tokens.borderStructural),
+          ),
         ),
         child: Row(
           children: [
@@ -368,14 +371,16 @@ class _SessionSetupSheetState extends State<_SessionSetupSheet> {
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
+          shape: RaqimRadii.squircle(
+            RaqimRadii.r2,
+            side: BorderSide(color: tokens.borderStructural),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../domain/quran_units.dart';
@@ -26,28 +28,35 @@ class JuzSlider extends StatelessWidget {
           final isSelected = juz == selected;
           return GestureDetector(
             onTap: () => onChanged(juz),
-            child: Container(
-              width: 44,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                color: isSelected ? AppColors.teal : AppColors.soft,
-                shape: RaqimRadii.squircle(
-                  10,
-                  side: BorderSide(
-                    color: isSelected
-                        ? AppColors.teal
-                        : AppColors.borderStructural,
-                    width: isSelected ? 2 : 1,
+            child: AnimatedScale(
+              scale: isSelected ? 1.0 : 0.9,
+              duration: RaqimMotion.duration(context, RaqimMotion.fadePop),
+              curve: RaqimMotion.spring,
+              child: Container(
+                width: 44,
+                alignment: Alignment.center,
+                decoration: ShapeDecoration(
+                  color: isSelected ? AppColors.teal : AppColors.soft,
+                  shape: RaqimRadii.squircle(
+                    RaqimRadii.r1,
+                    side: BorderSide(
+                      color: isSelected
+                          ? AppColors.teal
+                          : AppColors.borderStructural,
+                      width: isSelected ? 2 : 1,
+                    ),
                   ),
                 ),
-              ),
-              child: Text(
-                '$juz',
-                textDirection: TextDirection.ltr,
-                style: RaqimType.styleOf(
-                  RaqimType.label,
-                  color: isSelected ? Colors.white : AppColors.textSecondary,
-                ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                child: Text(
+                  '$juz',
+                  textDirection: TextDirection.ltr,
+                  style: RaqimType.styleOf(
+                    RaqimType.label,
+                    color: isSelected
+                        ? RaqimSurface.teal.on
+                        : AppColors.textSecondary,
+                  ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                ),
               ),
             ),
           );
@@ -84,8 +93,8 @@ class PageGridCell extends StatelessWidget {
     final Color accent;
     if (rating != null && rating! >= 3) {
       fill = AppColors.greenDeep;
-      content = Colors.white;
-      accent = Colors.white;
+      content = RaqimSurface.greenDeep.on;
+      accent = RaqimSurface.greenDeep.on;
     } else if (rating == 2) {
       fill = AppColors.greenTint;
       content = AppColors.greenDeep;
@@ -107,7 +116,7 @@ class PageGridCell extends StatelessWidget {
         decoration: ShapeDecoration(
           color: fill,
           shape: RaqimRadii.squircle(
-            10,
+            RaqimRadii.r1,
             side: BorderSide(color: border, width: 1),
           ),
         ),
@@ -142,7 +151,11 @@ class PageGridCell extends StatelessWidget {
                       ).copyWith(fontFeatures: RaqimType.tabularFigures),
                     ),
                     if (rated && rating! >= 3)
-                      const Icon(Icons.star, size: 10, color: Colors.white),
+                      Icon(
+                        Icons.star,
+                        size: 10,
+                        color: RaqimSurface.greenDeep.on,
+                      ),
                   ],
                 ),
               ),

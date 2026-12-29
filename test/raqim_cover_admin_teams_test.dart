@@ -124,7 +124,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUp(ScreenCache.instance.clear);
 
-  testWidgets('AdminTeamsScreen wears the d5 cover (260/green) with the '
+  testWidgets('AdminTeamsScreen wears the d5 cover (308/green) with the '
       'wave-hi bob character and back bar', (tester) async {
     final fixture = await _seed();
     await _pump(tester, fixture.repository, const AdminTeamsScreen());
@@ -132,7 +132,7 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 260);
+    expect(frame.coverHeight, 308);
     expect(frame.backdrop, RaqimBackdropVariant.green);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'الحلقات والمعلمون');
@@ -141,6 +141,8 @@ void main() {
       find.byType(RaqimCoverCharacter),
     );
     expect(character.pose, RaqimPose.waveHi);
+    expect(character.width, 140);
+    expect(character.bottom, 30);
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.slow, isFalse);
 
@@ -149,9 +151,10 @@ void main() {
     expect(find.byKey(const Key('legacy-add-team')), findsOneWidget);
     expect(find.byIcon(Icons.add_home_outlined), findsOneWidget);
     expect(find.text('الحلقات والمعلمون'), findsOneWidget);
-    expect(find.text('إدارة الحلقات'), findsOneWidget);
-    expect(find.text('نوع الحلقة إلزامي'), findsOneWidget);
-    expect(find.text('المعلم اختياري'), findsOneWidget);
+    expect(find.text('إدارة الحلقات'), findsNothing);
+    expect(find.text('نوع الحلقة إلزامي'), findsNothing);
+    expect(find.text('المعلم اختياري'), findsNothing);
+    expect(find.text('نوع الحلقة إلزامي · المعلم اختياري'), findsOneWidget);
     expect(find.text('الحلقات'), findsWidgets);
     expect(find.text('المعلمون'), findsOneWidget);
     expect(find.text('أنواع الحلقات'), findsOneWidget);
@@ -161,8 +164,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('AdminTeamScreen wears the detail cover (274/deep) with the '
-      'clipboard character and students metric', (tester) async {
+  testWidgets('AdminTeamScreen wears the detail cover (324/deep) with the '
+      'clipboard character and meta line', (tester) async {
     final fixture = await _seed();
     await _pump(
       tester,
@@ -177,7 +180,7 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 274);
+    expect(frame.coverHeight, 324);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'حلقة النور');
@@ -187,7 +190,8 @@ void main() {
       find.byType(RaqimCoverCharacter),
     );
     expect(character.pose, RaqimPose.clipboard);
-    expect(character.size, RaqimCoverCharSize.xs);
+    expect(character.width, 88);
+    expect(character.bottom, 30);
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.slow, isTrue);
 
@@ -196,13 +200,7 @@ void main() {
     expect(find.byTooltip('إزالة معلم الحلقة'), findsOneWidget);
     expect(find.text('حلقة النور'), findsWidgets);
     expect(find.text('القرآن الكريم'), findsWidgets);
-    expect(
-      find.descendant(
-        of: find.byTooltip('عدد الطلاب'),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('أ. محمود عبد الله · 2 طالبًا'), findsOneWidget);
     expect(find.text('الطلاب (2)'), findsOneWidget);
     expect(find.text('معلم الحلقة'), findsOneWidget);
     expect(find.text('ملف المعلم'), findsOneWidget);

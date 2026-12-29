@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -16,6 +16,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -32,8 +33,8 @@ import '../widgets/team_manager_sheet.dart';
 ///
 /// Pushed from the «الطلاب والحلقات» destination (prototype `d5-students`
 /// teams segment), so it wears the `RaqimCoverScaffold` frame: green cover
-/// 260 with the prototype hello text, chips and the waving character, a back
-/// bar, and the rounded sheet holding the three sections.
+/// 308 with the title + one meta line and the waving character, a back bar,
+/// and the rounded sheet holding the three sections.
 class AdminTeamsScreen extends StatefulWidget {
   const AdminTeamsScreen({super.key});
 
@@ -73,14 +74,14 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
     setState(() => _revision++);
   }
 
-  /// Shared `d5-students` frame: green cover 260, back bar with the add-team
+  /// Shared `d5-students` frame: green cover 308, back bar with the add-team
   /// action, waving `wave-hi` bob character and the page slivers.
   Widget _frame({
     required List<Widget> slivers,
     required bool canEdit,
   }) {
     return RaqimCoverScaffold(
-      coverHeight: 260,
+      coverHeight: 308,
       backdrop: RaqimBackdropVariant.green,
       showBack: true,
       title: 'الحلقات والمعلمون',
@@ -153,10 +154,13 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                 errorBuilder: (context, retry) =>
                     SectionError(onRetry: retry, message: 'تعذر تحميل الحلقات'),
                 load: () => AdminRepositoryScope.of(context).teams(),
-                builder: (context, teams) => ResponsiveGrid(
-                  minItemWidth: 340,
-                  maxColumns: 2,
-                  children: [for (final t in teams) _teamTile(context, t)],
+                builder: (context, teams) => RaqimFadePop(
+                  key: ValueKey('teams-grid-$_revision-${teams.length}'),
+                  child: ResponsiveGrid(
+                    minItemWidth: 340,
+                    maxColumns: 2,
+                    children: [for (final t in teams) _teamTile(context, t)],
+                  ),
                 ),
               ),
             ),
@@ -221,13 +225,16 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                   message: 'تعذر تحميل أنواع الحلقات',
                 ),
                 load: () => AdminRepositoryScope.of(context).teamTypes(),
-                builder: (context, types) => Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final ty in types)
-                      _typeChip(context, ty, canEdit: canEdit),
-                  ],
+                builder: (context, types) => RaqimFadePop(
+                  key: ValueKey('team-types-$_revision-${types.length}'),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final ty in types)
+                        _typeChip(context, ty, canEdit: canEdit),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -254,7 +261,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       decoration: ShapeDecoration(
         color: tokens.infoTint,
         shape: RaqimRadii.squircle(
-          RaqimRadii.sm,
+          RaqimRadii.r1,
           side: BorderSide(color: tokens.infoLight),
         ),
       ),
@@ -289,7 +296,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       triggerMode: TooltipTriggerMode.longPress,
       child: InkWell(
         key: Key('legacy-type-delete-${ty.id}'),
-        borderRadius: BorderRadius.circular(RaqimRadii.sm),
+        customBorder: RaqimRadii.squircle(RaqimRadii.r1),
         onTap: () => _deleteType(ty),
         child: chip,
       ),
@@ -327,7 +334,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       );
       return;
     }
-    final confirm = await showDialog<bool>(
+    final confirm = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف نوع الحلقة'),
@@ -544,16 +551,18 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                         setSheetState(() => teacherName = '');
                       }
                     },
-                    borderRadius: BorderRadius.circular(RaqimRadii.md),
+                    customBorder: RaqimRadii.squircle(RaqimRadii.r3),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 14,
                       ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(RaqimRadii.md),
-                        border: Border.all(
-                          color: Theme.of(context).colorScheme.outline,
+                      decoration: ShapeDecoration(
+                        shape: RaqimRadii.squircle(
+                          RaqimRadii.r3,
+                          side: BorderSide(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
                         ),
                       ),
                       child: Row(
@@ -570,14 +579,15 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
                             child: Text(
                               teacherName.isEmpty ? 'اختر المعلم' : teacherName,
                               style: teacherName.isEmpty
-                                  ? TextStyle(
+                                  ? RaqimType.styleOf(
+                                      RaqimType.bodySm,
                                       color: Theme.of(
                                         context,
                                       ).colorScheme.onSurfaceVariant,
                                     )
-                                  : const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                  : RaqimType.styleOf(
+                                      RaqimType.bodySm,
+                                    ).copyWith(fontWeight: FontWeight.w700),
                             ),
                           ),
                           const Icon(Icons.expand_more),
@@ -735,11 +745,13 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
 }
 
 /// Cover for `/admin/teams` following the prototype `d5-students` teams
-/// visual: kicker + title, the two chips and the waving `wave-hi` character
+/// visual: title + one meta line and the waving `wave-hi` character (140 px)
 /// bobbing at the bottom start. Scrolls internally so nothing overflows on
 /// 320 px / 1.3 text scale.
 class _TeamsCover extends StatelessWidget {
   const _TeamsCover();
+
+  static const double _charWidth = 140;
 
   @override
   Widget build(BuildContext context) {
@@ -756,35 +768,18 @@ class _TeamsCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RaqimCoverHello(
-                    kicker: 'إدارة الحلقات',
-                    kickerIcon: RaqimIcons.users,
-                    title: 'الحلقات',
-                    subtitle: 'إدارة كاملة للحلقات وأنواعها ومعلميها.',
-                  ),
-                  const RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.layers,
-                        label: 'نوع الحلقة إلزامي',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.teacher,
-                        label: 'المعلم اختياري',
-                      ),
-                    ],
-                  ),
-                ],
+              child: const RaqimCoverHello(
+                title: 'الحلقات',
+                subtitle: 'نوع الحلقة إلزامي · المعلم اختياري',
+                endReserve: _charWidth,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.waveHi,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
         ),
@@ -813,16 +808,20 @@ class _AddTeamBarButton extends StatelessWidget {
       1.0,
     );
     final background = Color.lerp(
-      Colors.white.withValues(alpha: 0.16),
+      RaqimSurface.greenDeep.fill,
       AppColors.paper,
       s,
     )!;
     final border = Color.lerp(
-      Colors.white.withValues(alpha: 0.28),
+      RaqimSurface.greenDeep.on,
       AppColors.line2,
       s,
     )!;
-    final foreground = Color.lerp(Colors.white, AppColors.textPrimary, s)!;
+    final foreground = Color.lerp(
+      RaqimSurface.greenDeep.on,
+      AppColors.textPrimary,
+      s,
+    )!;
     return Tooltip(
       message: tooltip,
       child: GestureDetector(
@@ -841,7 +840,7 @@ class _AddTeamBarButton extends StatelessWidget {
                     decoration: ShapeDecoration(
                       color: background,
                       shape: RaqimRadii.squircle(
-                        16.8,
+                        RaqimRadii.r1,
                         side: BorderSide(color: border, width: 1.5),
                       ),
                     ),

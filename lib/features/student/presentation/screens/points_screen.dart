@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
@@ -49,7 +49,7 @@ class _StudentPointsScreenState extends State<StudentPointsScreen> {
 
   Widget _framed(Widget sheet, {bool sheetIsSliver = false}) {
     return RaqimCoverScaffold(
-      coverHeight: 240,
+      coverHeight: 284,
       backdrop: RaqimBackdropVariant.deep,
       title: 'محصلة النقاط',
       subtitle: _courseName,
@@ -82,15 +82,13 @@ class _StudentPointsScreenState extends State<StudentPointsScreen> {
       ),
       frame: (context, child) =>
           _framed(Padding(padding: const EdgeInsets.all(24), child: child)),
-      builder: (context, bundle) => _framed(
-        PointsBreakdownSliver(bundle: bundle),
-        sheetIsSliver: true,
-      ),
+      builder: (context, bundle) =>
+          _framed(PointsBreakdownSliver(bundle: bundle), sheetIsSliver: true),
     );
   }
 }
 
-/// Cover content for `b3-points`: badge, title and one-line explanation.
+/// Cover content for `b3-points`: title and one meta line (course name).
 class _PointsCover extends StatelessWidget {
   const _PointsCover({required this.courseName});
 
@@ -99,7 +97,7 @@ class _PointsCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final name = courseName;
+    final name = courseName?.trim() ?? '';
     return Padding(
       padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
       child: SingleChildScrollView(
@@ -108,21 +106,12 @@ class _PointsCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.star,
-              label: name == null ? 'النقاط' : 'النقاط · $name',
-            ),
-            const SizedBox(height: 8),
             const RaqimCoverTitle(
               text: 'من أين جاءت نقاطك؟',
               large: true,
               maxLines: 2,
             ),
-            const SizedBox(height: 3),
-            const RaqimCoverSub(
-              text: 'المحصلة للترتيب، والمتاح للشراء للصرف في الأنشطة.',
-              maxLines: 2,
-            ),
+            RaqimCoverSub(text: name.isEmpty ? 'النقاط' : name, maxLines: 1),
           ],
         ),
       ),

@@ -94,6 +94,8 @@ void main() {
     await _search(tester, 'المستجد');
     expect(find.text('طلاب آخرون'), findsOneWidget);
 
+    await tester.ensureVisible(find.text(newcomer));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(newcomer));
     await tester.pumpAndSettle();
 

@@ -6,6 +6,7 @@ import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/raqim_radii.dart';
 import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/utils/date_time_utils.dart';
+import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/app_chip.dart';
 import 'package:raqim/core/widgets/app_loading.dart';
@@ -19,6 +20,7 @@ import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
+import 'package:raqim/core/widgets/raqim_reveal.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_models.dart';
@@ -60,7 +62,7 @@ _StatusStyle _statusStyle(String status) {
 }
 
 /// Detail route of the prototype `d9-messages` hub: the final-state send log
-/// under the shared 240 deep-green cover, with the status counts, filter
+/// under the shared 284 deep-green cover, with the status counts, filter
 /// chips and day-grouped rows in the sheet.
 class WhatsAppLogScreen extends StatefulWidget {
   const WhatsAppLogScreen({super.key});
@@ -78,7 +80,7 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
   void _reload() => setState(() => _future = _load());
 
   Future<void> _clear() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('مسح السجل'),
@@ -109,7 +111,7 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
   /// render inside the same scaffold so the cover never flickers away.
   Widget _frame(List<Widget> slivers) {
     return RaqimCoverScaffold(
-      coverHeight: 240,
+      coverHeight: 284,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'سجل واتساب',
@@ -176,8 +178,8 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
 }
 
 /// Cover content for `d9-messages` (shared with the queue/settings detail
-/// routes): chat badge, «مركز الرسائل» title, subtitle and the pointing
-/// character (`point` · `bob slow`, xs slot).
+/// routes): «مركز الرسائل» title, one meta line and the pointing character
+/// (`point` · `bob slow`, 100 px slot reserved on the end edge).
 class _LogCover extends StatelessWidget {
   const _LogCover();
 
@@ -196,26 +198,18 @@ class _LogCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.chat,
-                    label: 'رسائل الجلسة والدورة',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(
-                    text: 'مركز الرسائل',
-                    large: true,
-                    maxLines: 2,
-                  ),
-                  RaqimCoverSub(
-                    text:
-                        'جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.',
-                    maxLines: 3,
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 100),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    RaqimCoverTitle(text: 'مركز الرسائل', large: true),
+                    RaqimCoverSub(
+                      text: 'إرسال يدوي عبر wa.me — لا إرسال تلقائي',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -223,6 +217,8 @@ class _LogCover extends StatelessWidget {
         const RaqimCoverCharacter(
           pose: RaqimPose.point,
           size: RaqimCoverCharSize.xs,
+          width: 100,
+          bottom: 32,
           motion: RaqimCharacterMotion.bob,
           slow: true,
           semanticLabel: 'شخصية رقيم',
@@ -263,38 +259,47 @@ class _LogBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'سجل الإرسال — الحالات النهائية فقط',
-          style: RaqimType.styleOf(
-            RaqimType.caption,
-            color: AppColors.textSecondary,
+        RaqimReveal(
+          index: 0,
+          child: Text(
+            'سجل الإرسال — الحالات النهائية فقط',
+            style: RaqimType.styleOf(
+              RaqimType.caption,
+              color: AppColors.textSecondary,
+            ),
           ),
         ),
         const SizedBox(height: 8),
-        Row(
-          children: [
-            for (final status in statuses) ...[
-              if (status != statuses.first) const SizedBox(width: 8),
-              Expanded(
-                child: _CountTile(
-                  status: status,
-                  count: counts[status] ?? 0,
-                  selected: filter == status,
-                  onTap: () => onFilter(filter == status ? null : status),
+        RaqimReveal(
+          index: 1,
+          child: Row(
+            children: [
+              for (final status in statuses) ...[
+                if (status != statuses.first) const SizedBox(width: 8),
+                Expanded(
+                  child: _CountTile(
+                    status: status,
+                    count: counts[status] ?? 0,
+                    selected: filter == status,
+                    onTap: () => onFilter(filter == status ? null : status),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _filterChip(label: 'الكل', value: null),
-            for (final status in statuses)
-              _filterChip(label: _statusStyle(status).label, value: status),
-          ],
+        RaqimReveal(
+          index: 2,
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _filterChip(label: 'الكل', value: null),
+              for (final status in statuses)
+                _filterChip(label: _statusStyle(status).label, value: status),
+            ],
+          ),
         ),
         const SizedBox(height: 4),
         if (visible.isEmpty)
@@ -311,13 +316,16 @@ class _LogBody extends StatelessWidget {
             ),
           )
         else
-          DateGroupedList<WhatsAppLogEntry>(
-            items: visible,
-            dateOf: (entry) => entry.at,
-            horizontalPadding: 0,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemBuilder: (context, entry) => _LogRow(entry: entry),
+          RaqimReveal(
+            index: 3,
+            child: DateGroupedList<WhatsAppLogEntry>(
+              items: visible,
+              dateOf: (entry) => entry.at,
+              horizontalPadding: 0,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemBuilder: (context, entry) => _LogRow(entry: entry),
+            ),
           ),
       ],
     );
@@ -351,7 +359,7 @@ class _CountTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = _statusStyle(status);
     return AppCard(
-      radius: RaqimRadii.sm,
+      radius: RaqimRadii.r4,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       color: selected ? AppColors.greenTint : AppColors.surfaceCard,
       borderColor: selected ? AppColors.brandBorder : AppColors.line2,
@@ -408,7 +416,7 @@ class _LogRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
-        radius: RaqimRadii.sm,
+        radius: RaqimRadii.r5,
         borderColor: AppColors.line2,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(

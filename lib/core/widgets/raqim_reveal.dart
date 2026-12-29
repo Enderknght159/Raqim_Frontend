@@ -8,9 +8,11 @@ import '../theme/raqim_motion.dart';
 /// Staggered scroll-reveal entrance for `[data-reveal]` blocks.
 ///
 /// Mirrors the prototype: from `opacity: 0; translateY(16px); scale(.988)` to
-/// `opacity: 1; none`, with opacity fading over 500ms on [RaqimMotion.out] and
-/// the transform settling over 580ms on [RaqimMotion.soft]. The start is
-/// delayed by `min(index, 5) * 42ms` unless [delay] is given.
+/// `opacity: 1; none`, with opacity fading over [RaqimMotion.revealOpacity]
+/// (500 ms) on [RaqimMotion.out] and the transform settling over
+/// [RaqimMotion.revealMove] (580 ms) on [RaqimMotion.soft]. The start is
+/// delayed by `min(index, 5) * [RaqimMotion.stagger]` (42 ms steps) unless
+/// [delay] is given.
 ///
 /// Under reduced motion, or while [play] is false, the child is shown
 /// immediately with no timer or ticker.
@@ -34,9 +36,10 @@ class RaqimReveal extends StatefulWidget {
 
 class _RaqimRevealState extends State<RaqimReveal>
     with SingleTickerProviderStateMixin {
-  static const Duration _duration = Duration(milliseconds: 580);
+  static const Duration _duration = RaqimMotion.revealMove;
 
-  /// Opacity finishes at 500ms of the 580ms transform timeline.
+  /// Opacity finishes at [RaqimMotion.revealOpacity] (500 ms) of the
+  /// [RaqimMotion.revealMove] (580 ms) transform timeline.
   static const double _fadeEnd = 500 / 580;
   static const double _rise = 16;
   static const double _fromScale = 0.988;
@@ -84,7 +87,7 @@ class _RaqimRevealState extends State<RaqimReveal>
     _timer = null;
     controller.value = 0;
     final delay =
-        widget.delay ?? Duration(milliseconds: 42 * math.min(widget.index, 5));
+        widget.delay ?? RaqimMotion.stagger * math.min(widget.index, 5);
     if (delay <= Duration.zero) {
       controller.forward();
       return;

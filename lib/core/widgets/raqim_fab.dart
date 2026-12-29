@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../icons/raqim_icons.dart';
 import '../theme/app_colors.dart';
+import '../theme/raqim_contrast.dart';
 import '../theme/raqim_motion.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_icon.dart';
@@ -78,9 +79,6 @@ class _RaqimFabState extends State<RaqimFab> with TickerProviderStateMixin {
   /// Closing removes `.open`, so the pills drop their transition-delay and
   /// only run the 420ms move.
   static const Duration _closeDuration = Duration(milliseconds: 420);
-
-  /// Prototype `.fab-act i` circle: background `var(--green-l)` #E1F5ED.
-  static const Color _pillIconBackground = Color(0xFFE1F5ED);
 
   AnimationController? _menu;
   bool _open = false;
@@ -302,7 +300,7 @@ class _RaqimFabState extends State<RaqimFab> with TickerProviderStateMixin {
             child: RaqimIcon(
               widget.iconName,
               size: _iconSize,
-              color: Colors.white,
+              color: RaqimSurface.greenFab.on,
             ),
           ),
         ),
@@ -376,7 +374,8 @@ class _RaqimFabState extends State<RaqimFab> with TickerProviderStateMixin {
                     height: _pillCircle,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
-                      color: _pillIconBackground,
+                      // Prototype `.fab-act i` circle: `var(--green-l)`.
+                      color: AppColors.greenLight,
                       shape: BoxShape.circle,
                     ),
                     child: RaqimIcon(

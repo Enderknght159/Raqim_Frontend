@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -14,6 +16,7 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -22,7 +25,7 @@ import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
 /// E14 — Change requests (prototype `s6-requests`): approve/reject student
-/// edit requests under a 242 deep-green cover (no character), a back button
+/// edit requests under a 286 deep-green cover (no character), a back button
 /// and the staff bar actions (notifications bell + account avatar).
 ///
 /// The sheet keeps the prototype's four filter chips (`pending` by default)
@@ -56,7 +59,7 @@ class _AdminChangeRequestsScreenState extends State<AdminChangeRequestsScreen> {
     final name = adminProfileOf(context)?.name.trim() ?? '';
     final letter = name.isEmpty ? 'م' : name.substring(0, 1);
     return RaqimCoverScaffold(
-      coverHeight: 242,
+      coverHeight: 286,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'طلبات التغيير',
@@ -110,7 +113,7 @@ class _AdminChangeRequestsScreenState extends State<AdminChangeRequestsScreen> {
   }
 }
 
-/// Cover content for `s6-requests`: approval badge, title and rule subtitle.
+/// Cover content for `s6-requests`: title (h1) and the single rule meta line.
 class _RequestsCover extends StatelessWidget {
   const _RequestsCover();
 
@@ -125,21 +128,12 @@ class _RequestsCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.userCheck,
-              label: 'تتطلب dataChangeApproval',
-            ),
-            SizedBox(height: 8),
             RaqimCoverTitle(
               text: 'طلبات تعديل البيانات',
               large: true,
               maxLines: 2,
             ),
-            RaqimCoverSub(
-              text:
-                  'لا أحد يعتمد طلبه الذاتي — الاعتماد يطبّق التغيير ويُسجَّل في التدقيق.',
-              maxLines: 3,
-            ),
+            RaqimCoverSub(text: 'لا أحد يعتمد طلبه الذاتي', maxLines: 2),
           ],
         ),
       ),
@@ -205,18 +199,30 @@ class _RequestsSheet extends StatelessWidget {
             ),
           )
         else
-          for (var i = 0; i < rows.length; i++)
-            Padding(
-              padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 10),
-              child: RaqimReveal(
-                index: i,
-                child: _RequestCard(
-                  key: ValueKey<String>('change-request-${rows[i].id}'),
-                  request: rows[i],
-                  onResolved: onResolved,
-                ),
-              ),
+          RaqimFadePop(
+            key: ValueKey(
+              'cr-list-$filter-${requests.map((r) => '${r.id}:${r.status}').join(',')}',
             ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i == rows.length - 1 ? 0 : 10,
+                    ),
+                    child: RaqimReveal(
+                      index: i,
+                      child: _RequestCard(
+                        key: ValueKey<String>('change-request-${rows[i].id}'),
+                        request: rows[i],
+                        onResolved: onResolved,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
       ],
     );
   }
@@ -240,8 +246,6 @@ class _FilterChip extends StatefulWidget {
 }
 
 class _FilterChipState extends State<_FilterChip> {
-  static const Duration _pressDuration = Duration(milliseconds: 120);
-
   bool _pressed = false;
 
   void _setPressed(bool value) {
@@ -252,9 +256,7 @@ class _FilterChipState extends State<_FilterChip> {
   @override
   Widget build(BuildContext context) {
     final fg = widget.selected ? AppColors.teal : AppColors.textSecondary;
-    final duration = RaqimMotion.reduced(context)
-        ? Duration.zero
-        : _pressDuration;
+    final duration = RaqimMotion.duration(context, RaqimMotion.pressColor);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
@@ -271,7 +273,7 @@ class _FilterChipState extends State<_FilterChip> {
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: widget.selected ? AppColors.tealTint : AppColors.soft,
-            shape: RaqimRadii.squircle(16.8),
+            shape: RaqimRadii.squircle(RaqimRadii.r1),
           ),
           child: Text(
             widget.label,
@@ -325,12 +327,13 @@ class _RequestCard extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.paper,
         shape: RaqimRadii.squircle(
-          33.6,
+          RaqimRadii.r5,
           side: const BorderSide(
             color: AppColors.borderStructural,
             width: 1.5,
           ),
         ),
+        shadows: RaqimShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -443,7 +446,7 @@ class _RequestAvatar extends StatelessWidget {
           maxLines: 1,
           style: RaqimType.styleOf(
             RaqimType.bodySm,
-            color: Colors.white,
+            color: RaqimSurface.greenDeep.on,
           ).copyWith(fontWeight: FontWeight.w800),
         ),
       ),
@@ -471,8 +474,6 @@ class _ReqButton extends StatefulWidget {
 }
 
 class _ReqButtonState extends State<_ReqButton> {
-  static const Duration _pressDuration = Duration(milliseconds: 90);
-
   bool _pressed = false;
 
   void _setPressed(bool value) {
@@ -482,10 +483,8 @@ class _ReqButtonState extends State<_ReqButton> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.primary ? Colors.white : AppColors.teal;
-    final duration = RaqimMotion.reduced(context)
-        ? Duration.zero
-        : _pressDuration;
+    final fg = widget.primary ? RaqimSurface.greenDeep.on : AppColors.teal;
+    final duration = RaqimMotion.duration(context, RaqimMotion.press);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onPressed,
@@ -500,9 +499,11 @@ class _ReqButtonState extends State<_ReqButton> {
           height: 42,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: ShapeDecoration(
-            color: widget.primary ? AppColors.greenFab : AppColors.paper,
+            color: widget.primary
+                ? RaqimSurface.greenDeep.fill
+                : AppColors.paper,
             shape: RaqimRadii.squircle(
-              22.4,
+              RaqimRadii.r2,
               side: widget.primary
                   ? BorderSide.none
                   : const BorderSide(color: AppColors.line3, width: 2),
@@ -544,7 +545,7 @@ class _ValueChange extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: ShapeDecoration(
         color: AppColors.surfacePage,
-        shape: RaqimRadii.squircle(22.4),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -607,7 +608,7 @@ class _ValuePill extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
         decoration: ShapeDecoration(
           color: background,
-          shape: RaqimRadii.squircle(12),
+          shape: RaqimRadii.squircle(RaqimRadii.r1),
         ),
         child: Text(
           value,

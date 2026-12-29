@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
@@ -22,10 +23,9 @@ class AdminToolsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RaqimCoverScaffold(
-      coverHeight: 220,
+      coverHeight: 260,
       backdrop: RaqimBackdropVariant.deep,
       title: 'الأدوات',
-      subtitle: 'تصدير سياقي · باركود PDF · أوراق التسميع',
       showBack: true,
       cover: const _ToolsCover(),
       slivers: [
@@ -82,11 +82,9 @@ class _ToolsCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(iconName: RaqimIcons.layers, label: 'أدوات مساعدة'),
-            SizedBox(height: 8),
             RaqimCoverTitle(text: 'الأدوات', large: true, maxLines: 1),
             RaqimCoverSub(
-              text: 'تصدير سياقي · باركود PDF · أوراق التسميع.',
+              text: 'تصدير سياقي · باركود PDF · أوراق التسميع',
               maxLines: 2,
             ),
           ],
@@ -96,7 +94,7 @@ class _ToolsCover extends StatelessWidget {
   }
 }
 
-/// One tool section: paper card (squircle 33.6, 1.5 hairline) with the app's
+/// One tool section: paper card (squircle r5, 1.5 hairline) with the app's
 /// [SectionHeader] and the explanatory body.
 class _ToolsCard extends StatelessWidget {
   const _ToolsCard({
@@ -112,7 +110,7 @@ class _ToolsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      radius: 33.6,
+      radius: RaqimRadii.r5,
       borderColor: AppColors.borderStructural,
       borderWidth: 1.5,
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),

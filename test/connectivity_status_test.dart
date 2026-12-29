@@ -211,6 +211,26 @@ void main() {
         status.reset();
       },
     );
+
+    testWidgets('swaps the offline banner for the zero-size online child', (
+      tester,
+    ) async {
+      final status = ConnectivityStatus.forTest(failureThreshold: 1);
+      addTearDown(status.reset);
+      await tester.pumpWidget(_wrap(ConnectivityBanner(status: status)));
+      expect(find.byKey(const ValueKey<String>('online')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('offline')), findsNothing);
+
+      status.markOffline();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('offline')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('online')), findsNothing);
+
+      status.markOnline();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey<String>('offline')), findsNothing);
+      expect(find.byKey(const ValueKey<String>('online')), findsOneWidget);
+    });
   });
 }
 

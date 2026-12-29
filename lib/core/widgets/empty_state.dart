@@ -40,7 +40,7 @@ class EmptyState extends StatelessWidget {
               alignment: Alignment.center,
               decoration: ShapeDecoration(
                 color: AppColors.greenTint,
-                shape: RaqimRadii.squircle(RaqimRadii.xl),
+                shape: RaqimRadii.squircle(RaqimRadii.r4),
               ),
               child: iconName != null
                   ? RaqimIcon(

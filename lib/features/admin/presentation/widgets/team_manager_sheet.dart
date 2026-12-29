@@ -290,7 +290,7 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: InkWell(
-              borderRadius: BorderRadius.circular(RaqimRadii.md),
+              customBorder: RaqimRadii.squircle(RaqimRadii.r2),
               onTap: _editTeacher,
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -300,7 +300,7 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
                 decoration: ShapeDecoration(
                   color: tokens.surfaceSubtle,
                   shape: RaqimRadii.squircle(
-                    RaqimRadii.md,
+                    RaqimRadii.r2,
                     side: BorderSide(color: tokens.borderStructural),
                   ),
                 ),

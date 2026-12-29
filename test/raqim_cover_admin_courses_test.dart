@@ -62,7 +62,7 @@ void main() {
       final scaffold = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(scaffold.coverHeight, 252);
+      expect(scaffold.coverHeight, 298);
       expect(scaffold.backdrop, RaqimBackdropVariant.green);
       expect(scaffold.title, 'الدورات');
 
@@ -72,6 +72,8 @@ void main() {
       expect(character.pose, RaqimPose.point);
       expect(character.motion, RaqimCharacterMotion.bob);
       expect(character.atEnd, isFalse);
+      expect(character.width, 136);
+      expect(character.bottom, 30);
 
       final dock = tester.widget<AdminDock>(find.byType(AdminDock));
       expect(dock.selectedPath, '/admin/courses');
@@ -80,7 +82,6 @@ void main() {
 
       expect(find.text('الدورات'), findsWidgets);
       expect(find.textContaining('أهلًا'), findsOneWidget);
-      expect(find.textContaining('نظرة سريعة على المسجد اليوم'), findsOneWidget);
       expect(find.textContaining('دورات نشطة'), findsOneWidget);
       expect(find.text('آخر جلسة مضافة'), findsOneWidget);
       expect(find.text('دورة الحفظ الصيفية'), findsWidgets);

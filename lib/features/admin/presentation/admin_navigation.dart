@@ -63,29 +63,35 @@ const List<AdminTab> adminTabs = <AdminTab>[
 ];
 
 /// The admin tabs visible to [profile] (capability-filtered).
+///
+/// Reads the supervisor-mode capability map only
+/// (`capabilitiesForMode(teacher: false)`): a dual supervisor + teacher
+/// account never surfaces teacher-only grants in the admin dock. Legacy
+/// profiles whose mode maps are empty fall back to the union inside
+/// [UserProfile.capabilitiesForMode].
 List<AdminTab> adminTabsFor(UserProfile? profile) {
   if (profile == null) return adminTabs;
+  final caps = profile.capabilitiesForMode(teacher: false);
+  bool canView(String module) => caps[module]?.canView ?? false;
   return adminTabs.where((tab) {
     switch (tab.path) {
       case '/admin/courses':
-        return profile.isAdmin || profile.canView('courses');
+        return profile.isAdmin || canView('courses');
       case '/admin/students':
         // People are a primary destination for anyone who browses students
         // or teams; a teams-only supervisor keeps access to «الحلقات».
-        return profile.isAdmin ||
-            profile.canView('students') ||
-            profile.canView('teams');
+        return profile.isAdmin || canView('students') || canView('teams');
       case '/admin/content':
         return profile.isAdmin ||
-            profile.canView('matn') ||
-            profile.canView('exams') ||
-            profile.canView('distributions') ||
-            profile.canView('imports');
+            canView('matn') ||
+            canView('exams') ||
+            canView('distributions') ||
+            canView('imports');
       case '/admin/system':
         // Teams-only supervisors still need النظام to reach the teachers
         // screen, so team visibility keeps the tab reachable.
         return profile.isAdmin ||
-            profile.canView('teams') ||
+            canView('teams') ||
             profile.specialAbilities.any(
               (ability) => const {
                 'auditView',

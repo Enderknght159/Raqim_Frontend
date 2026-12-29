@@ -4,8 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import 'package:raqim/core/icons/raqim_icons.dart';
 import 'package:raqim/core/theme/app_colors.dart';
+import 'package:raqim/core/theme/raqim_contrast.dart';
 import 'package:raqim/core/theme/raqim_motion.dart';
 import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_shadows.dart';
 import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
@@ -18,6 +20,7 @@ import 'package:raqim/core/widgets/raqim_character.dart';
 import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/core/widgets/raqim_grow.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/raqim_reveal.dart';
@@ -33,7 +36,7 @@ import 'package:raqim/features/whatsapp/presentation/widgets/whatsapp_action.dar
 const double _previewHeight = 168;
 
 /// Prototype `d9-messages` frame values (queue screen).
-const double _coverHeight = 240;
+const double _coverHeight = 284;
 const String _barTitle = 'الرسائل وواتساب';
 const String _barSubtitle = 'إرسال يدوي عبر wa.me — لا إرسال تلقائي';
 const String _sensitiveTitle = 'إرسال بيانات الدخول';
@@ -94,9 +97,8 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
     if (!mounted) return;
     final savedIsSensitive =
         saved?.recipients.any((recipient) => recipient.sensitive) ?? false;
-    final resumed = saved != null &&
-            saved.recipients.isNotEmpty &&
-            !savedIsSensitive
+    final resumed =
+        saved != null && saved.recipients.isNotEmpty && !savedIsSensitive
         ? saved
         : null;
     setState(() {
@@ -348,9 +350,7 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: _QueueEmpty(
-            onBack: () => Navigator.of(context).maybePop(),
-          ),
+          child: _QueueEmpty(onBack: () => Navigator.of(context).maybePop()),
         ),
       ];
     }
@@ -377,14 +377,20 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
           padding: const EdgeInsets.only(top: 10),
           child: RaqimReveal(
             index: 1,
-            child: _QueueCard(
-              state: state,
-              recipient: recipient,
-              busy: _busy,
-              onOpen: _openWhatsApp,
-              onSent: _markSent,
-              onPrevious: _previous,
-              onNext: _next,
+            child: RaqimFadePop(
+              key: ValueKey(
+                'queue-recipient-${recipient.studentId ?? recipient.phoneE164}-'
+                '${state.index}',
+              ),
+              child: _QueueCard(
+                state: state,
+                recipient: recipient,
+                busy: _busy,
+                onOpen: _openWhatsApp,
+                onSent: _markSent,
+                onPrevious: _previous,
+                onNext: _next,
+              ),
             ),
           ),
         ),
@@ -410,10 +416,7 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
       ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
       SliverToBoxAdapter(
-        child: RaqimReveal(
-          index: 2,
-          child: _DoneRecipientsCard(state: state),
-        ),
+        child: RaqimReveal(index: 2, child: _DoneRecipientsCard(state: state)),
       ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
       SliverToBoxAdapter(
@@ -472,8 +475,8 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
   }
 }
 
-/// Cover content for `d9-messages`: chat badge, title, subtitle and the
-/// pointing character (`point` · `bob slow`, xs slot).
+/// Cover content for `d9-messages`: title, one meta line and the pointing
+/// character (`point` · `bob slow`, 100 px slot reserved on the end edge).
 class _QueueCover extends StatelessWidget {
   const _QueueCover();
 
@@ -492,26 +495,18 @@ class _QueueCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.chat,
-                    label: 'رسائل الجلسة والدورة',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(
-                    text: 'مركز الرسائل',
-                    large: true,
-                    maxLines: 2,
-                  ),
-                  RaqimCoverSub(
-                    text:
-                        'جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.',
-                    maxLines: 3,
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 100),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    RaqimCoverTitle(text: 'مركز الرسائل', large: true),
+                    RaqimCoverSub(
+                      text: 'إرسال يدوي عبر wa.me — لا إرسال تلقائي',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -519,7 +514,7 @@ class _QueueCover extends StatelessWidget {
         const RaqimCoverCharacter(
           pose: RaqimPose.point,
           size: RaqimCoverCharSize.xs,
-          width: 84,
+          width: 100,
           bottom: 32,
           motion: RaqimCharacterMotion.bob,
           slow: true,
@@ -540,13 +535,17 @@ class _ResumedBanner extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.greenTint,
         shape: RaqimRadii.squircle(
-          RaqimRadii.md,
+          RaqimRadii.r3,
           side: const BorderSide(color: AppColors.brandBorder, width: 1),
         ),
       ),
       child: Row(
         children: [
-          const RaqimIcon(RaqimIcons.undo, size: 16, color: AppColors.greenDeep),
+          const RaqimIcon(
+            RaqimIcons.undo,
+            size: 16,
+            color: AppColors.greenDeep,
+          ),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -580,12 +579,10 @@ class _ProgressCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
         color: AppColors.paper,
+        shadows: RaqimShadows.card,
         shape: RaqimRadii.squircle(
-          33.6,
-          side: const BorderSide(
-            color: AppColors.borderStructural,
-            width: 1.5,
-          ),
+          RaqimRadii.r5,
+          side: const BorderSide(color: AppColors.borderStructural, width: 1.5),
         ),
       ),
       child: Column(
@@ -720,12 +717,10 @@ class _QueueCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
         color: AppColors.paper,
+        shadows: RaqimShadows.card,
         shape: RaqimRadii.squircle(
-          33.6,
-          side: const BorderSide(
-            color: AppColors.borderStructural,
-            width: 1.5,
-          ),
+          RaqimRadii.r5,
+          side: const BorderSide(color: AppColors.borderStructural, width: 1.5),
         ),
       ),
       child: Column(
@@ -754,10 +749,7 @@ class _QueueCard extends StatelessWidget {
                           style: RaqimType.styleOf(
                             RaqimType.body,
                             color: AppColors.textPrimary,
-                          ).copyWith(
-                            fontWeight: FontWeight.w800,
-                            height: 1.4,
-                          ),
+                          ).copyWith(fontWeight: FontWeight.w800, height: 1.4),
                         ),
                         if (children.isNotEmpty)
                           _ChipNote(
@@ -922,7 +914,7 @@ class _MessageBubble extends StatelessWidget {
         decoration: ShapeDecoration(
           color: AppColors.greenTint,
           shape: RaqimRadii.squircle(
-            25,
+            RaqimRadii.r3,
             side: const BorderSide(color: AppColors.brandBorder, width: 1.5),
           ),
         ),
@@ -1018,7 +1010,7 @@ class _InfoBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1029,7 +1021,7 @@ class _InfoBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(16.8),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.info,
@@ -1126,7 +1118,7 @@ class _QueueEmpty extends StatelessWidget {
 }
 
 /// Completed queue card (`[data-wa-done]`): green-tint card with the jumping
-/// character (104 px, bob, «اكتمل الطابور») and the result status chips.
+/// character (124 px, bob, «اكتمل الطابور») and the result status chips.
 class _DoneCard extends StatelessWidget {
   const _DoneCard({required this.state});
 
@@ -1139,13 +1131,13 @@ class _DoneCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
       decoration: ShapeDecoration(
         color: AppColors.greenTint,
-        shape: RaqimRadii.squircle(33.6),
+        shape: RaqimRadii.squircle(RaqimRadii.r5),
       ),
       child: Column(
         children: [
           const RaqimCharacter(
             pose: RaqimPose.jump,
-            size: 104,
+            size: 124,
             motion: RaqimCharacterMotion.bob,
             semanticLabel: 'اكتمل الطابور',
           ),
@@ -1271,15 +1263,11 @@ class _DoneRecipientsCard extends StatelessWidget {
         );
       }
       final recipient = state.recipients[i];
-      final name = recipient.name.trim().isEmpty
-          ? 'بدون اسم'
-          : recipient.name;
+      final name = recipient.name.trim().isEmpty ? 'بدون اسم' : recipient.name;
       final children = recipient.childrenNames
           .where((child) => child.trim().isNotEmpty)
           .toList();
-      final title = children.isEmpty
-          ? name
-          : '$name · ${children.join('، ')}';
+      final title = children.isEmpty ? name : '$name · ${children.join('، ')}';
       rows.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 9),
@@ -1324,12 +1312,10 @@ class _DoneRecipientsCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       decoration: ShapeDecoration(
         color: AppColors.paper,
+        shadows: RaqimShadows.card,
         shape: RaqimRadii.squircle(
-          33.6,
-          side: const BorderSide(
-            color: AppColors.borderStructural,
-            width: 1.5,
-          ),
+          RaqimRadii.r5,
+          side: const BorderSide(color: AppColors.borderStructural, width: 1.5),
         ),
       ),
       child: Column(children: rows),
@@ -1440,39 +1426,38 @@ class _StatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (String label, String iconName, Color color, StatusBadgeTone tone) =
-        switch (status) {
-          WhatsAppQueueStatus.sent => (
-            'تم',
-            RaqimIcons.checkCircle,
-            AppColors.greenDeep,
-            StatusBadgeTone.green,
-          ),
-          WhatsAppQueueStatus.opened => (
-            'فُتح',
-            RaqimIcons.eye,
-            AppColors.teal,
-            StatusBadgeTone.teal,
-          ),
-          WhatsAppQueueStatus.skipped => (
-            'تخطي',
-            RaqimIcons.hourglass,
-            AppColors.amber,
-            StatusBadgeTone.amber,
-          ),
-          WhatsAppQueueStatus.failed => (
-            'فشل',
-            RaqimIcons.close,
-            AppColors.danger,
-            StatusBadgeTone.danger,
-          ),
-          _ => (
-            'جديد',
-            RaqimIcons.hourglass,
-            AppColors.teal,
-            StatusBadgeTone.teal,
-          ),
-        };
+    final (
+      String label,
+      String iconName,
+      Color color,
+      StatusBadgeTone tone,
+    ) = switch (status) {
+      WhatsAppQueueStatus.sent => (
+        'تم',
+        RaqimIcons.checkCircle,
+        AppColors.greenDeep,
+        StatusBadgeTone.green,
+      ),
+      WhatsAppQueueStatus.opened => (
+        'فُتح',
+        RaqimIcons.eye,
+        AppColors.teal,
+        StatusBadgeTone.teal,
+      ),
+      WhatsAppQueueStatus.skipped => (
+        'تخطي',
+        RaqimIcons.hourglass,
+        AppColors.amber,
+        StatusBadgeTone.amber,
+      ),
+      WhatsAppQueueStatus.failed => (
+        'فشل',
+        RaqimIcons.close,
+        AppColors.danger,
+        StatusBadgeTone.danger,
+      ),
+      _ => ('جديد', RaqimIcons.hourglass, AppColors.teal, StatusBadgeTone.teal),
+    };
 
     return StatusBadge(
       label: label,
@@ -1498,7 +1483,12 @@ class _CountChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StatusBadge(label: label, color: color, tone: tone, iconName: iconName);
+    return StatusBadge(
+      label: label,
+      color: color,
+      tone: tone,
+      iconName: iconName,
+    );
   }
 }
 
@@ -1561,7 +1551,7 @@ class _WaAvatar extends StatelessWidget {
             maxLines: 1,
             style: RaqimType.styleOf(
               RaqimType.title,
-              color: Colors.white,
+              color: RaqimSurface.greenDeep.on,
             ).copyWith(fontWeight: FontWeight.w800),
           ),
         ),
@@ -1597,7 +1587,8 @@ class _WaButton extends StatefulWidget {
 }
 
 class _WaButtonState extends State<_WaButton> {
-  static const Duration _pressDuration = Duration(milliseconds: 90);
+  static const Duration _pressDuration = RaqimMotion.press;
+  static const Duration _pressColorDuration = RaqimMotion.pressColor;
 
   bool _pressed = false;
 
@@ -1616,19 +1607,19 @@ class _WaButtonState extends State<_WaButton> {
       ),
       _WaButtonVariant.primary => (
         AppColors.cta,
-        Colors.white,
+        RaqimSurface.cta.on,
         BorderSide.none,
       ),
       _WaButtonVariant.green => (
-        AppColors.greenFab,
-        Colors.white,
+        AppColors.greenDeep,
+        RaqimSurface.greenDeep.on,
         BorderSide.none,
       ),
     };
     final enabled = widget.onPressed != null;
-    final duration = RaqimMotion.reduced(context)
-        ? Duration.zero
-        : _pressDuration;
+    final reduced = RaqimMotion.reduced(context);
+    final duration = reduced ? Duration.zero : _pressDuration;
+    final colorDuration = reduced ? Duration.zero : _pressColorDuration;
     final icon = widget.iconName;
     final label = Flexible(
       child: FittedBox(
@@ -1654,12 +1645,12 @@ class _WaButtonState extends State<_WaButton> {
           duration: duration,
           curve: RaqimMotion.spring,
           child: AnimatedContainer(
-            duration: duration,
+            duration: colorDuration,
             constraints: const BoxConstraints(minHeight: 42),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             decoration: ShapeDecoration(
               color: bg,
-              shape: RaqimRadii.squircle(22.4, side: side),
+              shape: RaqimRadii.squircle(RaqimRadii.r2, side: side),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1716,10 +1707,7 @@ class _SummaryRow extends StatelessWidget {
           Text(
             '$value',
             textDirection: TextDirection.ltr,
-            style: RaqimType.styleOf(
-              RaqimType.title,
-              color: color,
-            ).copyWith(
+            style: RaqimType.styleOf(RaqimType.title, color: color).copyWith(
               fontWeight: FontWeight.w800,
               fontFeatures: RaqimType.tabularFigures,
             ),

@@ -71,7 +71,7 @@ void main() {
   });
 
   testWidgets(
-    'student profile uses the d6 cover: 256, deep, back, clipboard bob slow',
+    'student profile uses the d6 cover: 304, deep, back, clipboard bob slow',
     (tester) async {
       final repos = await _repos();
       final seeded = await repos.admin.studentProfile(1);
@@ -84,7 +84,7 @@ void main() {
       final scaffold = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(scaffold.coverHeight, 256);
+      expect(scaffold.coverHeight, 304);
       expect(scaffold.backdrop, RaqimBackdropVariant.deep);
       expect(scaffold.showBack, isTrue);
       expect(scaffold.title, seeded.profile.name);
@@ -103,11 +103,14 @@ void main() {
       expect(character.slow, isTrue);
       expect(character.size, RaqimCoverCharSize.xs);
       expect(character.atEnd, isFalse);
+      expect(character.width, 98);
+      expect(character.bottom, 30);
 
-      // Cover markup: name, barcode · team · year, active chip.
+      // Cover markup: name and the barcode · team meta line (no chips).
       expect(find.text(seeded.profile.name), findsWidgets);
       expect(find.textContaining(seeded.profile.barcode), findsWidgets);
-      expect(find.text('نشط'), findsOneWidget);
+      expect(find.text('نشط'), findsNothing);
+      expect(find.textContaining('آخر ظهور'), findsNothing);
       expect(find.textContaining(seeded.teams.first.name), findsWidgets);
 
       // Sheet sections.
@@ -166,7 +169,7 @@ void main() {
       final scaffold = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(scaffold.coverHeight, 256);
+      expect(scaffold.coverHeight, 304);
       expect(scaffold.backdrop, RaqimBackdropVariant.deep);
       expect(scaffold.showBack, isTrue);
       expect(scaffold.title, seeded.profile.name);

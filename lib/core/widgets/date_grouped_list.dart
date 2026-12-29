@@ -106,7 +106,7 @@ class _DayGroup<T> extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: tokens.surfaceSubtle,
                 shape: RaqimRadii.squircle(
-                  RaqimRadii.sm,
+                  RaqimRadii.r2,
                   side: BorderSide(color: tokens.borderStructural),
                 ),
               ),
@@ -116,9 +116,9 @@ class _DayGroup<T> extends StatelessWidget {
                   Container(
                     width: 4,
                     height: 16,
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: tokens.brandText,
-                      borderRadius: BorderRadius.circular(2),
+                      shape: RaqimRadii.squircle(RaqimRadii.r1),
                     ),
                   ),
                   const SizedBox(width: 8),

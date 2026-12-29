@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../theme/raqim_radii.dart';
+import '../theme/raqim_shadows.dart';
 import '../theme/raqim_type.dart';
 import '../utils/numeral_utils.dart';
 import 'app_card.dart';
@@ -9,6 +11,9 @@ import 'icon_tile.dart';
 
 /// A compact dashboard stat card: the icon and its label share the top row,
 /// and the numeric value sits large and centred underneath.
+///
+/// Uses the floating stat identity: squircle radius [RaqimRadii.r4] (28) and
+/// the lighter [RaqimShadows.stat] shadow (not the card shadow).
 ///
 /// The value is wrapped in a [FittedBox] so a long number can never collide
 /// with (or push out) the header row.
@@ -35,6 +40,8 @@ class StatTile extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppCard(
       onTap: onTap,
+      radius: RaqimRadii.r4,
+      shadow: RaqimShadows.stat,
       padding: const EdgeInsets.all(14),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 92),
@@ -52,7 +59,6 @@ class StatTile extends StatelessWidget {
                     color: color ?? AppColors.greenDeep,
                     size: 30,
                     iconSize: 16,
-                    borderRadius: 10,
                   ),
                   const SizedBox(width: 8),
                 ],

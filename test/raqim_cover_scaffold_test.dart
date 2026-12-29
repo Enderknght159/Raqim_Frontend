@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/icons/raqim_icons.dart';
 import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/theme/raqim_shadows.dart';
+import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
+import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 
 Widget _app(Widget home, {bool reduced = false, TextScaler? textScaler}) {
@@ -102,8 +108,98 @@ void main() {
         shape.borderRadius,
         const BorderRadius.vertical(top: Radius.circular(39.2)),
       );
+      // Soft sheet shadow (RaqimShadows.sheet) rides on the sheet's own
+      // shape decoration, preserving the top-rounded shape and clip.
+      expect(decoration.shadows, RaqimShadows.sheet);
+      expect(decoration.shadows, hasLength(1));
+      final shadow = decoration.shadows!.single;
+      expect(shadow.color, const Color(0x80023626));
+      expect(shadow.offset, const Offset(0, -10));
+      expect(shadow.blurRadius, 16.5);
+      expect(shadow.spreadRadius, -22);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('defaults to a 260 cover and a 298 backdrop', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          const RaqimCoverScaffold(
+            cover: SizedBox.expand(
+              key: ValueKey<String>('test-default-cover'),
+              child: Center(child: Text('غلاف افتراضي')),
+            ),
+            slivers: <Widget>[
+              SliverToBoxAdapter(child: Text('محتوى الورقة')),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      final cover = find.byKey(const ValueKey<String>('test-default-cover'));
+      expect(tester.getSize(cover).height, 260);
+      final backdrop = tester.widget<RaqimBackdrop>(
+        find.byType(RaqimBackdrop),
+      );
+      expect(backdrop.coverHeight, 260);
+
+      // solidAt = max(56, 260 - 108) = 152; sheet top = 260 - 24 = 236.
+      final grip = find.byKey(const ValueKey<String>('raqim-cover-grip'));
+      expect(tester.getTopLeft(grip).dy, 260 - 24 + 12 + 2);
+    });
+
+    testWidgets(
+      'FAB bottom includes the bottom safe-area inset above a docked bar',
+      (tester) async {
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.padding = const FakeViewPadding(bottom: 24);
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          _app(
+            const RaqimCoverScaffold(
+              coverHeight: 252,
+              // Mirrors RaqimDock: its own content sits inside SafeArea.
+              bottomBar: SafeArea(
+                top: false,
+                child: SizedBox(
+                  key: ValueKey<String>('test-dock'),
+                  height: 64,
+                  child: Center(child: Text('الشريط السفلي')),
+                ),
+              ),
+              floatingActionButton: SizedBox(
+                key: ValueKey<String>('test-fab'),
+                width: 54,
+                height: 54,
+              ),
+              slivers: <Widget>[],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        const height = 844.0;
+        final dockTop = tester
+            .getTopLeft(find.byKey(const ValueKey<String>('test-dock')))
+            .dy;
+        final fab = find.byKey(const ValueKey<String>('test-fab'));
+        final fabBottom = tester.getBottomLeft(fab).dy;
+        final fabRight = tester.getTopRight(fab).dx;
+
+        // Dock surface: height - 64 - 24 (safe area). FAB bottom edge:
+        // height - (86 + 24). The FAB clears the dock by 86 - 64 = 22 px
+        // (without the inset it would sit 2 px over the dock surface).
+        expect(dockTop, height - 64 - 24);
+        expect(fabBottom, height - (86 + 24));
+        expect(dockTop - fabBottom, 22);
+        // Right offset stays 14.
+        expect(fabRight, 390 - 14);
+      },
+    );
 
     testWidgets('scrolling past solidAt flips the bar to solid and reveals the title', (
       tester,
@@ -322,12 +418,14 @@ void main() {
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      const coverTitle = 'عنوان الغلاف الطويل جدًا لشاشة صغيرة جدًا في التطبيق';
+      const coverMeta = 'سطر وصفي طويل للغلاف الجديد بجانب الشخصية في الأسفل';
 
       await tester.pumpWidget(
         _app(
           textScaler: const TextScaler.linear(1.3),
           RaqimCoverScaffold(
-            coverHeight: 252,
+            // No explicit coverHeight: exercises the new 260 default.
             title: 'عنوان طويل جدًا لشاشة صغيرة جدًا في التطبيق',
             subtitle: 'وصف فرعي طويل جدًا قد يلتف أو يُقص بأمان',
             showBack: true,
@@ -336,6 +434,45 @@ void main() {
               RaqimBarButton(iconName: RaqimIcons.bell, dot: true, onTap: () {}),
               const RaqimBarAvatar(label: 'أح'),
             ],
+            // One-meta cover with a start character: the hero pattern used by
+            // the screens (never-scrolling body guard + endReserve lane).
+            cover: Builder(
+              builder: (context) {
+                final topInset = MediaQuery.paddingOf(context).top;
+                return Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          18,
+                          topInset + kRaqimCoverTopGap,
+                          18,
+                          30,
+                        ),
+                        child: SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              RaqimCoverHello(
+                                endReserve: 104,
+                                title: coverTitle,
+                                subtitle: coverMeta,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const RaqimCoverCharacter(
+                      pose: RaqimPose.wave,
+                      motion: RaqimCharacterMotion.none,
+                    ),
+                  ],
+                );
+              },
+            ),
             bottomBar: const SizedBox(
               height: 64,
               child: Center(child: Text('الشريط السفلي')),
@@ -355,6 +492,32 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+
+      expect(
+        tester.widget<RaqimBackdrop>(find.byType(RaqimBackdrop)).coverHeight,
+        260,
+      );
+      // The title/meta stay in their 180 px lane (320 - 36 - 104) and clear
+      // the 104 px character at left 8..112 by 10 px.
+      final titleRect = tester.getRect(find.text(coverTitle));
+      final metaRect = tester.getRect(find.text(coverMeta));
+      final character = tester.getRect(
+        find.descendant(
+          of: find.byType(RaqimCoverCharacter),
+          matching: find.byType(SvgPicture),
+        ),
+      );
+      expect(character, const Rect.fromLTWH(8, 126, 104, 104));
+      expect(titleRect.left, 122);
+      expect(titleRect.left, greaterThanOrEqualTo(character.right));
+      expect(metaRect.left, greaterThanOrEqualTo(character.right));
+      // Title ≤ 3 lines, meta ≤ 2 lines, both ellipsized.
+      final title = tester.widget<Text>(find.text(coverTitle));
+      final meta = tester.widget<Text>(find.text(coverMeta));
+      expect(title.maxLines, 3);
+      expect(title.overflow, TextOverflow.ellipsis);
+      expect(meta.maxLines, 2);
+      expect(meta.overflow, TextOverflow.ellipsis);
 
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
       await tester.pumpAndSettle();

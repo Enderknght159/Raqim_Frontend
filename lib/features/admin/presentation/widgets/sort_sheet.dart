@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 
 /// Single-choice sort sheet shared by students, sessions and courses.
@@ -70,11 +71,7 @@ class _SortSheet<T> extends StatelessWidget {
                     for (var i = 0; i < options.length; i++)
                       ListTile(
                         key: Key('sort-option-$i'),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            tokens.radiusSmall,
-                          ),
-                        ),
+                        shape: RaqimRadii.squircle(RaqimRadii.r2),
                         leading: Icon(
                           options[i].icon,
                           size: 20,

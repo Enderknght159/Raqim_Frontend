@@ -259,8 +259,11 @@ class AppRouter {
           GoRoute(
             path: '/admin/students',
             name: 'adminStudents',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AdminStudentsScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AdminStudentsScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/admin/students/:id',
@@ -399,36 +402,51 @@ class AppRouter {
             pageBuilder: (context, state) =>
                 _raqimPage(state, const AdminSettingsScreen()),
           ),
-          // ── Student tabs ──
+          // ── Student tabs (dock roots: 380ms tab transition) ──
           GoRoute(
             path: '/my-progress',
             name: 'myProgress',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const MyCoursesScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const MyCoursesScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/my-progress/quran',
             name: 'quran',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const QuranScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const QuranScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/my-progress/achievement',
             name: 'achievement',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AchievementScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AchievementScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/my-progress/teams',
             name: 'myTeams',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const MyTeamsScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const MyTeamsScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/my-progress/profile',
             name: 'profile',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const ProfileScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const ProfileScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           // ── Teacher tabs ──
           GoRoute(
@@ -441,15 +459,21 @@ class AppRouter {
             path: '/teacher/today',
             name: 'teacherToday',
             redirect: teacherOnlyRedirect,
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const TeacherTodayScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const TeacherTodayScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/teacher/students',
             name: 'teacherStudents',
             redirect: teacherOnlyRedirect,
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const TeacherStudentsScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const TeacherStudentsScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/teacher/students/:id',
@@ -467,33 +491,48 @@ class AppRouter {
             path: '/teacher/account',
             name: 'teacherAccount',
             redirect: teacherOnlyRedirect,
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const TeacherAccountScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const TeacherAccountScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
-          // ── Admin tabs ──
+          // ── Admin tabs (dock roots: 380ms tab transition) ──
           GoRoute(
             path: '/admin/courses',
             name: 'adminCourses',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AdminCoursesScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AdminCoursesScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/admin/content',
             name: 'adminContent',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AdminContentScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AdminContentScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/admin/system',
             name: 'adminSystem',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AdminSystemScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AdminSystemScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           GoRoute(
             path: '/admin/account',
             name: 'adminAccount',
-            pageBuilder: (context, state) =>
-                _raqimPage(state, const AdminAccountScreen()),
+            pageBuilder: (context, state) => _raqimPage(
+              state,
+              const AdminAccountScreen(),
+              mode: RaqimPageTransitionMode.tab,
+            ),
           ),
           // ── WhatsApp follow-up screens (reached from send sheets) ──
           GoRoute(
@@ -529,17 +568,28 @@ class AppRouter {
   );
 }
 
-/// Builds a pushed route as a 500ms [RaqimPageTransitionsBuilder] page
-/// (prototype `.pa-page.is-entering` push motion). Every [GoRoute] uses this
-/// through `pageBuilder` instead of `builder` (which would give a 300ms
-/// [MaterialPage]).
-Page<void> _raqimPage(GoRouterState state, Widget child) {
+/// Builds a route page with the prototype `.pa-page.is-entering` motion for
+/// [mode]:
+///
+/// * [RaqimPageTransitionMode.push] (default) — detail pages: 500 ms
+///   [RaqimPageTransitionsBuilder] (slide `-26` + scale .984 + fade).
+/// * [RaqimPageTransitionMode.tab] — dock-root tab switches: 380 ms
+///   [RaqimTabTransitionsBuilder] (rise 14 + scale .988 + fade).
+///
+/// Every [GoRoute] uses this through `pageBuilder` instead of `builder` (which
+/// would give a 300 ms [MaterialPage]).
+Page<void> _raqimPage(
+  GoRouterState state,
+  Widget child, {
+  RaqimPageTransitionMode mode = RaqimPageTransitionMode.push,
+}) {
+  final builder = raqimPageTransitionsBuilderFor(mode);
   return CustomTransitionPage<void>(
     key: state.pageKey,
-    transitionDuration: const Duration(milliseconds: 500),
-    reverseTransitionDuration: const Duration(milliseconds: 500),
+    transitionDuration: mode.duration,
+    reverseTransitionDuration: mode.duration,
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
-        const RaqimPageTransitionsBuilder().buildTransitions(
+        builder.buildTransitions(
           null,
           context,
           animation,
@@ -564,7 +614,12 @@ const Set<String> _publicOnboardingPaths = {
 
 FutureOr<String?> _appRedirect(BuildContext context, GoRouterState state) {
   if (_publicOnboardingPaths.contains(state.uri.path)) return null;
-  return authRedirect(context, state);
+  final authResult = authRedirect(context, state);
+  if (authResult != null) return authResult;
+  // Authenticated navigation that passed the auth gate: enforce the role
+  // surface (student / supervisor / teacher) and keep the active mode in
+  // sync with the surface the user actually reached.
+  return surfaceRedirect(context, state);
 }
 
 /// Excel center guard: admins or accounts granted `excelImportExport`.
@@ -586,7 +641,8 @@ String? adminExcelRedirect(BuildContext context, GoRouterState state) {
 String? _adminTeachersRedirect(BuildContext context, GoRouterState state) {
   try {
     final auth = context.read<AuthCubit>().state;
-    if (auth is AuthAuthenticated && !canView(auth.profile, 'teams')) {
+    if (auth is AuthAuthenticated &&
+        !(auth.profile.isAdmin || auth.profile.supervisorCanView('teams'))) {
       return '/not-allowed';
     }
   } catch (_) {

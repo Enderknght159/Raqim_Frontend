@@ -35,7 +35,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 260);
+    expect(scaffold.coverHeight, 308);
     expect(scaffold.backdrop, RaqimBackdropVariant.green);
     expect(scaffold.title, 'النظام');
 
@@ -44,13 +44,17 @@ void main() {
     );
     expect(character.pose, RaqimPose.clipboard);
     expect(character.motion, RaqimCharacterMotion.bob);
+    expect(character.width, 130);
 
     expect(find.byType(AdminDock), findsOneWidget);
     expect(find.text('النظام'), findsWidgets);
-    expect(find.text('الأدوات والإدارة'), findsOneWidget);
-    expect(find.textContaining('كل أدوات التشغيل والرقابة'), findsOneWidget);
-    expect(find.text('Deny by default'), findsOneWidget);
-    expect(find.text('كل كتابة مُدقّقة'), findsOneWidget);
+    expect(find.text('الأدوات والإدارة'), findsNothing);
+    expect(find.text('Deny by default'), findsNothing);
+    expect(find.text('كل كتابة مُدقّقة'), findsNothing);
+    expect(
+      find.text('البطاقات تُفلتر حسب صلاحيات المدير'),
+      findsOneWidget,
+    );
     expect(find.text('الأدوات'), findsOneWidget);
     expect(find.text('الإدارة'), findsOneWidget);
     expect(find.text('الاستيراد والتصدير'), findsOneWidget);

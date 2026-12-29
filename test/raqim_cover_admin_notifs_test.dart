@@ -7,6 +7,7 @@ import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/app_loading.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_reveal.dart';
 import 'package:raqim/features/admin/data/admin_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
@@ -131,7 +132,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'الإشعارات الإدارية');
@@ -139,13 +140,15 @@ void main() {
     expect(scaffold.actions.length, 2);
     expect(scaffold.onRefresh, isNotNull);
 
-    // Prototype cover: kicker, title and subtitle (no character/metrics).
-    expect(find.text('جرس الإدارة · auditView'), findsOneWidget);
+    // Cover: title (h1) + one meta line, no badge/kicker.
+    expect(find.text('جرس الإدارة · auditView'), findsNothing);
     expect(find.text('آخر ما كُتب اليوم'), findsOneWidget);
     expect(
       find.textContaining('كتابات متشابهة في اليوم نفسه تُجمع في إشعار واحد'),
       findsOneWidget,
     );
+    // Each row gets its own staggered reveal inside the item builder.
+    expect(find.byType(RaqimReveal), findsNWidgets(2));
 
     // Floating bar: back button + staff bell + account avatar.
     expect(find.byType(BackButton), findsNothing);

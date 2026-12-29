@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,14 +8,18 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/ghost_text_field.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
+import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/rating_bar.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/search_picker_field.dart';
@@ -27,7 +33,7 @@ import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 import '../widgets/student_picker_field.dart';
 
-/// E5 — record entry, prototype `c2-record` (full-page cover: coverH 228, deep
+/// E5 — record entry, prototype `c2-record` (full-page cover: coverH 270, deep
 /// backdrop, no character, back button). Opened as a full-height modal from
 /// the teacher/admin screens; the modal hosts the prototype frame itself so
 /// the cover, floating bar and sheet match the prototype verbatim.
@@ -48,19 +54,13 @@ Future<void> showRecordEntrySheet(
   // Same host rule as `showAppSheet`: compact portrait gets the modal sheet,
   // rail/expanded (and dense windows) get a centred dialog card.
   if (data.isCompact && !data.dense) {
-    return showModalBottomSheet<void>(
+    return showRaqimSheet<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: false,
-      enableDrag: false,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
       builder: (sheetContext) {
         final media = MediaQuery.of(sheetContext);
-        // `useSafeArea: false` strips the top padding from this subtree;
-        // restore the status-bar inset so the cover and floating bar sit
-        // where the prototype puts them.
+        // The sheet route lays the builder at the bottom; restore the
+        // status-bar inset so the cover and floating bar sit where the
+        // prototype puts them.
         return MediaQuery(
           data: media.copyWith(
             padding: media.padding.copyWith(top: media.viewPadding.top),
@@ -80,20 +80,22 @@ Future<void> showRecordEntrySheet(
   }
 
   final size = MediaQuery.sizeOf(context);
-  return showDialog<void>(
+  return showRaqimDialog<void>(
     context: context,
     builder: (dialogContext) => Dialog(
       insetPadding: const EdgeInsets.all(24),
       backgroundColor: Colors.transparent,
       elevation: 0,
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: Clip.none,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 720,
           maxHeight: size.height * 0.92,
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(RaqimRadii.xl),
+        child: Material(
+          color: Colors.transparent,
+          shape: RaqimRadii.squircle(RaqimRadii.r7),
+          clipBehavior: Clip.antiAlias,
           child: _RecordEntrySheet(
             sessionId: sessionId,
             initialStudent: initialStudent,
@@ -148,6 +150,9 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
   String? _feedback;
   bool _feedbackOk = true;
   String? _loadError;
+
+  /// Incremented on every validation / save error so [RaqimShake] replays.
+  int _errorTick = 0;
 
   List<RecordEntryKind> _allowedKinds() {
     final explicit = widget.allowedKinds;
@@ -228,7 +233,7 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final allowed = _allowedKinds();
     return RaqimCoverScaffold(
-      coverHeight: 228,
+      coverHeight: 270,
       backdrop: RaqimBackdropVariant.deep,
       title: 'إدخال سجل',
       subtitle: 'حفظ · متون · معاملة',
@@ -254,9 +259,16 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
         SliverToBoxAdapter(child: _LoadErrorNotice(error: _loadError!)),
         const SliverToBoxAdapter(child: SizedBox(height: 10)),
       ],
-      SliverToBoxAdapter(child: _WriteKeysBanner(allowed: allowed)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(
+          index: 0,
+          child: _WriteKeysBanner(allowed: allowed),
+        ),
+      ),
       const SliverToBoxAdapter(child: SizedBox(height: 12)),
-      SliverToBoxAdapter(child: _formCard(tokens, allowed)),
+      SliverToBoxAdapter(
+        child: RaqimReveal(index: 1, child: _formCard(tokens, allowed)),
+      ),
     ];
   }
 
@@ -267,7 +279,7 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
       borderWidth: 1.5,
-      radius: 33.6,
+      radius: RaqimRadii.r5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -299,14 +311,14 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
                   value: RecordEntryKind.matn,
                   icon: Icons.format_quote_outlined,
                   label: 'متون',
-                  color: Color(0xFF7C3AED),
+                  color: AppColors.accentViolet,
                 ),
               if (allowed.contains(RecordEntryKind.transaction))
                 const IconToggleOption(
                   value: RecordEntryKind.transaction,
                   icon: Icons.payments_outlined,
                   label: 'معاملة',
-                  color: Color(0xFFF59E0B),
+                  color: AppColors.amber,
                 ),
             ],
           ),
@@ -322,7 +334,14 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
           ..._fields(tokens),
           if (_feedback != null) ...[
             const SizedBox(height: 12),
-            _FeedbackNotice(ok: _feedbackOk, message: _feedback!),
+            RaqimShake(
+              trigger: _errorTick,
+              enabled: !_feedbackOk,
+              child: RaqimFadePop(
+                key: ValueKey(_feedback),
+                child: _FeedbackNotice(ok: _feedbackOk, message: _feedback!),
+              ),
+            ),
           ],
           const SizedBox(height: 16),
           AppButton(
@@ -514,11 +533,13 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
         _feedback = 'تم حفظ تسجيل ${student.name}';
         _feedbackOk = true;
       });
+      unawaited(RaqimConfetti.show(context, y: 0.5));
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _feedback = 'تعذّر الحفظ: $error';
         _feedbackOk = false;
+        _errorTick++;
       });
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -530,13 +551,14 @@ class _RecordEntrySheetState extends State<_RecordEntrySheet> {
     setState(() {
       _feedback = message;
       _feedbackOk = false;
+      _errorTick++;
     });
   }
 }
 
-/// Cover content for `c2-record` (`.pa-cover-inner`):
-/// `cv-badge` + `cv-title` (inline 24px → h1) + `cv-sub`, wrapped in a
-/// non-scrolling view so 320px + text scale 1.3 never overflows.
+/// Cover content for `c2-record` (`.pa-cover-inner`): `cv-title` (h1) + ONE
+/// meta line, wrapped in a non-scrolling view so 320px + text scale 1.3 never
+/// overflows. No badge and no cover character.
 class _RecordEntryCover extends StatelessWidget {
   const _RecordEntryCover();
 
@@ -551,17 +573,12 @@ class _RecordEntryCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(iconName: RaqimIcons.edit, label: 'نموذج الإدخال'),
-            SizedBox(height: 8),
             RaqimCoverTitle(
               text: 'سجّل تسميعًا أو معاملة',
               large: true,
               maxLines: 2,
             ),
-            RaqimCoverSub(
-              text: 'تظهر الأنواع المسموحة فقط حسب مفاتيح نوع الحلقة.',
-              maxLines: 3,
-            ),
+            RaqimCoverSub(text: 'الأنواع المتاحة حسب نوع الحلقة'),
           ],
         ),
       ),
@@ -591,7 +608,7 @@ class _WriteKeysBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -602,7 +619,7 @@ class _WriteKeysBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(16.8),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.shieldCheck,
@@ -694,7 +711,7 @@ class _FeedbackNotice extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: ShapeDecoration(
         color: ok ? AppColors.greenTint : AppColors.dangerTint,
-        shape: RaqimRadii.squircle(RaqimRadii.lg),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Row(
         children: [
@@ -731,7 +748,7 @@ class _LoadErrorNotice extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: ShapeDecoration(
         color: AppColors.dangerTint,
-        shape: RaqimRadii.squircle(RaqimRadii.lg),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Row(
         children: [

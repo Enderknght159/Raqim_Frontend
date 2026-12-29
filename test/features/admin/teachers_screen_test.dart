@@ -120,7 +120,15 @@ void main() {
     expect(find.text('الاستيراد والتصدير'), findsOneWidget);
     expect(find.text('المدرسون'), findsOneWidget);
 
-    await tester.tap(find.text('المدرسون'));
+    // The taller system cover pushes the management grid below the fold at
+    // 800x600; reveal the teachers tile to mid-viewport before tapping.
+    final teachersTile = find.text('المدرسون');
+    await Scrollable.ensureVisible(
+      tester.element(teachersTile),
+      alignment: 0.3,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(teachersTile);
     await tester.pumpAndSettle();
 
     expect(find.byType(AdminTeachersScreen), findsOneWidget);

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/icons/raqim_icons.dart';
 import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/raqim_radii.dart';
 import 'package:raqim/core/theme/raqim_type.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_character.dart';
 import 'package:raqim/core/widgets/raqim_cover.dart';
+import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 
 /// Material app pinned to Arabic so the whole tree lays out RTL.
@@ -300,6 +303,36 @@ void main() {
       ]);
     });
 
+    testWidgets('defaults coverHeight to 298 (new-identity scale)', (
+      tester,
+    ) async {
+      _setScreen(tester, const Size(390, 844));
+      await tester.pumpWidget(
+        _rtlApp(
+          const MediaQuery(
+            data: MediaQueryData(size: Size(390, 844)),
+            child: Scaffold(body: RaqimBackdrop()),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      // Layer: top -70, height coverHeight + 200 = 498.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Positioned && w.top == -70 && w.height == 498,
+        ),
+        findsOneWidget,
+      );
+      // Header blobs keep their fixed prototype geometry at the new height.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Positioned && w.right == -92 && w.top == 12 && w.width == 250,
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('freezes parallax under reduced motion and runs no ticker', (
       tester,
     ) async {
@@ -457,6 +490,8 @@ void main() {
       expect(kicker.style?.fontSize, RaqimType.label.size);
       expect(kicker.style?.fontWeight, FontWeight.w700);
       expect(kicker.style?.color, Colors.white.withValues(alpha: 0.82));
+      expect(kicker.maxLines, 1);
+      expect(kicker.overflow, TextOverflow.ellipsis);
 
       final helloTitle = tester.widget<Text>(
         find.byWidgetPredicate(
@@ -467,6 +502,8 @@ void main() {
       expect(helloSpan.style?.fontSize, RaqimType.h1.size);
       expect(helloSpan.style?.fontWeight, FontWeight.w800);
       expect(helloSpan.style?.color, Colors.white);
+      expect(helloTitle.maxLines, 3);
+      expect(helloTitle.overflow, TextOverflow.ellipsis);
       final helloParts = helloSpan.children!.whereType<TextSpan>().toList();
       expect(
         helloParts.any(
@@ -485,6 +522,8 @@ void main() {
       expect(helloSub.style?.fontSize, RaqimType.bodySm.size);
       expect(helloSub.style?.fontWeight, FontWeight.w500);
       expect(helloSub.style?.color, Colors.white.withValues(alpha: 0.88));
+      expect(helloSub.maxLines, 2);
+      expect(helloSub.overflow, TextOverflow.ellipsis);
       expect(
         find.ancestor(
           of: find.text('جاهز لحفظ خمسة أوجه جديدة اليوم'),
@@ -595,7 +634,8 @@ void main() {
       expect(rtlSub.style?.fontSize, RaqimType.bodySm.size);
       expect(rtlSub.style?.fontWeight, FontWeight.w500);
       expect(rtlSub.style?.color, Colors.white.withValues(alpha: 0.88));
-      expect(rtlSub.maxLines, 3);
+      // Meta line is capped at 2 lines (one-meta cover rule).
+      expect(rtlSub.maxLines, 2);
       expect(rtlSub.overflow, TextOverflow.ellipsis);
 
       final ltrSub = tester.widget<Text>(find.text('al-madina-1447'));
@@ -684,6 +724,118 @@ void main() {
         AppColors.textPrimary.withValues(alpha: 0.78),
       );
       expect(amberLabel.style?.fontSize, RaqimType.micro.size);
+    });
+
+    testWidgets('RaqimCoverHello endReserve keeps text clear of a start character', (
+      tester,
+    ) async {
+      _setScreen(tester, const Size(320, 700));
+      const title = 'عنوان طويل للغلاف يمتد على أكثر من سطر عند العرض الصغير';
+      const meta = 'سطر وصفي واحد فقط للغلاف الجديد بجانب الشخصية في الأسفل';
+
+      Widget cover({required double endReserve}) {
+        return _rtlApp(
+          Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: 320,
+                height: 260,
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                          18,
+                          kRaqimCoverTopGap,
+                          18,
+                          30,
+                        ),
+                        child: SingleChildScrollView(
+                          physics: const NeverScrollableScrollPhysics(),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              RaqimCoverHello(
+                                title: title,
+                                subtitle: meta,
+                                endReserve: endReserve,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const RaqimCoverCharacter(
+                      pose: RaqimPose.wave,
+                      motion: RaqimCharacterMotion.none,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      }
+
+      // With the md slot (104 px) reserved, the text block is
+      // 320 - 36 (body padding) - 104 = 180 px wide and never crosses the
+      // character (left 8 .. 112).
+      await tester.pumpWidget(cover(endReserve: 104));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.text(title),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Padding &&
+                w.padding == const EdgeInsetsDirectional.only(end: 104),
+          ),
+        ),
+        findsOneWidget,
+      );
+      final titleText = tester.widget<Text>(find.text(title));
+      expect(titleText.maxLines, 3);
+      expect(titleText.overflow, TextOverflow.ellipsis);
+      final metaText = tester.widget<Text>(find.text(meta));
+      expect(metaText.maxLines, 2);
+      expect(metaText.overflow, TextOverflow.ellipsis);
+      expect(tester.getSize(find.text(title)).width, 180);
+      expect(tester.getSize(find.text(meta)).width, 180);
+      final character = tester.getRect(
+        find.descendant(
+          of: find.byType(RaqimCoverCharacter),
+          matching: find.byType(SvgPicture),
+        ),
+      );
+      expect(character, const Rect.fromLTWH(8, 126, 104, 104));
+      final titleRect = tester.getRect(find.text(title));
+      final metaRect = tester.getRect(find.text(meta));
+      expect(titleRect.left, greaterThanOrEqualTo(character.right));
+      expect(metaRect.left, greaterThanOrEqualTo(character.right));
+      expect(titleRect.left - character.right, 10);
+
+      // Default endReserve (0) keeps the full 284 px content width, so the
+      // text runs into the character lane at left 18.
+      await tester.pumpWidget(cover(endReserve: 0));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.text(title),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Padding &&
+                w.padding == const EdgeInsetsDirectional.only(end: 0),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.getSize(find.text(title)).width, 284);
+      expect(tester.getSize(find.text(meta)).width, 220);
+      expect(tester.getRect(find.text(title)).left, 18);
     });
 
     testWidgets('survives 320px width at textScale 1.3 with long Arabic', (

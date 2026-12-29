@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -57,7 +59,7 @@ class _QuranUnitPickerState extends State<QuranUnitPicker> {
       onTap: _open,
       color: AppColors.surfaceCard,
       borderColor: AppColors.line2,
-      radius: RaqimRadii.md,
+      radius: RaqimRadii.r5,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 32),
@@ -74,15 +76,16 @@ class _QuranUnitPickerState extends State<QuranUnitPicker> {
                 _summary,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: RaqimType.styleOf(
-                  RaqimType.bodyLg,
-                  color: empty
-                      ? AppColors.textSecondary
-                      : AppColors.textPrimary,
-                ).copyWith(
-                  fontWeight: empty ? FontWeight.w600 : FontWeight.w800,
-                  fontFeatures: RaqimType.tabularFigures,
-                ),
+                style:
+                    RaqimType.styleOf(
+                      RaqimType.bodyLg,
+                      color: empty
+                          ? AppColors.textSecondary
+                          : AppColors.textPrimary,
+                    ).copyWith(
+                      fontWeight: empty ? FontWeight.w600 : FontWeight.w800,
+                      fontFeatures: RaqimType.tabularFigures,
+                    ),
               ),
             ),
             const SizedBox(width: 8),
@@ -184,8 +187,8 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
   void _jumpToView(int view) {
     _pages.animateToPage(
       view,
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
+      duration: RaqimMotion.duration(context, RaqimMotion.t3),
+      curve: RaqimMotion.out,
     );
   }
 
@@ -212,9 +215,7 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                 const SizedBox(width: 8),
                 StatusBadge(
                   label: '$count وحدة',
-                  color: count == 0
-                      ? AppColors.textMuted
-                      : AppColors.greenDeep,
+                  color: count == 0 ? AppColors.textMuted : AppColors.greenDeep,
                   tone: count == 0
                       ? StatusBadgeTone.neutral
                       : StatusBadgeTone.green,
@@ -252,34 +253,41 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                 final isSelected = i == _currentView;
                 return GestureDetector(
                   onTap: () => _jumpToView(i),
-                  child: Container(
-                    width: 44,
-                    alignment: Alignment.center,
-                    decoration: ShapeDecoration(
-                      color: isSelected
-                          ? AppColors.teal
-                          : AppColors.surfaceCard,
-                      shape: RaqimRadii.squircle(
-                        10,
-                        side: BorderSide(
-                          color: isSelected ? AppColors.teal : AppColors.line2,
-                          width: isSelected ? 2 : 1,
+                  child: AnimatedScale(
+                    scale: isSelected ? 1.0 : 0.9,
+                    duration: RaqimMotion.duration(
+                      context,
+                      RaqimMotion.fadePop,
+                    ),
+                    curve: RaqimMotion.spring,
+                    child: Container(
+                      width: 44,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        color: isSelected
+                            ? AppColors.teal
+                            : AppColors.surfaceCard,
+                        shape: RaqimRadii.squircle(
+                          RaqimRadii.r1,
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppColors.teal
+                                : AppColors.line2,
+                            width: isSelected ? 2 : 1,
+                          ),
                         ),
                       ),
-                    ),
-                    child: Text(
-                      '${i + 1}',
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      style:
-                          RaqimType.styleOf(
-                            RaqimType.label,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.textSecondary,
-                          ).copyWith(
-                            fontFeatures: RaqimType.tabularFigures,
-                          ),
+                      child: Text(
+                        '${i + 1}',
+                        textDirection: TextDirection.ltr,
+                        maxLines: 1,
+                        style: RaqimType.styleOf(
+                          RaqimType.label,
+                          color: isSelected
+                              ? RaqimSurface.teal.on
+                              : AppColors.textSecondary,
+                        ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                      ),
                     ),
                   ),
                 );
@@ -331,13 +339,13 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
         ? AppColors.greenDeep
         : (partial ? AppColors.amberTint : AppColors.soft);
     final fg = full
-        ? Colors.white
+        ? RaqimSurface.greenDeep.on
         : (partial ? AppColors.rewardText : AppColors.textSecondary);
     final border = full
         ? AppColors.greenDeep
         : (partial ? AppColors.reward : AppColors.line2);
     final shape = RaqimRadii.squircle(
-      10,
+      RaqimRadii.r1,
       side: BorderSide(color: border, width: full ? 2 : (partial ? 1.5 : 1)),
     );
 
@@ -373,11 +381,8 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                       '$page',
                       textDirection: TextDirection.ltr,
                       maxLines: 1,
-                      style:
-                          RaqimType.styleOf(
-                            RaqimType.bodySm,
-                            color: fg,
-                          ).copyWith(
+                      style: RaqimType.styleOf(RaqimType.bodySm, color: fg)
+                          .copyWith(
                             fontWeight: FontWeight.w800,
                             fontFeatures: RaqimType.tabularFigures,
                           ),
@@ -389,9 +394,7 @@ class _QuranUnitPickerSheetState extends State<_QuranUnitPickerSheet> {
                         overflow: TextOverflow.ellipsis,
                         style: RaqimType.styleOf(
                           RaqimType.micro,
-                          color: partial
-                              ? AppColors.rewardText
-                              : fg,
+                          color: partial ? AppColors.rewardText : fg,
                         ),
                       ),
                   ],
@@ -518,7 +521,7 @@ class _UnitChecklistState extends State<_UnitChecklist> {
     required VoidCallback onTap,
   }) {
     final shape = RaqimRadii.squircle(
-      RaqimRadii.lg,
+      RaqimRadii.r5,
       side: BorderSide(
         color: checked ? AppColors.brandBorder : AppColors.line2,
       ),
@@ -576,9 +579,9 @@ class _UnitChecklistState extends State<_UnitChecklist> {
           const SizedBox(height: 4),
           Text(
             'هذه الصفحة تضم أكثر من سورة. اختر الوحدات المطلوبة.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
           _row(

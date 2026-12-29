@@ -52,6 +52,9 @@ class RaqimApp extends StatelessWidget {
             dependencies.authRepository,
             onAuthChanged: () => dependencies.sessionTick.value++,
             onAuthenticated: dependencies.warmCache,
+            // Persist the chosen surface (student / supervisor / teacher) so
+            // it survives app restarts; tests keep the in-memory default.
+            modeStore: dependencies.authRepository.storage,
           ),
         ),
       ],

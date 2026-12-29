@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/theme/app_theme.dart';
+import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/features/student/data/local/demo_seed.dart';
 import 'package:raqim/features/student/data/local/student_database.dart';
@@ -49,6 +50,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      320,
+    );
+    final character = tester.widget<RaqimCoverCharacter>(
+      find.byType(RaqimCoverCharacter),
+    );
+    expect(character.width, 116);
     expect(find.byType(BackButton), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
     expect(find.byTooltip('الإشعارات'), findsOneWidget);
@@ -66,7 +77,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      284,
+    );
     expect(find.text('من أين جاءت نقاطك؟'), findsOneWidget);
+    expect(
+      find.text('المحصلة للترتيب، والمتاح للشراء للصرف في الأنشطة.'),
+      findsNothing,
+    );
     expect(find.text('محصلة النقاط'), findsOneWidget);
     expect(find.byTooltip('رجوع'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -80,7 +101,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
-    expect(find.text('كل ما جدّ على دوراتك وحلقاتك.'), findsOneWidget);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      260,
+    );
+    expect(find.text('الإشعارات'), findsWidgets);
+    expect(find.textContaining('كل ما جدّ'), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

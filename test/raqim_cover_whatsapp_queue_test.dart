@@ -63,7 +63,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 240);
+    expect(scaffold.coverHeight, 284);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'الرسائل وواتساب');
@@ -73,12 +73,13 @@ void main() {
     expect(find.text('إرسال يدوي P1'), findsOneWidget);
     expect(find.byTooltip('رجوع'), findsOneWidget);
 
-    expect(find.text('رسائل الجلسة والدورة'), findsOneWidget);
+    expect(find.text('رسائل الجلسة والدورة'), findsNothing);
     expect(find.text('مركز الرسائل'), findsOneWidget);
     expect(
       find.text('جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.'),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('إرسال يدوي عبر wa.me — لا إرسال تلقائي'), findsWidgets);
 
     final characters = tester
         .widgetList<RaqimCoverCharacter>(find.byType(RaqimCoverCharacter))
@@ -88,6 +89,8 @@ void main() {
     expect(characters.single.motion, RaqimCharacterMotion.bob);
     expect(characters.single.slow, isTrue);
     expect(characters.single.size, RaqimCoverCharSize.xs);
+    expect(characters.single.width, 100);
+    expect(characters.single.bottom, 32);
     expect(characters.single.semanticLabel, 'شخصية رقيم');
 
     expect(find.text('المستلم 1 من 2'), findsOneWidget);
@@ -129,7 +132,7 @@ void main() {
         (widget) => widget is RaqimCharacter && widget.pose == RaqimPose.jump,
       ),
     );
-    expect(jump.size, 104);
+    expect(jump.size, 124);
     expect(jump.motion, RaqimCharacterMotion.bob);
     expect(jump.semanticLabel, 'اكتمل الطابور');
 
@@ -147,9 +150,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('restores a saved queue with the resumed banner', (
-    tester,
-  ) async {
+  testWidgets('restores a saved queue with the resumed banner', (tester) async {
     final saved = WhatsAppQueueState(
       recipients: _recipients,
       index: 1,
@@ -159,9 +160,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       WhatsAppStore.queueKey: jsonEncode(saved.toJson()),
     });
-    await tester.pumpWidget(
-      _wrap(const WhatsAppQueueScreen(recipients: [])),
-    );
+    await tester.pumpWidget(_wrap(const WhatsAppQueueScreen(recipients: [])));
     await tester.pumpAndSettle();
 
     expect(find.text('استُئنف الطابور المحفوظ'), findsOneWidget);

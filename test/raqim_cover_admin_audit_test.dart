@@ -61,16 +61,17 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
 
-    // Prototype `s5-audit` bar + cover copy.
+    // Prototype `s5-audit` bar + cover copy (title + one meta line).
     expect(find.text('سجل التدقيق'), findsOneWidget);
     expect(find.text('كل كتابة مُسجّلة — بلا استثناء'), findsOneWidget);
-    expect(find.text('BR-705 · غير قابل للتعديل'), findsOneWidget);
+    expect(find.text('BR-705 · غير قابل للتعديل'), findsNothing);
     expect(find.text('من غيّر ماذا؟'), findsOneWidget);
-    expect(find.textContaining('جديدة مُدقّقة'), findsOneWidget);
+    expect(find.text('غير قابل للتعديل · يُحفظ بقيمه قبل ← بعد'), findsOneWidget);
+    expect(find.textContaining('جديدة مُدقّقة'), findsNothing);
 
     // Detail back button + staff actions.
     expect(find.byType(BackButton), findsNothing);

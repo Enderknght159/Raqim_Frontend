@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/raqim_icon.dart';
@@ -23,7 +24,7 @@ class StudentHeader extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       decoration: ShapeDecoration(
         color: AppColors.greenTint,
-        shape: RaqimRadii.squircle(RaqimRadii.lg),
+        shape: RaqimRadii.squircle(RaqimRadii.r5),
       ),
       child: Row(
         children: [
@@ -35,10 +36,10 @@ class StudentHeader extends StatelessWidget {
               color: AppColors.greenDeep,
               shape: RaqimRadii.squircle(RaqimRadii.pill),
             ),
-            child: const RaqimIcon(
+            child: RaqimIcon(
               RaqimIcons.user,
               size: 32,
-              color: AppColors.surfaceCard,
+              color: RaqimSurface.greenDeep.on,
             ),
           ),
           const SizedBox(width: 14),

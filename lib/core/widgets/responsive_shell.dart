@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../theme/raqim_contrast.dart';
 import '../theme/raqim_motion.dart';
 import '../theme/raqim_radii.dart';
+import '../theme/raqim_shadows.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_icon.dart';
 import 'responsive_scope.dart';
@@ -171,7 +172,7 @@ class ResponsiveShell extends StatelessWidget {
       backgroundColor: tokens.surfacePage,
       useIndicator: true,
       indicatorColor: AppColors.greenTint,
-      indicatorShape: RaqimRadii.squircle(RaqimRadii.md),
+      indicatorShape: RaqimRadii.squircle(RaqimRadii.r1),
       selectedIconTheme: const IconThemeData(color: AppColors.greenDeep, size: 22),
       unselectedIconTheme: IconThemeData(color: tokens.textSecondary, size: 22),
       selectedLabelTextStyle: RaqimType.styleOf(
@@ -197,10 +198,13 @@ class ResponsiveShell extends StatelessWidget {
 
 /// Floating identity dock shown on compact windows.
 ///
-/// A paper pill (radius 33, 1.5px line border) with the active destination as
-/// a filled [AppColors.greenDeep] pill carrying a white icon + label (5.09:1);
-/// inactive destinations show their icon only (tooltip + semantics carry the
-/// label) in [AppColors.textSecondary] (7.27:1 on paper).
+/// A paper squircle ([RqDockSizes.radius] = [RaqimRadii.r7] = 39.2, 1.5px
+/// line border) carrying the soft [RaqimShadows.dock] light shadow on an outer
+/// [DecoratedBox] (never clipped), with the active destination as a filled
+/// [AppColors.greenDeep] pill ([RqDockSizes.itemRadius] = [RaqimRadii.r4])
+/// carrying a white icon + label (5.09:1) and the [RaqimShadows.dockOn]
+/// shadow; inactive destinations show their icon only (tooltip + semantics
+/// carry the label) in [AppColors.textSecondary] (7.27:1 on paper).
 class RaqimDock extends StatelessWidget {
   const RaqimDock({
     super.key,
@@ -226,34 +230,46 @@ class RaqimDock extends StatelessWidget {
           final activePad = tight ? 10.0 : 14.0;
           return Padding(
             padding: EdgeInsets.fromLTRB(outer, 0, outer, 10),
-            child: Material(
-              color: AppColors.paper,
-              clipBehavior: Clip.antiAlias,
-              shape: RaqimRadii.squircle(
-                RqDockSizes.radius,
-                side: BorderSide(color: tokens.borderStructural, width: 1.5),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: AppColors.paper,
+                shape: RaqimRadii.squircle(
+                  RqDockSizes.radius,
+                  side: BorderSide(
+                    color: tokens.borderStructural,
+                    width: 1.5,
+                  ),
+                ),
+                shadows: RaqimShadows.dock,
               ),
-              child: SizedBox(
-                height: RqDockSizes.height,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < destinations.length; i++) ...[
-                        if (i > 0) SizedBox(width: gap),
-                        Flexible(
-                          flex: i == selectedIndex ? 0 : 1,
-                          fit: i == selectedIndex ? FlexFit.loose : FlexFit.tight,
-                          child: _DockItem(
-                            destination: destinations[i],
-                            selected: i == selectedIndex,
-                            activePadding: activePad,
-                            onTap: () => onDestinationSelected(i),
+              child: Material(
+                type: MaterialType.transparency,
+                clipBehavior: Clip.antiAlias,
+                shape: RaqimRadii.squircle(RqDockSizes.radius),
+                child: SizedBox(
+                  height: RqDockSizes.height,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < destinations.length; i++) ...[
+                          if (i > 0) SizedBox(width: gap),
+                          Flexible(
+                            flex: i == selectedIndex ? 0 : 1,
+                            fit: i == selectedIndex
+                                ? FlexFit.loose
+                                : FlexFit.tight,
+                            child: _DockItem(
+                              destination: destinations[i],
+                              selected: i == selectedIndex,
+                              activePadding: activePad,
+                              onTap: () => onDestinationSelected(i),
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -267,8 +283,12 @@ class RaqimDock extends StatelessWidget {
 
 abstract final class RqDockSizes {
   static const double height = 64;
-  static const double radius = 33;
-  static const double itemRadius = 26;
+
+  /// Outer dock squircle radius — identity `r7` (39.2: dock/popups).
+  static const double radius = RaqimRadii.r7;
+
+  /// Active dock item squircle radius — identity `r4` (28: inner tiles).
+  static const double itemRadius = RaqimRadii.r4;
 }
 
 class _DockItem extends StatelessWidget {
@@ -320,6 +340,7 @@ class _DockItem extends StatelessWidget {
       decoration: ShapeDecoration(
         color: selected ? AppColors.greenDeep : Colors.transparent,
         shape: RaqimRadii.squircle(RqDockSizes.itemRadius),
+        shadows: selected ? RaqimShadows.dockOn : const <BoxShadow>[],
       ),
       child: selected
           ? Row(

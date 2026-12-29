@@ -28,7 +28,7 @@ import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 
 /// E17 — Settings (prototype `s9-settings`): mosque identity · policy · full
-/// export · deletion, under the 242 deep-green cover with the staff bar and a
+/// export · deletion, under the 286 deep-green cover with the staff bar and a
 /// rounded sheet. General supervisor only; everyone else gets the guard.
 class AdminSettingsScreen extends StatefulWidget {
   const AdminSettingsScreen({super.key, this.excelRepository, this.excelSaver});
@@ -42,9 +42,6 @@ class AdminSettingsScreen extends StatefulWidget {
 }
 
 class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
-  static const Color _dangerCardBg = Color(0xFFFFFBF9);
-  static const Color _dangerCardBorder = Color(0xFFE2A999);
-
   /// Bumped after every save/cancel so the mosque and deletion cards refetch.
   int _revision = 0;
   final _name = TextEditingController();
@@ -138,7 +135,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
 
     if (!isAdmin) {
       return RaqimCoverScaffold(
-        coverHeight: 242,
+        coverHeight: 286,
         backdrop: RaqimBackdropVariant.deep,
         showBack: true,
         title: 'إعدادات المسجد',
@@ -151,7 +148,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     }
 
     return RaqimCoverScaffold(
-      coverHeight: 242,
+      coverHeight: 286,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'إعدادات المسجد',
@@ -163,8 +160,11 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         if (_deletionActive)
           SliverToBoxAdapter(
-            child: _DeletionActiveBanner(
-              onCancel: () => _cancelDeletion(context),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _DeletionActiveBanner(
+                onCancel: () => _cancelDeletion(context),
+              ),
             ),
           ),
         SliverToBoxAdapter(
@@ -400,7 +400,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     color: AppColors.greenDeep,
                     size: 40,
                     iconSize: 19,
-                    borderRadius: 15,
+                    borderRadius: RaqimRadii.r1,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -461,8 +461,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           iconName: RaqimIcons.warning,
         ),
         AppCard(
-          color: _dangerCardBg,
-          borderColor: _dangerCardBorder,
+          color: AppColors.dangerSurface,
+          borderColor: AppColors.dangerOutlineBorder,
           borderWidth: 1.5,
           padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
           child: Column(
@@ -500,9 +500,9 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: AppColors.dangerTint,
-                    borderRadius: BorderRadius.circular(10),
+                    shape: RaqimRadii.squircle(RaqimRadii.r1),
                   ),
                   child: Text(
                     state.deletionMessage!,
@@ -638,7 +638,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
 
   Future<void> _confirmDelete(BuildContext context) async {
     final message = TextEditingController();
-    final first = await showDialog<bool>(
+    final first = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تأكيد حذف المسجد'),
@@ -713,8 +713,9 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   }
 }
 
-/// Cover content for `s9-settings` (242, deep green, no character). The guard
-/// cover swaps the badge and subtitle for the supervisor-only message.
+/// Cover content for `s9-settings` (286, deep green, no character): title (h1)
+/// and one meta line. The guard cover swaps the meta for the supervisor-only
+/// message.
 class _SettingsCover extends StatelessWidget {
   const _SettingsCover({required this.isAdmin});
 
@@ -732,11 +733,6 @@ class _SettingsCover extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: isAdmin
               ? const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.shieldCheck,
-                    label: 'للمشرف العام · تغييرات مُدقّقة',
-                  ),
-                  SizedBox(height: 8),
                   RaqimCoverTitle(
                     text: 'إعدادات المسجد',
                     large: true,
@@ -749,11 +745,6 @@ class _SettingsCover extends StatelessWidget {
                   ),
                 ]
               : const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.lock,
-                    label: 'للمشرف العام فقط',
-                  ),
-                  SizedBox(height: 8),
                   RaqimCoverTitle(
                     text: 'إعدادات المسجد',
                     large: true,
@@ -855,8 +846,8 @@ class _DeletionActiveBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      color: _AdminSettingsScreenState._dangerCardBg,
-      borderColor: _AdminSettingsScreenState._dangerCardBorder,
+      color: AppColors.dangerSurface,
+      borderColor: AppColors.dangerOutlineBorder,
       borderWidth: 1.5,
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       child: Column(
@@ -870,7 +861,7 @@ class _DeletionActiveBanner extends StatelessWidget {
                 color: AppColors.danger,
                 size: 40,
                 iconSize: 20,
-                borderRadius: 15,
+                borderRadius: RaqimRadii.r1,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -970,7 +961,7 @@ class _SoftIconTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: AppColors.soft,
-        shape: RaqimRadii.squircle(15),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: RaqimIcon(iconName, size: 19, color: AppColors.textSecondary),
     );

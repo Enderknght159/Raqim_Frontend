@@ -8,6 +8,7 @@ import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/features/auth/data/mosque_application_repository.dart';
 import 'package:raqim/features/auth/domain/models/mosque_application.dart';
 import 'package:raqim/features/auth/presentation/screens/mosque_register_screen.dart';
@@ -119,7 +120,7 @@ Future<void> _submit(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('a4-register: form uses the deep 250 cover, back button and '
+  testWidgets('a4-register: form uses the deep 296 cover, back button and '
       'clipboard character (bob slow)', (tester) async {
     final repo = _FakeMosqueRepository();
     await _pumpRegister(tester, repo);
@@ -129,7 +130,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 250);
+    expect(scaffold.coverHeight, 296);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.onBack, isNotNull);
@@ -152,14 +153,16 @@ void main() {
     expect(characters.single.pose, RaqimPose.clipboard);
     expect(characters.single.motion, RaqimCharacterMotion.bob);
     expect(characters.single.slow, isTrue);
+    expect(characters.single.width, 100);
+    expect(characters.single.left, 6);
+    expect(characters.single.bottom, 8);
 
-    // Prototype cover + form texts.
-    expect(find.text('طلب جديد'), findsOneWidget);
+    // New-identity cover: title + one meta line, no badges. The submit
+    // action shakes when validation fails.
+    expect(find.text('طلب جديد'), findsNothing);
     expect(find.text('أضف مسجدك إلى رقيم'), findsOneWidget);
-    expect(
-      find.text('املأ النموذج وسنتواصل معك خلال يوم عمل'),
-      findsOneWidget,
-    );
+    expect(find.text('نتواصل معك خلال يوم عمل'), findsOneWidget);
+    expect(find.byType(RaqimShake), findsOneWidget);
     expect(find.text('بيانات المسجد'), findsOneWidget);
     expect(find.text('مسؤول التواصل'), findsOneWidget);
     expect(find.text('حساب مدير المسجد'), findsOneWidget);
@@ -216,7 +219,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 250);
+    expect(scaffold.coverHeight, 296);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'تم إرسال الطلب');
@@ -227,11 +230,14 @@ void main() {
     expect(characters, hasLength(1));
     expect(characters.single.pose, RaqimPose.thumbsUp);
     expect(characters.single.semanticLabel, 'تم بنجاح');
+    expect(characters.single.width, 104);
+    expect(characters.single.hopOnAppear, isTrue);
 
-    // Prototype success cover.
-    expect(find.text('الخطوة الأخيرة'), findsOneWidget);
+    // New-identity success cover + fade-pop status card.
+    expect(find.text('الخطوة الأخيرة'), findsNothing);
     expect(find.text('تم إرسال طلب تسجيل المسجد'), findsOneWidget);
     expect(find.text('احتفظ برقم الطلب لمتابعة حالته'), findsOneWidget);
+    expect(find.byType(RaqimFadePop), findsOneWidget);
 
     // Prototype success sheet: request id, steps and actions.
     expect(find.text('رقم الطلب'), findsOneWidget);

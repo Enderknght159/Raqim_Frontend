@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_grow.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/excel_file_io.dart';
 import '../../data/excel_repository.dart';
@@ -65,8 +69,7 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
   bool _downloadingErrors = false;
   String? _downloadErrorsError;
 
-  bool get _busy =>
-      _uploading || _savingMapping || _validating || _committing;
+  bool get _busy => _uploading || _savingMapping || _validating || _committing;
 
   int get _currentStep {
     if (_commitResult != null) return 5;
@@ -101,7 +104,9 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
 
   void _selectEntity(ExcelEntity entity) {
     if (!entity.supportsImport || _busy || _picking || _templateBusy) return;
-    if (_entity?.key == entity.key && _upload == null && _picked == null) return;
+    if (_entity?.key == entity.key && _upload == null && _picked == null) {
+      return;
+    }
     setState(() {
       _entity = entity;
       _clearFileState();
@@ -225,8 +230,9 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
       final mapping = <String, String?>{};
       for (final column in result.columns) {
         final suggested = result.suggestedMapping[column];
-        mapping[column] =
-            (suggested == null || suggested.trim().isEmpty) ? null : suggested;
+        mapping[column] = (suggested == null || suggested.trim().isEmpty)
+            ? null
+            : suggested;
       }
       setState(() {
         _uploading = false;
@@ -263,7 +269,9 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
         _mappingSaved = true;
         _mapping = {
           for (final column in upload.columns)
-            column: saved.containsKey(column) ? saved[column] : _mapping[column],
+            column: saved.containsKey(column)
+                ? saved[column]
+                : _mapping[column],
         };
       });
       return true;
@@ -319,7 +327,7 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
     if (validation == null || _committing) return;
     var confirmUpdates = false;
     if (validation.needsUpdateConfirmation) {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showRaqimDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) =>
@@ -372,9 +380,9 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
       await widget.saver.save(fileName: fileName, bytes: bytes);
       if (!mounted) return;
       setState(() => _downloadingErrors = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('تم تنزيل ملف الأخطاء: $fileName')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('تم تنزيل ملف الأخطاء: $fileName')),
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -472,7 +480,9 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
                 icon: Icons.file_download_outlined,
                 expand: false,
                 loading: _templateBusy,
-                onPressed: _templateBusy || _uploading ? null : _downloadTemplate,
+                onPressed: _templateBusy || _uploading
+                    ? null
+                    : _downloadTemplate,
               ),
               AppButton(
                 key: const ValueKey('import-pick-file'),
@@ -619,7 +629,10 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
             isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'الحقل المقابل',
-              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
             ),
             items: [
               const DropdownMenuItem<String>(
@@ -749,167 +762,173 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
         !_savingMapping &&
         validation.valid > 0 &&
         _commitResult == null;
-    return AppCard(
-      key: const ValueKey('import-validation-card'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeader(
-            icon: Icons.fact_check_outlined,
-            title: '٤. نتيجة التحقق',
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ExcelCountCard(
-                key: const ValueKey('validation-valid'),
-                label: 'صفوف صالحة',
-                value: validation.valid,
-                icon: Icons.check_circle_outline,
-                tone: ExcelTone.success,
-                valueKey: const ValueKey('validation-valid-value'),
-              ),
-              ExcelCountCard(
-                key: const ValueKey('validation-new'),
-                label: 'سجلات جديدة',
-                value: validation.toCreate,
-                icon: Icons.add_circle_outline,
-                tone: ExcelTone.info,
-                valueKey: const ValueKey('validation-new-value'),
-              ),
-              ExcelCountCard(
-                key: const ValueKey('validation-update'),
-                label: 'سجلات للتحديث',
-                value: validation.toUpdate,
-                icon: Icons.sync_outlined,
-                tone: ExcelTone.warning,
-                valueKey: const ValueKey('validation-update-value'),
-              ),
-              ExcelCountCard(
-                key: const ValueKey('validation-errors'),
-                label: 'أخطاء',
-                value: validation.errors.length,
-                icon: Icons.error_outline,
-                tone: ExcelTone.danger,
-                valueKey: const ValueKey('validation-errors-value'),
-              ),
-            ],
-          ),
-          if (validation.valid == 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'لا توجد صفوف صالحة للاستيراد. صحّح الأخطاء ثم ارفع ملفًا جديدًا.',
-                key: const ValueKey('validation-none-valid'),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
-              ),
+    return RaqimFadePop(
+      key: ValueKey(
+        'import-validation-pop-${validation.valid}-${validation.toUpdate}-'
+        '${validation.errors.length}',
+      ),
+      child: AppCard(
+        key: const ValueKey('import-validation-card'),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHeader(
+              icon: Icons.fact_check_outlined,
+              title: '٤. نتيجة التحقق',
             ),
-          if (validation.errors.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'أخطاء الصفوف (${validation.errors.length})',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            for (var i = 0; i < validation.errors.length; i++)
-              _ErrorRow(index: i, error: validation.errors[i]),
-          ],
-          if (validation.updateSamples.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'سجلات سيتم تحديثها (${validation.updateCount})',
-              key: const ValueKey('validation-update-samples-title'),
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'راجعها قبل المتابعة؛ سيُطلب منك تأكيد التحديث قبل تنفيذ الاستيراد.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-            ),
-            const SizedBox(height: 6),
-            for (final sample in validation.updateSamples)
-              _UpdateSampleRow(sample: sample),
-          ],
-          if (validation.warnings.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            Text(
-              'ملاحظات (${validation.warnings.length})',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Column(
-              key: const ValueKey('validation-warnings'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                for (final warning in validation.warnings)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 16,
-                          color: tokens.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'صف ${warning.row}: ${warning.messageAr}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: tokens.textSecondary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                ExcelCountCard(
+                  key: const ValueKey('validation-valid'),
+                  label: 'صفوف صالحة',
+                  value: validation.valid,
+                  icon: Icons.check_circle_outline,
+                  tone: ExcelTone.success,
+                  valueKey: const ValueKey('validation-valid-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('validation-new'),
+                  label: 'سجلات جديدة',
+                  value: validation.toCreate,
+                  icon: Icons.add_circle_outline,
+                  tone: ExcelTone.info,
+                  valueKey: const ValueKey('validation-new-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('validation-update'),
+                  label: 'سجلات للتحديث',
+                  value: validation.toUpdate,
+                  icon: Icons.sync_outlined,
+                  tone: ExcelTone.warning,
+                  valueKey: const ValueKey('validation-update-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('validation-errors'),
+                  label: 'أخطاء',
+                  value: validation.errors.length,
+                  icon: Icons.error_outline,
+                  tone: ExcelTone.danger,
+                  valueKey: const ValueKey('validation-errors-value'),
+                ),
               ],
-            ),
-          ],
-          if (_commitError != null) ...[
-            const SizedBox(height: 12),
-            ExcelInlineError(
-              key: const ValueKey('import-commit-error'),
-              message: _commitError!,
-              retryKey: const ValueKey('import-commit-retry'),
-              onRetry: (_committing || validation.valid == 0)
-                  ? null
-                  : _onCommitPressed,
-            ),
-          ],
-          if (_commitResult == null) ...[
-            const SizedBox(height: 14),
-            AppButton(
-              key: const ValueKey('import-commit'),
-              label: _committing ? 'جارٍ الاستيراد…' : 'استيراد البيانات',
-              icon: Icons.cloud_upload_outlined,
-              loading: _committing,
-              onPressed: canCommit ? _onCommitPressed : null,
             ),
             if (validation.valid == 0)
               Padding(
-                padding: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  'زر الاستيراد معطّل لعدم وجود صفوف صالحة.',
+                  'لا توجد صفوف صالحة للاستيراد. صحّح الأخطاء ثم ارفع ملفًا جديدًا.',
+                  key: const ValueKey('validation-none-valid'),
                   style: Theme.of(
                     context,
-                  ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
                 ),
               ),
+            if (validation.errors.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'أخطاء الصفوف (${validation.errors.length})',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              for (var i = 0; i < validation.errors.length; i++)
+                _ErrorRow(index: i, error: validation.errors[i]),
+            ],
+            if (validation.updateSamples.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'سجلات سيتم تحديثها (${validation.updateCount})',
+                key: const ValueKey('validation-update-samples-title'),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'راجعها قبل المتابعة؛ سيُطلب منك تأكيد التحديث قبل تنفيذ الاستيراد.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+              ),
+              const SizedBox(height: 6),
+              for (final sample in validation.updateSamples)
+                _UpdateSampleRow(sample: sample),
+            ],
+            if (validation.warnings.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Text(
+                'ملاحظات (${validation.warnings.length})',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 6),
+              Column(
+                key: const ValueKey('validation-warnings'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final warning in validation.warnings)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: tokens.textMuted,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'صف ${warning.row}: ${warning.messageAr}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: tokens.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ],
+            if (_commitError != null) ...[
+              const SizedBox(height: 12),
+              ExcelInlineError(
+                key: const ValueKey('import-commit-error'),
+                message: _commitError!,
+                retryKey: const ValueKey('import-commit-retry'),
+                onRetry: (_committing || validation.valid == 0)
+                    ? null
+                    : _onCommitPressed,
+              ),
+            ],
+            if (_commitResult == null) ...[
+              const SizedBox(height: 14),
+              AppButton(
+                key: const ValueKey('import-commit'),
+                label: _committing ? 'جارٍ الاستيراد…' : 'استيراد البيانات',
+                icon: Icons.cloud_upload_outlined,
+                loading: _committing,
+                onPressed: canCommit ? _onCommitPressed : null,
+              ),
+              if (validation.valid == 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    'زر الاستيراد معطّل لعدم وجود صفوف صالحة.',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -917,112 +936,120 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
   Widget _buildResultCard(BuildContext context, AppTokens tokens) {
     final result = _commitResult!;
     final upload = _upload!;
-    return AppCard(
-      key: const ValueKey('import-result-card'),
-      color: tokens.surfaceSubtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SectionHeader(
-            icon: Icons.task_alt,
-            title: '٥. نتيجة الاستيراد',
-          ),
-          const SizedBox(height: 10),
-          Text(
-            result.failed > 0
-                ? 'تمت عملية الاستيراد مع وجود صفوف متعذرة.'
-                : 'تم استيراد البيانات بنجاح.',
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ExcelCountCard(
-                key: const ValueKey('result-imported'),
-                label: 'إجمالي المستورد',
-                value: result.imported,
-                icon: Icons.check_circle_outline,
-                tone: ExcelTone.success,
-                valueKey: const ValueKey('result-imported-value'),
+    return RaqimFadePop(
+      key: ValueKey(
+        'import-result-pop-${result.imported}-${result.created}-'
+        '${result.updated}-${result.failed}',
+      ),
+      child: AppCard(
+        key: const ValueKey('import-result-card'),
+        color: tokens.surfaceSubtle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHeader(
+              icon: Icons.task_alt,
+              title: '٥. نتيجة الاستيراد',
+            ),
+            const SizedBox(height: 10),
+            Text(
+              result.failed > 0
+                  ? 'تمت عملية الاستيراد مع وجود صفوف متعذرة.'
+                  : 'تم استيراد البيانات بنجاح.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ExcelCountCard(
+                  key: const ValueKey('result-imported'),
+                  label: 'إجمالي المستورد',
+                  value: result.imported,
+                  icon: Icons.check_circle_outline,
+                  tone: ExcelTone.success,
+                  valueKey: const ValueKey('result-imported-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('result-created'),
+                  label: 'سجلات جديدة',
+                  value: result.created,
+                  icon: Icons.add_circle_outline,
+                  tone: ExcelTone.info,
+                  valueKey: const ValueKey('result-created-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('result-updated'),
+                  label: 'سجلات محدّثة',
+                  value: result.updated,
+                  icon: Icons.sync_outlined,
+                  tone: ExcelTone.warning,
+                  valueKey: const ValueKey('result-updated-value'),
+                ),
+                ExcelCountCard(
+                  key: const ValueKey('result-failed'),
+                  label: 'صفوف فاشلة',
+                  value: result.failed,
+                  icon: Icons.error_outline,
+                  tone: result.failed > 0
+                      ? ExcelTone.danger
+                      : ExcelTone.neutral,
+                  valueKey: const ValueKey('result-failed-value'),
+                ),
+              ],
+            ),
+            if (result.failed > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  'تعذر استيراد ${result.failed} صفًا. نزّل ملف الأخطاء لمعرفة التفاصيل.',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+                ),
               ),
-              ExcelCountCard(
-                key: const ValueKey('result-created'),
-                label: 'سجلات جديدة',
-                value: result.created,
-                icon: Icons.add_circle_outline,
-                tone: ExcelTone.info,
-                valueKey: const ValueKey('result-created-value'),
-              ),
-              ExcelCountCard(
-                key: const ValueKey('result-updated'),
-                label: 'سجلات محدّثة',
-                value: result.updated,
-                icon: Icons.sync_outlined,
-                tone: ExcelTone.warning,
-                valueKey: const ValueKey('result-updated-value'),
-              ),
-              ExcelCountCard(
-                key: const ValueKey('result-failed'),
-                label: 'صفوف فاشلة',
-                value: result.failed,
-                icon: Icons.error_outline,
-                tone: result.failed > 0 ? ExcelTone.danger : ExcelTone.neutral,
-                valueKey: const ValueKey('result-failed-value'),
+            if (_downloadErrorsError != null) ...[
+              const SizedBox(height: 10),
+              ExcelInlineError(
+                key: const ValueKey('import-errors-download-error'),
+                message: _downloadErrorsError!,
+                retryKey: const ValueKey('import-errors-download-retry'),
+                onRetry: _downloadingErrors ? null : _downloadErrors,
               ),
             ],
-          ),
-          if (result.failed > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                'تعذر استيراد ${result.failed} صفًا. نزّل ملف الأخطاء لمعرفة التفاصيل.',
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+            if (result.hasErrorsFile) ...[
+              const SizedBox(height: 12),
+              AppButton(
+                key: const ValueKey('import-download-errors'),
+                label: _downloadingErrors
+                    ? 'جارٍ تنزيل ملف الأخطاء…'
+                    : 'تنزيل ملف الأخطاء',
+                variant: AppButtonVariant.secondary,
+                icon: Icons.download_outlined,
+                loading: _downloadingErrors,
+                onPressed: _downloadingErrors ? null : _downloadErrors,
               ),
-            ),
-          if (_downloadErrorsError != null) ...[
-            const SizedBox(height: 10),
-            ExcelInlineError(
-              key: const ValueKey('import-errors-download-error'),
-              message: _downloadErrorsError!,
-              retryKey: const ValueKey('import-errors-download-retry'),
-              onRetry: _downloadingErrors ? null : _downloadErrors,
-            ),
-          ],
-          if (result.hasErrorsFile) ...[
+            ],
             const SizedBox(height: 12),
             AppButton(
-              key: const ValueKey('import-download-errors'),
-              label: _downloadingErrors
-                  ? 'جارٍ تنزيل ملف الأخطاء…'
-                  : 'تنزيل ملف الأخطاء',
+              key: const ValueKey('import-new'),
+              label: 'استيراد ملف آخر',
               variant: AppButtonVariant.secondary,
-              icon: Icons.download_outlined,
-              loading: _downloadingErrors,
-              onPressed: _downloadingErrors ? null : _downloadErrors,
+              icon: Icons.restart_alt,
+              onPressed: _committing ? null : _startOver,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'رقم عملية الاستيراد: #${upload.importId}',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
             ),
           ],
-          const SizedBox(height: 12),
-          AppButton(
-            key: const ValueKey('import-new'),
-            label: 'استيراد ملف آخر',
-            variant: AppButtonVariant.secondary,
-            icon: Icons.restart_alt,
-            onPressed: _committing ? null : _startOver,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'رقم عملية الاستيراد: #${upload.importId}',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1079,13 +1106,15 @@ class _UpdateConfirmDialog extends StatelessWidget {
             else
               for (final sample in samples)
                 Padding(
-                  key: ValueKey('update-confirm-sample-${sample.row}-${sample.id ?? 0}'),
+                  key: ValueKey(
+                    'update-confirm-sample-${sample.row}-${sample.id ?? 0}',
+                  ),
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Container(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: tokens.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                      shape: RaqimRadii.squircle(RaqimRadii.r2),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1138,9 +1167,7 @@ class _ErrorRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         border: Border(
-          bottom: BorderSide(
-            color: tokens.borderStructural.withValues(alpha: 0.6),
-          ),
+          bottom: BorderSide(color: tokens.borderStructural),
         ),
       ),
       child: Row(
@@ -1158,9 +1185,9 @@ class _ErrorRow extends StatelessWidget {
               children: [
                 Text(
                   excelFieldLabelAr(error.field),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1207,9 +1234,9 @@ class _UpdateSampleRow extends StatelessWidget {
               children: [
                 Text(
                   '${sample.label} · صف ${sample.row}',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
@@ -1234,7 +1261,13 @@ class _ImportStepBar extends StatelessWidget {
 
   final int current;
 
-  static const _steps = ['الكيان', 'القالب والملف', 'مطابقة الأعمدة', 'التحقق', 'النتيجة'];
+  static const _steps = [
+    'الكيان',
+    'القالب والملف',
+    'مطابقة الأعمدة',
+    'التحقق',
+    'النتيجة',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1275,16 +1308,19 @@ class _ImportStepBar extends StatelessWidget {
             for (var i = 0; i < _steps.length; i++) ...[
               if (i > 0) const SizedBox(width: 6),
               Expanded(
-                child: Container(
-                  key: ValueKey('wizard-step-${i + 1}'),
-                  height: 6,
-                  decoration: ShapeDecoration(
-                    color: i + 1 < step
-                        ? tokens.brand
-                        : (i + 1 == step
-                              ? tokens.info
-                              : tokens.borderStructural),
-                    shape: const StadiumBorder(),
+                child: RaqimGrow(
+                  index: i,
+                  child: Container(
+                    key: ValueKey('wizard-step-${i + 1}'),
+                    height: 6,
+                    decoration: ShapeDecoration(
+                      color: i + 1 < step
+                          ? tokens.brand
+                          : (i + 1 == step
+                                ? tokens.info
+                                : tokens.borderStructural),
+                      shape: const StadiumBorder(),
+                    ),
                   ),
                 ),
               ),

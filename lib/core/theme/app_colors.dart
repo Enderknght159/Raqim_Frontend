@@ -131,6 +131,23 @@ class AppColors {
     teal, // deep teal
   ];
 
+  // ── Semantic tokens (round 8) ───────────────────────────────────────────
+  static const Color scrimSheet = Color(0x8A000000);
+  static const Color scrimDialog = Color(0x80000000);
+  static const Color scrimSoft = Color(0x38000000);
+  static const Color dangerOutlineBorder = Color(0xFFE2A999);
+  static const Color dangerSurface = Color(0xFFFFFBF9);
+  static const Color starGold = Color(0xFFF0CF92);
+  static const Color greenLight = Color(0xFFE1F5ED);
+  static const Color neutralFill = Color(0xFFEEF1F0);
+  static const Color softBlue = Color(0xFFBFE1EF);
+  static const Color accentViolet = Color(0xFF7C3AED);
+  static const Color controlOff = Color(0xFFC9DAD5);
+  static const Color growTrack = Color(0xFFE3F0EB);
+  static const Color brandFlash = Color(0xFF7FE3BE);
+  static const Color sessionSurface = Color(0xFFF3FAF7);
+  static const Color sessionOutline = Color(0xFFB7E3D2);
+
   // ── Backward-compatible aliases (older widgets) ─────────────────────────
   static const Color emerald = brand;
   static const Color emeraldDark = brandPressed;

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../domain/admin_models.dart';
@@ -74,19 +75,22 @@ class _StudentPickerFieldState extends State<StudentPickerField> {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final selected = widget.selected;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r3,
+      side: BorderSide(color: tokens.borderStructural),
+    );
     return Row(
       children: [
         Expanded(
           child: InkWell(
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
+            customBorder: shape,
             onTap: _open,
             child: Container(
               constraints: const BoxConstraints(minHeight: 56),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: tokens.surfaceSubtle,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                border: Border.all(color: tokens.borderStructural),
+                shape: shape,
               ),
               child: Row(
                 children: [
@@ -102,10 +106,11 @@ class _StudentPickerFieldState extends State<StudentPickerField> {
                       backgroundColor: tokens.brandTint,
                       child: Text(
                         selected.name.characters.first,
-                        style: TextStyle(
-                          color: tokens.brandText,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(
+                              color: tokens.brandText,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -298,7 +303,7 @@ class _StudentPickerSheetState extends State<_StudentPickerSheet> {
             backgroundColor: tokens.brandTint,
             child: Text(
               student.name.characters.first,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tokens.brandText,
                 fontWeight: FontWeight.w800,
               ),

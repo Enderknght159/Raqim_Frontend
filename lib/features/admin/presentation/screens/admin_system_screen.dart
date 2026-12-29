@@ -7,6 +7,7 @@ import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/icon_tile.dart';
@@ -18,6 +19,7 @@ import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../../excel/domain/excel_access.dart';
 import '../../../excel/domain/excel_labels.dart' show excelScreenTitle;
@@ -137,14 +139,15 @@ class AdminSystemScreen extends StatelessWidget {
     final avatarLetter = rawName.isEmpty
         ? (isAdmin ? 'ع' : 'س')
         : rawName.characters.first;
-    final roleLabel = isAdmin ? 'المدير' : 'المشرفة';
+    final roleLabel = isAdmin ? 'المدير' : 'المشرف';
     final compact = ResponsiveScope.of(context).isCompact;
 
     return RaqimCoverScaffold(
-      coverHeight: 260,
+      coverHeight: 308,
       backdrop: RaqimBackdropVariant.green,
       title: 'النظام',
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.bell,
           dot: true,
@@ -189,12 +192,14 @@ class AdminSystemScreen extends StatelessWidget {
   }
 }
 
-/// Cover content for `s1-system`: kicker, title, role-aware subtitle, the two
-/// capability chips and the `clipboard` character.
+/// Cover content for `s1-system`: title, one role-aware meta line and the
+/// `clipboard` character (130 px at the starts side, text reserves its lane).
 class _SystemCover extends StatelessWidget {
   const _SystemCover({required this.roleLabel});
 
   final String roleLabel;
+
+  static const double _charWidth = 130;
 
   @override
   Widget build(BuildContext context) {
@@ -206,38 +211,17 @@ class _SystemCover extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverHello(
-                    kicker: 'الأدوات والإدارة',
-                    kickerIcon: RaqimIcons.sliders,
-                    title: 'النظام',
-                    subtitle:
-                        'كل أدوات التشغيل والرقابة في مكان واحد — البطاقات '
-                        'تُفلتر حسب صلاحيات $roleLabel.',
-                  ),
-                  const RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.shieldCheck,
-                        label: 'Deny by default',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.audit,
-                        label: 'كل كتابة مُدقّقة',
-                      ),
-                    ],
-                  ),
-                ],
+              child: RaqimCoverHello(
+                title: 'النظام',
+                subtitle: 'البطاقات تُفلتر حسب صلاحيات $roleLabel',
+                endReserve: _charWidth,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.clipboard,
-          width: 108,
+          width: _charWidth,
           bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
@@ -378,18 +362,24 @@ class _HubCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final shape = RaqimRadii.squircle(
-      RaqimRadii.xl,
+      RaqimRadii.r5,
       side: BorderSide(color: tokens.borderStructural, width: 1.5),
     );
     final badge = tool.badge;
-    return Material(
-      color: tokens.surfaceCard,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => context.push(tool.path),
-        customBorder: shape,
-        child: ConstrainedBox(
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: tokens.surfaceCard,
+        shape: shape,
+        shadows: RaqimShadows.card,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => context.push(tool.path),
+          customBorder: shape,
+          child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 148),
           child: Padding(
             padding: const EdgeInsets.all(11),
@@ -403,7 +393,6 @@ class _HubCard extends StatelessWidget {
                       color: tool.color,
                       size: 42,
                       iconSize: 21,
-                      borderRadius: 16,
                     ),
                     const Spacer(),
                     const RaqimIcon(
@@ -460,6 +449,7 @@ class _HubCard extends StatelessWidget {
                   ),
               ],
             ),
+          ),
           ),
         ),
       ),

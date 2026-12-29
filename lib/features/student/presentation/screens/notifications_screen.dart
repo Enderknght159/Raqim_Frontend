@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -48,7 +48,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Widget _framed(Widget sheetSliver) {
     return RaqimCoverScaffold(
-      coverHeight: 220,
+      coverHeight: 260,
       backdrop: RaqimBackdropVariant.deep,
       title: 'الإشعارات',
       // Pushed detail route: keep an explicit way back like the old AppBar.
@@ -96,17 +96,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ),
           );
         }
+        final indexOf = Map<StudentNotification, int>.identity();
+        for (var i = 0; i < items.length; i++) {
+          indexOf[items[i]] = i;
+        }
         return _framed(
           SliverToBoxAdapter(
-            child: RaqimReveal(
-              index: 0,
-              child: DateGroupedList<StudentNotification>(
-                items: items,
-                dateOf: (n) => n.when,
-                horizontalPadding: 0,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemBuilder: (context, n) => _NotificationRow(notification: n),
+            child: DateGroupedList<StudentNotification>(
+              items: items,
+              dateOf: (n) => n.when,
+              horizontalPadding: 0,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemBuilder: (context, n) => RaqimReveal(
+                index: indexOf[n] ?? 0,
+                child: _NotificationRow(notification: n),
               ),
             ),
           ),
@@ -143,15 +147,11 @@ class _NotificationsCover extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
-        child: Column(
+        child: const Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            RaqimCoverBadge(iconName: RaqimIcons.bell, label: 'مركز النشاط'),
-            SizedBox(height: 8),
+          children: [
             RaqimCoverTitle(text: 'الإشعارات', large: true, maxLines: 1),
-            SizedBox(height: 3),
-            RaqimCoverSub(text: 'كل ما جدّ على دوراتك وحلقاتك.', maxLines: 2),
           ],
         ),
       ),
@@ -197,7 +197,7 @@ class _NotificationRow extends StatelessWidget {
         color: color,
         size: 40,
         iconSize: 20,
-        borderRadius: 14,
+        borderRadius: RaqimRadii.r1,
       ),
       title: notification.title,
       subtitle: notification.body,

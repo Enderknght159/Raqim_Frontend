@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/raqim_contrast.dart';
 import '../theme/raqim_radii.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_icon.dart';
@@ -8,8 +9,9 @@ import 'raqim_icon.dart';
 /// Tone of an [AppChip]. `solid` is the deep-green fill with white content.
 enum ChipTone { neutral, green, teal, amber, danger, solid }
 
-/// A small rounded chip with optional icon and tone: squircle radius 14,
-/// min-height 36, single-line label. Tints carry dark-hue content; no alpha.
+/// A small rounded chip with optional icon and tone: identity squircle
+/// radius [RaqimRadii.r1] (16.8), min-height 36, single-line label, flat
+/// (no shadow). Tints carry dark-hue content; no alpha.
 class AppChip extends StatelessWidget {
   const AppChip({
     super.key,
@@ -36,7 +38,7 @@ class AppChip extends StatelessWidget {
     final (bg, fg) = _pair(resolved);
     final highlighted = selected && resolved == ChipTone.green;
     final shape = RaqimRadii.squircle(
-      RaqimRadii.sm,
+      RaqimRadii.r1,
       side: highlighted
           ? const BorderSide(color: AppColors.brandBorder, width: 1.2)
           : BorderSide.none,
@@ -129,7 +131,7 @@ class AppChip extends StatelessWidget {
       case ChipTone.danger:
         return (AppColors.dangerTint, AppColors.danger);
       case ChipTone.solid:
-        return (AppColors.greenDeep, Colors.white);
+        return (RaqimSurface.greenDeep.fill, RaqimSurface.greenDeep.on);
     }
   }
 }

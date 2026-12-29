@@ -12,6 +12,24 @@
 5. الشاشات الكبيرة (الإدارة) تُرحَّل بالتوازي كغيرها.
 6. **النص أولى من الحذف**: إذا أمكن التوفيق بين نص البروتوتايب والمنطق نُفِّذ النص؛ الحذف فقط عند تعذر المنطق النهائي.
 
+### قرارات الجولة 8 (2026-12-28 — تجاوز المالك)
+
+7. **الظل الخفيف يعود للهوية**: `RaqimShadows` (`lib/core/theme/raqim_shadows.dart`) هو تحويل حرفي لـ `../ui-lab/calm.css` `[data-sh="soft"]` (`--sh-card` … `--sh-dot`). **إلزامي** على البطاقات والصفوف والإحصاءات والأوراق والدوك + العنصر النشط فيه وزر CTA الأساسي (والتذكرة/الملصق/الجرس/الشعار/النقطة حيث وُجدت). **يُمنع** أي `BoxShadow` مكتوب يدويًا؛ **يُمنع** التوهّج (`glow`/`halo`) و`BackdropFilter` والتدرجات. **الزر العائم يبقى مسطّحًا بلا هالة** (`RaqimShadows.fab` غير مطبَّق على `RaqimFab`). الحدود/الخطوط الشعرية تبقى كما هي.
+8. **الـ squircle الأصلي إلزامي**: الشكل `RoundedSuperellipseBorder` عبر `RaqimRadii.squircle(r)` / `squircleTop(r)` بمقياس الهوية `r1..r8`:
+   `r1 16.8` شرائح/شارات/عدّادات/أيقونات داخلية · `r2 22.4` أزرار صغيرة/حقول مصغّرة · `r3 25.2` حقول وأزرار أساسية · `r4 28` بلاطات أيقونات/بطاقات إحصاء · `r5 33.6` صفوف/بطاقات/ملاحظات · `r6 36.4` بطاقات دورات/تذاكر · `r7 39.2` دوك/قوائم/حوارات/ورقات منبثقة · `r8 56` **أعلى الورقة السفلية فقط** (`squircleTop(r8)`).
+   الاستثناء الموثَّق: حقول الإدخال تبقى `OutlineInputBorder` (لا يقبل `RoundedSuperellipseBorder`) بنصف قطر `r3`. المقياس القديم `xs..hero` ممنوع في `lib` (يبقى aliases توافق فقط داخل `raqim_radii.dart`) ولا يُستخدم للأسطح الجديدة؛ `pill`/الكبسولات/الحبوب معفاة (وكذلك أطراف أشرطة `progress_bar`/`raqim_fab`/`raqim_scan_line`/`metric_charts`).
+9. **سياسة مقاس الغلاف الجديدة**: ارتفاع الغلاف `even(round(oldBase × 1.185))` محصورًا **[260, 324]** (الترحيب 560، الكشك 0)؛ الشخصيات +20% (سقف 148 للمحتوى و182 للترحيب)؛ محتوى الغلاف = **العنوان + سطر meta واحد فقط** (يُزال kicker/الشارة/الرقائق/المقاييس من الأغلفة الجديدة؛ المكوّنات تبقى في المكتبة).
+10. **تبديل الوضع والأدوار**: `AppMode { student, supervisor, teacher }` بعلامات `الطالب / المشرف / المدرس`، `ModeSwitcher` فعّال في شريط الشاشات الجذرية، حرّاس `surfaceRedirect` و`landingPathForActiveMode`، وعزل قدرات المعلم عن واجهة الإدارة (`capabilitiesForMode(teacher: false)`، `activeModeOf`، `capability isolation`).
+11. **الالتزام الحركي الكامل**: كل الشاشات تستخدم ثوابت `RaqimMotion` المسمّاة ومكوّنات `RaqimFadePop`/`RaqimShake`/`RaqimSlidingTabs`/`RaqimScanLine`/`showRaqimSheet`/`showRaqimDialog`، وتُحترم `reduced` و`ambient` (انظر `docs/MOTION.md`).
+12. **قائمة استثناءات فرض الهوية (نهائية بعد تدقيق الهوية P0/P1)** — ما عداها مخالفة:
+    - **`Color(0x...)` الخام** مسموح فقط في: ملفات رموز الثيم (`app_colors`، `app_theme`، `raqim_shadows`، `raqim_contrast`، `raqim_radii`، `raqim_type`)، ولوحة الكشك `lib/features/admin/presentation/screens/kiosk_palette.dart` (رموز صلبة مسبقة المزج موثّقة المصدر)، وملفات نظام الغلاف (`raqim_backdrop`، `raqim_cover`، `raqim_cover_scaffold`، `raqim_cover_character`، `mode_switcher`)، واستثناء شفافية الأبيض في الإقلاع `splash_screen.dart`، ومولّد PDF الباركود `barcode_pdf_builder.dart` (PDF فقط).
+    - **`Colors.*` الخام** ممنوع في ودجات الميزات إلا `Colors.transparent` المحايد؛ المحتوى الأبيض على الأسطح الصلبة عبر `RaqimSurface.*.on` (`fill`/`on`)، والأسطح عبر `AppColors.*`/الرموز المسمّاة. `Colors.*` الخام يبقى محصورًا في ملفات الثيم/الغلاف/الإقلاع.
+    - **`withValues(alpha:)`/`withOpacity(`** مسموح فقط في: حواجز `adaptive_sheet`، وملفات الغلاف/الخلفية/الإطار (`raqim_backdrop`، `raqim_cover`، `raqim_cover_scaffold`)، والإقلاع `splash_screen.dart`، ورسّامي المخططات/الخطوط الشرارية/الكونفيتي (`metric_charts`، `sparkline`، `raqim_confetti`)؛ وكل شفافية في الميزات/الأنماط استُبدلت بلون صلب/رمز مسمّى (وللكشك رموز `KioskPalette` الصلبة مسبقة المزج).
+    - **`TextStyle(` الخام** مسموح فقط في `raqim_type.dart` ومولّد PDF؛ و**`fontSize:` الخام** ممنوع إلا استثناء `PointsValue` القديم/PDF (انظر `docs/TYPOGRAPHY.md`).
+    - **أسماء أنصاف الأقطار القديمة `xs..hero`** ممنوعة في `lib` (تبقى aliases توافق فقط داخل `raqim_radii.dart`)؛ الأسطح تستخدم `r1..r8`؛ `AdaptiveSheet` حواره `r7` (39.2) وورقته السفلية `squircleTop(r8)` (56)؛ حقول الإدخال تحتفظ باستثناء `OutlineInputBorder` الموثّق؛ والكبسولات/الحبوب/أطراف الأشرطة (`progress_bar`، `raqim_fab`، `raqim_scan_line`، وغطاء شريط `metric_charts`) معفاة.
+    - **البطاقات العلوية المكتوبة يدويًا** تحمل الآن `RaqimShadows.card`: `_HubCard` (admin_system)، `_RequestCard` (change_requests)، بطاقات طابور واتساب الثلاث (`_ProgressCard`/`_QueueCard`/`_DoneRecipientsCard`)، `_paperCard` (quran)، `_PaCard`/`_QueueRow` (الكشك)، `_identityCard` (login)؛ اللوحات/البلاطات الداخلية تبقى مسطّحة، والـ FAB يبقى مسطّحًا.
+    - **رموز `AppColors` الدلالية الجديدة (الجولة 8):** `scrimSheet`، `scrimDialog`، `dangerOutlineBorder`، `dangerSurface`، `starGold`، `greenLight`، `neutralFill`، `softBlue`، `accentViolet`، `controlOff`، `growTrack`، `brandFlash`، `scrimSoft`، `sessionSurface`، `sessionOutline` (مع رموز `KioskPalette` للكشك). استخدمها بدل الخام/الشفافية؛ التفاصيل في `docs/CONTRAST.md` §6.
+
 ## 1) تشريح شاشة البروتوتايب (الترتيب والطبقات)
 
 ```html
@@ -52,7 +70,9 @@
   - `ink`: الخلفية `#004C69` (`--teal`)، b1 = `#0A5C7C`، b2 = `rgba(0,165,114,.38)`، b5 إطار `rgba(255,255,255,.07)`.
 
 ### 2.2 الغلاف `.pa-cover` / `.pa-cover-inner`
-- ارتفاع الغلاف: `--cover-h` (سمة `meta.coverH` أو `view.coverH`، الافتراضي 220، والشائع 252 و270).
+- ارتفاع الغلاف: `--cover-h` (سمة `meta.coverH` أو `view.coverH`). في التطبيق: افتراضي `RaqimCoverScaffold.coverHeight` = **260** (وافتراضي `RaqimBackdrop.coverHeight` = **298** = 260 + 38 تقريبًا لهندسة الدوائر). القيم القديمة 220/252/270 مرفوعة إلى سياسة الجولة 8:
+  - **معادلة السياسة لكل شاشة**: `height = even(round(oldBase × 1.185))` محصورًا في **[260, 324]**؛ الترحيب (a2) = **560**؛ الكشك (s8) = **0** (كامل الشاشة). تمرير القيمة نفسها إلى `RaqimBackdrop` عبر `coverHeight`.
+  - أمثلة منقولة: b1 298 · b2 320 · b3 284 · b4 308 · b5 308 · b6 306 · b7 298 · b8 260 · c1/c3 306 · c2 270 · c4 292 · a2 560 · تركيب الشاشات يمرّر القيمة المحسوبة فعلًا.
 - الداخلي: `height:100%; padding: 94px 18px 30px; color:#fff`.
   - في التطبيق: `94px` تشمل شريط الحالة الوهمي (20px) → **top = MediaQuery.padding.top + 74**، يسار/يمين 18، أسفل 30.
 - تحويل الغلاف مع التمرير: `translateY(sy * 0.16)` و`opacity = 1 - p * 1.08` حيث `p = clamp(sy / solidAt, 0, 1)` و`solidAt = max(56, coverH - 108)`.
@@ -63,23 +83,29 @@
 |---|---|---|
 | `.cv-badge` | h 30، padding 0 10 | خلفية `rgba(255,255,255,.16)`، إطار 1.5 `rgba(255,255,255,.25)`، радиус 999، نص 11 w800 أبيض، أيقونة 14، فجوة 5. `.amber`: خلفية `var(--sun)` بلا إطار ونص `var(--ink)`. |
 | `.cv-title` | نص 22 w800 | سطر 1.32، أبيض (يوجد استخدام inline 24px). |
-| `.cv-sub` | نص 12.5 w500 | سطر 1.65، `rgba(255,255,255,.88)`، margin-top 3. |
-| `.cv-hello small` | 11.5 w700 | `rgba(255,255,255,.82)`، سطر 1.4، أيقونة 14، فجوة 5. |
-| `.cv-hello h1` | 25 w800 | سطر 1.3، أبيض، margin-top 2. الاسم المميز بلون `var(--sun)` (`AppColors.sun`). |
+| `.cv-sub` | نص 12.5 w500 | سطر 1.65، `rgba(255,255,255,.88)`، margin-top 3، **`maxLines: 2`** (ellipsis). |
+| `.cv-hello small` | 11.5 w700 | `rgba(255,255,255,.82)`، سطر 1.4، أيقونة 14، فجوة 5، `maxLines: 1`. |
+| `.cv-hello h1` | 25 w800 | سطر 1.3، أبيض، margin-top 2، `maxLines: 3`. الاسم المميز بلون `var(--sun)` (`AppColors.sun`). |
 | `.cv-hello p` | 12.5 w500 | `rgba(255,255,255,.88)`، سطر 1.6، margin-top 3، `max-width: 30ch` (~220px). |
 | `.cv-chips` | Wrap | فجوة 6، margin-top 10. |
 | `.cv-chip` | h 30، padding 0 10 | خلفية `rgba(255,255,255,.15)`، радиус 999، نص 11 w800 أبيض، أيقونة 13. |
 | `.cv-card` | padding 11 12 | خلفية `rgba(255,255,255,.15)`، إطار 1.5 `rgba(255,255,255,.22)`، радиус 25.2، نص أبيض. |
 | `.cv-metrics` | flex، فجوة 8، mt 12 | `max-width: 68%`. |
 | `.cv-metric` | flex 1، padding 8 9 9 | خلفية `rgba(255,255,255,.16)`، радиус 22.4. الرقم 18 w800 LTR tabular؛ التسمية 10.5 w700 `rgba(255,255,255,.82)`. `.amber`: خلفية `var(--sun)` ونص `var(--ink)` والتسمية `rgba(14,46,58,.78)`. |
-| `.cv-char` | عرض 86 | `position:absolute; left: 8; bottom: 24; z:3`؛ `.sm` عرض 80؛ `.xs` عرض 72، bottom 26، left 10؛ `.right` right 8 (left:auto). |
+| `.cv-char` | عرض **104** | `position:absolute; left: 8; bottom: 30; z:3`؛ `.sm` عرض **96** bottom 30 left 8؛ `.xs` عرض **88**، bottom **32**، left 10؛ `.right` right 8 (left:auto). |
+
+> ملاحظة: `.cv-badge`, `.cv-chips`, `.cv-card`, `.cv-metrics` أعلاه **legacy**؛ لا تُستخدم في الأغلفة الجديدة (سياسة «عنوان + سطر meta واحد») لكن مكوّناتها تبقى عامة في `raqim_cover.dart` للتوافق.
 
 - **الشخصيات**: `RaqimPose` من `assets/character/*.svg`، بلا تلوين. الحركة: `.pa-char.bob` (طفو 3.8s على الحاوية + ميل 6.5s على الصورة)، `slow` يبطئ الميل إلى 8s فقط، `idle` ميل 6.5s فقط. النقر: نقزة `.82s` + ميل + فقاعة نص.
+  - **مقاسات الجولة 8**: +20% عن القديم (86/80/72 → **104/96/88**، والقمم 24/24/26 → **30/30/32**)؛ سقف **148** لأغلفة المحتوى و**182** للترحيب (مثل 158/182). يُمرَّر `width` صريحًا وغالبًا `bottom: 30` (32 لـ xs). `left` كما في البروتوتايب (8 أو 10 لـ xs؛ الترحيب `left: 2`).
+  - **حجز مسار الشخصية**: شخصية جهة البداية (يسار RTL) تشغل المسار الأيسر → مرّر عرضها إلى `RaqimCoverHello(endReserve: charWidth)`؛ شخصية `.right`/`atEnd` لا تحتاج حجزًا.
+  - **محتوى الغلاف الجديد**: العنوان + سطر meta واحد فقط ( العنوان قد يكون `Hello` مع `subtitle` أو `RaqimCoverTitle` + `RaqimCoverSub`)؛ لا kicker ولا badge ولا chips ولا metrics ولا أسطر فرعية إضافية.
 - `.cv-logo`: ارتفاع 40 (شعار أبيض، `RaqimLogo` إن وُجد).
 
 ### 2.4 الورقة `.pa-sheet`
 - `margin-top: -24px` (تطفو فوق الغلاف)، خلفية `var(--bg)` = `AppColors.surfacePage` (#F8F6F0).
-- الحواف العلوية: `border-radius: 39.2px 39.2px 0 0` (squircle 39.2).
+- الحواف العلوية: `border-radius: 39.2px 39.2px 0 0` (`RoundedSuperellipseBorder` أعلى فقط، `RaqimRadii.r7` = 39.2؛ وهذا شكل ورقة `RaqimCoverScaffold`؛ الورقة السفلية في `app_theme` و`AdaptiveSheet` تستخدم `squircleTop(RaqimRadii.r8)` = 56، وحوار `AdaptiveSheet` مركزي `r7` = 39.2).
+- الظل: `RaqimShadows.sheet` (`--sh-sheet`: `0x80023626`, `(0,-10)`, blur 16.5, spread -22) على `ShapeDecoration` الخاص بشرائح الورقة/الورقة المنبثقة؛ الظل العلوي يظهر فوق الغلاف ولا يُقصّ.
 - الحشوة: `12px 16px 118px` (مع دوك أو FAB)، أو أسفل 44 إن لا دوك ولا FAB، و`.flush` أسفل 40. أضف `MediaQuery.padding.bottom` عند الحاجة.
 - `.pa-grip`: 42×5، radius 999، لون `var(--line3)` (#CBE0D8)، `margin: 2px auto 14px`.
 - `min-height: 380px` للمحتوى.
@@ -139,7 +165,7 @@ class RaqimBackdrop extends StatelessWidget {
   const RaqimBackdrop({
     super.key,
     this.variant = RaqimBackdropVariant.green,
-    this.coverHeight = 252,
+    this.coverHeight = 298,
     this.scrollOffset = 0,
   });
   final RaqimBackdropVariant variant;
@@ -160,7 +186,9 @@ class RaqimCoverBody extends StatelessWidget { // غلاف المحتوى: حش�
   final List<Widget> children; final CrossAxisAlignment crossAxisAlignment; final EdgeInsetsGeometry? padding;
 }
 class RaqimCoverHello extends StatelessWidget {
-  const RaqimCoverHello({super.key, required this.title, this.highlight, this.subtitle, this.kicker, this.kickerIcon});
+  const RaqimCoverHello({super.key, required this.title, this.highlight, this.subtitle, this.kicker, this.kickerIcon, this.endReserve = 0});
+  // endReserve: عرض مسار الشخصية على جهة النهاية (يسار RTL) لتفادي تراكب النص معها.
+  // العنوان maxLines 3، subtitle (meta) maxLines 2، kicker maxLines 1 — كلها ellipsis.
 }
 class RaqimCoverBadge extends StatelessWidget {
   const RaqimCoverBadge({super.key, required this.label, this.iconName, this.amber = false});
@@ -175,7 +203,7 @@ class RaqimCoverTitle extends StatelessWidget {
   const RaqimCoverTitle({super.key, required this.text, this.large = false, this.maxLines = 3});
 }
 class RaqimCoverSub extends StatelessWidget {
-  const RaqimCoverSub({super.key, required this.text, this.ltr = false, this.maxLines = 3});
+  const RaqimCoverSub({super.key, required this.text, this.ltr = false, this.maxLines = 2});
 }
 class RaqimCoverCard extends StatelessWidget {
   const RaqimCoverCard({super.key, required this.child, this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 11)});
@@ -195,7 +223,7 @@ class RaqimCoverMetric extends StatelessWidget {
 class RaqimCoverScaffold extends StatefulWidget {
   const RaqimCoverScaffold({
     super.key,
-    this.coverHeight = 220,
+    this.coverHeight = 260,
     this.backdrop = RaqimBackdropVariant.green,
     this.title = '',
     this.subtitle,
@@ -219,9 +247,9 @@ class RaqimCoverScaffold extends StatefulWidget {
 ```
 - يبني `Scaffold` داخليًا (للـ keyboard insets والـ directionality) وخلفيته `background`، والجسم `Stack`:
   1. `Positioned.fill(child: IgnorePointer(child: RaqimBackdrop(variant:, coverHeight:, scrollOffset: sy)))`.
-  2. `CustomScrollView` (مع `RefreshIndicator` إن وُجد `onRefresh`) يحتوي: غلافًا بارتفاع `coverHeight` (مع تجاوز 24px تحت الورقة: `SizedBox(height: coverHeight - 24)` + `OverflowBox` بارتفاع `coverHeight` + `Transform.translate(y: sy*0.16)` + `Opacity(1 - p*1.08)` حول `cover`) ثم `DecoratedSliver` بخلفية الورقة وحوافها العلوية 39.2 وحشوتها + grip + `slivers`.
+  2. `CustomScrollView` (مع `RefreshIndicator` إن وُجد `onRefresh`) يحتوي: غلافًا بارتفاع `coverHeight` (مع تجاوز 24px تحت الورقة: `SizedBox(height: coverHeight - 24)` + `OverflowBox` بارتفاع `coverHeight` + `Transform.translate(y: sy*0.16)` + `Opacity(1 - p*1.08)` حول `cover`) ثم `DecoratedSliver` بخلفية الورقة (`ShapeDecoration`، أعلى `RoundedSuperellipseBorder` 39.2، وظل `RaqimShadows.sheet`) وحشوتها + grip + `slivers`.
   3. شريط علوي عائم (overlay، `SafeArea(top: true)` + padding 5/12/8) مع `RaqimCoverBarState` (InheritedWidget) و`RaqimBarButton` / `RaqimBarAvatar` / `RaqimBarPill`.
-  4. `bottomBar` في الأسفل (بدخول dockIn وإخفاء عند النزول) و`floatingActionButton` (`right: 14, bottom: 86`، بدخول fabIn وإخفاء عند النزول).
+  4. `bottomBar` في الأسفل (بدخول dockIn وإخفاء عند النزول) و`floatingActionButton` (`right: 14, bottom: 86 + MediaQuery.paddingOf(context).bottom`، بدخول fabIn وإخفاء عند النزول). إضافة الـ bottom inset تمنع تراكب الـ FAB مع الدوك عند inset 24 (فجوة 22px).
 - `showBack`: زر رجوع `.ab-btn` يستدعي `onBack ?? () => Navigator.of(context).maybePop()`؛ العنوان يظهر دائمًا (`always`).
 - بدون `showBack`: العنوان يظهر عند `is-solid` فقط ما لم يكن `barAlways`.
 - حالات `is-solid` تتلاشى خلال 280ms (ألوان الشريط والأزرار).
@@ -244,25 +272,34 @@ class RaqimBarPill extends StatelessWidget { // .ab-pill
 - الحركة: عند `RaqimMotion.reduced(context)` تُلغى انتقالات الدخول (تظهر العناصر فورًا بلا Ticker)؛ تحويلات التمرير تبقى.
 - اختبارات إلزامية: الارتفاع، الورقة، الـ grip، ظهور العنوان/الـ solid عند السحب، زر الرجوع، إخفاء الدوك/FAB عند النزول وظهورهما عند الصعود، تقليل الحركة، 320px + 1.3 بلا overflow.
 
-### 3.4 `lib/core/widgets/raqim_reveal.dart` + `raqim_count_up.dart` + `raqim_grow.dart`
+### 3.4 `lib/core/widgets/raqim_reveal.dart` + `raqim_count_up.dart` + `raqim_grow.dart` + `raqim_feedback.dart`
 ```dart
 class RaqimReveal extends StatefulWidget { // data-reveal
   const RaqimReveal({super.key, required this.child, this.index = 0, this.delay, this.play = true});
   final Widget child; final int index; final Duration? delay; final bool play;
 }
 class RaqimCountUp extends StatefulWidget { // data-count
-  const RaqimCountUp({super.key, required this.value, this.prefix = '', this.suffix = '', this.decimals = 0, this.duration = const Duration(milliseconds: 900), this.delay = Duration.zero, this.style, this.textAlign, this.textDirection = TextDirection.ltr});
+  const RaqimCountUp({super.key, required this.value, this.prefix = '', this.suffix = '', this.decimals = 0, this.duration = RaqimMotion.countUp, this.delay = Duration.zero, this.style, this.textAlign, this.textDirection = TextDirection.ltr, this.countOnce = false});
   final num value; final String prefix; final String suffix; final int decimals;
-  final Duration duration; final Duration delay; final TextStyle? style; final TextAlign? textAlign; final TextDirection? textDirection;
+  final Duration duration; final Duration delay; final TextStyle? style; final TextAlign? textAlign; final TextDirection? textDirection; final bool countOnce;
 }
 class RaqimGrow extends StatefulWidget { // data-grow
-  const RaqimGrow({super.key, required this.child, this.value = 1.0, this.delay = const Duration(milliseconds: 100), this.duration = const Duration(milliseconds: 780)});
-  final Widget child; final double value; final Duration delay; final Duration duration;
+  const RaqimGrow({super.key, required this.child, this.value = 1.0, this.delay, this.index = 0, this.duration = RaqimMotion.grow});
+  final Widget child; final double value; final Duration? delay; final int index; final Duration duration;
+}
+// RaqimFeedback (lib/core/widgets/raqim_feedback.dart):
+class RaqimFadePop extends StatefulWidget { // دخول صغير: opacity 0→1 + scale .9→1 + translateY 8→0
+  const RaqimFadePop({super.key, required this.child, this.delay = Duration.zero, this.duration = RaqimMotion.fadePop, this.alignment = Alignment.center, this.fromScale = 0.9, this.rise = 8});
+}
+class RaqimShake extends StatefulWidget { // اهتزاز تحقق: 0,-6,5,-4,3,0
+  const RaqimShake({super.key, required this.child, this.trigger, this.amplitude = 6, this.enabled = true});
 }
 ```
-- `RaqimReveal`: تأخير = `delay ?? min(index,5) * 42ms`؛ opacity 500ms `RaqimMotion.out`؛ transform 580ms `RaqimMotion.soft` من `translateY(16) scale(.988)`؛ يتجاهل الحركة عند reduced (يعرض الطفل فورًا).
-- `RaqimCountUp`: يبدأ من 0 ويعرض النهائي فورًا عند reduced؛ يُنسّق مثل `en-US` (فواصل آلاف، `decimals` منازل) بأرقام لاتينية؛ يستخدم `RaqimType.tabularFigures` عند غياب `style`.
-- `RaqimGrow`: `Transform.scale(alignment: AlignmentDirectional.centerStart, scaleX: t*value)`؛ عند reduced `scaleX: value`.
+- `RaqimReveal`: تأخير = `delay ?? min(index,5) * 42ms` (`RaqimMotion.stagger`)؛ opacity 500ms `RaqimMotion.out`؛ transform 580ms `RaqimMotion.soft` من `translateY(16) scale(.988)`؛ يتجاهل الحركة عند reduced (يعرض الطفل فورًا).
+- `RaqimCountUp`: يبدأ من 0 ويعرض النهائي فورًا عند reduced؛ يُنسّق مثل `en-US` (فواصل آلاف، `decimals` منازل) بأرقام لاتينية؛ يستخدم `RaqimType.tabularFigures` عند غياب `style`. `countOnce: true` يعدّ 0→أول قيمة مرة واحدة ثم تُثبَّت أي قيمة لاحقة فورًا (بلا إعادة عدّ ولا ticker) — لبطاقات الإحصاءات.
+- `RaqimGrow`: `Transform.scale(alignment: AlignmentDirectional.centerStart, scaleX: t*value)`؛ عند reduced `scaleX: value`. `delay == null` → `RaqimMotion.growDelay + index.clamp(0,8) * 30ms` (`kRaqimGrowStaggerStep`) للتأخير المتتابع.
+- `RaqimFadePop`: 450ms (`RaqimMotion.fadePop`) بمنحنى `spring` بمتحكم واحد يحتوي التأخير؛ عند reduced الإطار النهائي بلا ticker؛ لإعادة التشغيل مرّر `key` جديدًا (مثل `ValueKey('sel-${count}')`).
+- `RaqimShake`: 420ms (`RaqimMotion.shake`) عند تغيّر `trigger` (`!=`) بمفاتيح `0,-6,5,-4,3,0` ومقياس `amplitude/6`؛ أول بناء لا يهتز؛ عند reduced يُتخطّى بلا متحكم.
 
 ### 3.5 `lib/core/widgets/raqim_character.dart` + `raqim_cover_character.dart` + `raqim_confetti.dart`
 ```dart
@@ -270,21 +307,24 @@ enum RaqimCharacterMotion { none, sway, float, bob } // sway = idle؛ float = ط
 class RaqimCharacter extends StatefulWidget {
   const RaqimCharacter({super.key, required this.pose, this.size = 140, this.semanticLabel, this.motion = RaqimCharacterMotion.none, this.slow = false, this.say = const <String>[], this.onTap, this.hopOnAppear = false});
 }
-enum RaqimCoverCharSize { md, sm, xs } // 86 / 80 / 72
+enum RaqimCoverCharSize { md, sm, xs } // 104 / 96 / 88 (قمم 30 / 30 / 32؛ يسار 8 / 8 / 10)
 class RaqimCoverCharacter extends StatelessWidget { // Positioned جاهز داخل Stack الغلاف
   const RaqimCoverCharacter({super.key, required this.pose, this.size = RaqimCoverCharSize.md, this.atEnd = false, this.motion = RaqimCharacterMotion.bob, this.slow = false, this.say = const <String>[], this.semanticLabel, this.width, this.bottom, this.left, this.right, this.hopOnAppear = false});
 }
 class RaqimConfetti { static Future<void> show(BuildContext context, {double x = .5, double y = .42, int count = 26}); }
 ```
 - `RaqimCharacter` تبقى متوافقة: `motion: none` و`say` فارغة ⇒ نفس الشجرة السابقة (`SvgPicture` بعرض/ارتفاع `size`).
-- النقر (إن وُجد `say` أو `onTap`): نقزة 820ms spring + ميل + فقاعة (آخر نص بالتناوب) تظهر 1500ms ثم تختفي؛ بلا حركة عند reduced.
+- النقر (إن وُجد `say` أو `onTap`): نقزة 820ms spring (`RaqimMotion.hop`) + ميل + فقاعة (آخر نص بالتناوب من `say` مثل `kRaqimCharPhrases = ['بالتوفيق!', 'أحسنت!', 'استمر، أنت رائع', 'رقيم معك دائمًا']`) تظهر خلال 450ms `charPop` (شفافية 180ms) وتبقى 1500ms ثم تختفي؛ بلا حركة عند reduced. الحلقات الزخرفية (الطفو/الميل) تتطلب `RaqimMotion.ambient(context)` (اختبار: `debugAmbientInTests` / `RaqimCharacter.debugAmbientLoopsInTests`).
 - `hopOnAppear: true` (على `RaqimCharacter` أو `RaqimCoverCharacter`): نقزة 820ms spring **مرة واحدة** عند أول بناء (لأصناف البروتوتايب `hop` مثل `thumbs-up` في a4)؛ تنتهي وتستقر، وبلا Ticker عند reduced.
-- `RaqimCoverCharacter`: `Positioned(left/right, bottom, width)` وفق `cv-char`؛ العرض افتراضًا `86/80/72` (md/sm/xs) و`width` الاختياري يتجاوزه (مثل 158 في a2، 118/116/114/112/110/108/96/92/84 في أغلفة أخرى)، و`left`/`right`/`bottom` الاختيارية تتجاوز مواضع المكتبة (الافتراضي left 8/10، bottom 24/26)؛ يمرّر `semanticLabel` (وإلا زخرفي).
+- `RaqimCoverCharacter`: `Positioned(left/right, bottom, width)` وفق `cv-char`؛ العرض افتراضًا **`104/96/88`** (md/sm/xs) و`width` الاختياري يتجاوزه (مثل 158/182 في الترحيب، وقيم المحتوى +20% بسقف 148)، و`left`/`right`/`bottom` الاختيارية تتجاوز مواضع المكتبة (الافتراضي left 8/8/10، right 8، bottom **30/30/32**)؛ القيم الصريحة لا تُقصّ؛ يمرّر `semanticLabel` (وإلا زخرفي).
 - `RaqimConfetti.show`: يُدخل طبقة في `Overlay` الجذر (IgnorePointer)، يرسم الجسيمات بـ`CustomPainter` + `AnimationController` واحد ≤1400ms ثم يزيل نفسه؛ لا يفعل شيئًا عند reduced.
 
 ### 3.6 `lib/core/widgets/raqim_page_transitions.dart` + `lib/core/widgets/raqim_fab.dart` + `raqim_motion.dart`
 ```dart
-class RaqimPageTransitionsBuilder extends PageTransitionsBuilder { const RaqimPageTransitionsBuilder(); }
+enum RaqimPageTransitionMode { push, tab } // push = 500ms (page)، tab = 380ms (tab)
+class RaqimPageTransitionsBuilder extends PageTransitionsBuilder { const RaqimPageTransitionsBuilder({RaqimPageTransitionMode mode = RaqimPageTransitionMode.push}); }
+class RaqimTabTransitionsBuilder extends RaqimPageTransitionsBuilder { const RaqimTabTransitionsBuilder(); } // mode: tab
+RaqimPageTransitionsBuilder raqimPageTransitionsBuilderFor(RaqimPageTransitionMode mode);
 class RaqimTabEntrance extends StatefulWidget {
   const RaqimTabEntrance({super.key, required this.child});
 }
@@ -293,9 +333,12 @@ class RaqimFab extends StatefulWidget {
 }
 class RaqimFabAction { const RaqimFabAction({required this.label, required this.iconName, required this.onPressed}); }
 ```
-- `RaqimPageTransitionsBuilder`: دخول `translateX(-26) scale(.984) → none` + opacity 0→1، 500ms `RaqimMotion.soft` (عكسي بمنحنى in)؛ يُسجَّل لكل المنصات في `PageTransitionsTheme` داخل `lib/core/theme/app_theme.dart`.
-- `RaqimTabEntrance`: `translateY(14) scale(.988) → none` + opacity 0→1، 380ms soft عند أول بناء (لبوابات التبويب).
-- `RaqimFab`: 54×54 squircle 27، `AppColors.greenFab`، أيقونة بيضاء 24، بلا ظل/هالة؛ قائمة الإجراءات (إن وُجدت) pill بيضاء فوق الزر بفجوة 9 (نفس حركة البروتوتايب).
+- `enum RaqimPageTransitionMode { push, tab }` (`push` = `RaqimMotion.page` 500ms، `tab` = `RaqimMotion.tab` 380ms).
+- `RaqimPageTransitionsBuilder({mode = push})`: دخول push `translateX(-26) scale(.984) → none` + opacity 0→1، 500ms `RaqimMotion.soft` (عكسي بمنحنى in)؛ يُسجَّل لكل المنصات في `PageTransitionsTheme` داخل `lib/core/theme/app_theme.dart`.
+- `RaqimTabTransitionsBuilder`: دخول تبويب `translateY(14) scale(.988) → none` + opacity 0→1، 380ms soft (عكسي in)، يقوده `animation` الخاص بالمسار؛ `raqimPageTransitionsBuilderFor(mode)` يختار الباني.
+- `app_router.dart`: `_raqimPage(state, child, {mode})` يستخدم `CustomTransitionPage` بمدة الوضع؛ **13 جذر دوك** بتبويب 380ms (`/my-progress*`, `/teacher/{today,students,account}`, `/admin/{courses,students,content,system,account}`) وباقي المسارات push 500ms. قائمة مسارات التبويب في `test/raqim_route_duration_test.dart`.
+- `RaqimTabEntrance`: `translateY(14) scale(.988) → none` + opacity 0→1، 380ms `RaqimMotion.tab` عند أول بناء (لبوابات التبويب داخل الشاشة).
+- `RaqimFab`: 54×54 squircle 27، `AppColors.greenFab`، أيقونة بيضاء 24، **بلا ظل/هالة** (`RaqimShadows.fab` غير مطبَّق)؛ قائمة الإجراءات (إن وُجدت) pill بيضاء فوق الزر بفجوة 9 (نفس حركة البروتوتايب).
 - `RaqimMotion`: تصحيح `soft`, `spring`, `snap`, `inCurve` للقيم الحرفية أعلاه وتحديث `test/raqim_motion_test.dart` و`docs/MOTION.md`.
 
 ### 3.7 تكامل الشاشات الجذرية مع الهيكل (الطالب كنموذجًا)
@@ -304,29 +347,59 @@ class RaqimFabAction { const RaqimFabAction({required this.label, required this.
 ```dart
 final compact = ResponsiveScope.of(context).isCompact;
 RaqimCoverScaffold(
-  coverHeight: 252,                 // من البروتوتايب لكل شاشة
+  coverHeight: 298,                 // المعادلة: even(round(oldBase × 1.185)) clamp [260, 324]
   title: '...',
   actions: [
+    const ModeSwitcher(),           // أولًا دائمًا (يظهر فقط عند تعدد الأوضاع)
     RaqimBarButton(iconName: RaqimIcons.bell, dot: true, onTap: ...),
     RaqimBarAvatar(label: 'أ', onTap: ...),
   ],
   cover: Stack(children: [
-    RaqimCoverBody(children: [...]),
-    const RaqimCoverCharacter(pose: RaqimPose.readRug),
+    RaqimCoverHello(title: '...', subtitle: 'سطر meta واحد', endReserve: 148),
+    const RaqimCoverCharacter(pose: RaqimPose.readRug, width: 148, bottom: 30),
   ]),
   slivers: [SliverToBoxAdapter(child: ConnectivityBanner()), ...],
   bottomBar: compact ? const StudentDock(selectedIndex: 0) : null,
 );
 ```
 - التبويبات ومساراتها في `lib/features/student/presentation/student_navigation.dart` (`studentTabs`، `studentDestinations`، `StudentDock`).
-- `bottomBar` يُوضع ملتصقًا بأسفل الشاشة (بلا حشوة من الإطار)؛ `RaqimDock` يوفّر حشوته الخاصة (12/10 + SafeArea).
+- `bottomBar` يُوضع ملتصقًا بأسفل الشاشة (بلا حشوة من الإطار)؛ `RaqimDock` يوفّر حشوته الخاصة (12/10 + SafeArea)، وظلّه `RaqimShadows.dock` والعنصر النشط `RaqimShadows.dockOn`، وحوافه `r7` والأيقونة الداخلية `r4`.
+- `ConnectivityBanner`: `gap = 12` ثابت داخل الفرع offline فقط (`Padding(bottom: gap)`)؛ عند الاتصال `SizedBox.shrink` فينهار الفراغ عبر `AnimatedSize` (لا فراغ محجوز ولا حاجة إلى `SizedBox(height:12)` عند الاستدعاء). الشكل `RaqimRadii.squircle(r1)` بإطار amber.
 - اختبار قياس الشريط السفلي: `test/raqim_cover_scaffold_test.dart`.
 
-## 4) قواعد الأداء
+### 3.8 مكوّنات الحركة والتفاعل (الجولة 8)
+
+```dart
+// lib/core/widgets/raqim_tabs.dart
+class RaqimTabSpec { const RaqimTabSpec({required this.key, required this.label, this.iconName, this.semanticsLabel}); }
+class RaqimSlidingTabs extends StatelessWidget {
+  const RaqimSlidingTabs({super.key, required List<RaqimTabSpec> tabs, required int selectedIndex, required ValueChanged<int> onChanged, bool expanded = true, bool dense = false, String? semanticsLabel, Color indicatorColor = AppColors.cta, Color backgroundColor = AppColors.soft, double gap = 2, EdgeInsets padding = const EdgeInsets.all(4)});
+  static const Duration indicatorMove = Duration(milliseconds: 460);
+  static const Duration indicatorWidth = Duration(milliseconds: 420);
+}
+// lib/core/widgets/raqim_scan_line.dart
+class RaqimScanLine extends StatefulWidget {
+  const RaqimScanLine({super.key, Color color = AppColors.brand, double lineHeight = 2.5, Duration duration = RaqimMotion.scan, bool active = true});
+}
+// lib/core/widgets/adaptive_sheet.dart
+Future<T?> showRaqimSheet<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true, Color barrierColor = AppColors.scrimSheet, String? barrierLabel, bool useRootNavigator = false});
+Future<T?> showRaqimDialog<T>({required BuildContext context, required WidgetBuilder builder, bool barrierDismissible = true, Color barrierColor = AppColors.scrimDialog, String? barrierLabel, bool useRootNavigator = true});
+Future<T?> showAppSheet<T>({ ... }); // توقيع قديم، يحوّل إلى showRaqimSheet/showRaqimDialog + RaqimShadows.sheet
+```
+- `RaqimSlidingTabs`: مسار `AppColors.soft` squircle `r3`، مؤشر `AppColors.cta` squircle `r2` يتحرك 460ms `spring` وعرضه 420ms `soft`؛ التبويب 38px (34 dense) بنص `buttonSm` + tabular أبيض على cta و`FittedBox(scaleDown)`؛ `key` يبقى على التبويب القابل للنقر (لذا `find.byKey(ValueKey('course-tab-x'))` يعمل)؛ عند reduced `Duration.zero`.
+- `RaqimScanLine`: يملأ صندوقه (`Positioned.fill`/`SizedBox`) بمسح علوي↔سفلي بمدى `RaqimMotion.scan` (2200ms) **فقط** إذا `active && RaqimMotion.ambient(context)`؛ وإلا خط ثابت في المنتصف بلا ticker (شاشة الكشك/ماسح الباركود).
+- `showRaqimSheet`: مسار ورقة سفلية (`squircleTop(RaqimRadii.r8)`، slide 106%→0 بـ `sheetIn` 560 `soft`، عكسي `sheetOut` 280 `inCurve`، خلفية معتمة `AppColors.scrimSheet` + `backdropIn` 300)؛ السحب للأسفل للإغلاق؛ النقر على الحاجز يغلق؛ عند reduced مدة صفر. الباني يملك السطح كاملًا؛ الورقة كاملة الارتفاع → `SizedBox.expand`.
+- `showRaqimDialog`: حوار مركزي `squircle(RaqimRadii.r7)`، تكبير .86→1 بـ `dialogIn` 460 `spring` + تلاشٍ `dialogFade` 220 (عكسي 220)، حاجز `AppColors.scrimDialog`؛ عند reduced فوري. أما `showAppSheet` التكيّفي (`AdaptiveSheet`) فيختار ورقة سفلية `squircleTop(r8)` على الضيق وحوارًا `r7` على العريض/الكثيف (`forceDialog`) مع `RaqimShadows.sheet` على السطحين.
+- كلاهما يحمل `RaqimShadows.sheet` على السطح الخارجي (`showAppSheet` و`RaqimCoverScaffold` أيضاً).
+- **تبديل الوضع**: `lib/shared/mode_switcher.dart` `const ModeSwitcher()` — حبة مقسّمة `الطالب / المشرف / المدرس` بارتفاع 34px (على نمط `.ab-pill`) تتبع `RaqimCoverBarState.solid`، مخفية عند `availableModes.length <= 1`، عرضها مُقيَّد بـ 40% من الشاشة + `FittedBox.scaleDown`؛ النقر ينقل إلى `profile.landingPathForMode(mode)` ثم `AuthCubit.switchMode(mode)`. (السطح يضبط الوضع عبر `surfaceRedirect`، والقدرات عبر `activeModeOf`/`canViewModuleInMode`؛ قدرات المعلم لا تتسرب لواجهة الإدارة).
+
+## 4) قواعد الأداء والهوية
+- **الظل الخفيف مسموح حصرًا عبر رموز `RaqimShadows`** على الأسطح المعتمدة: بطاقات/صفوف (`card`)، إحصاءات (`stat`)، تذاكر (`ticket`)، أوراق ونماذج (`sheet`)، دوك (`dock`/`dockOn`)، CTA أساسي (`cta`/`ctaSm`)، ملصق/جرس/شعار/نقطة (`sticker`/`bell`/`wordmark`/`dot`). **ممنوع** `BoxShadow` يدوي أو توهّج أو `BackdropFilter` (blur) أو تدرجات. الزر العائم مسطّح بلا هالة، واللوحات/البلاطات الداخلية مسطّحة. البطاقات العلوية المكتوبة يدويًا تحمل `RaqimShadows.card` (القائمة في §0-12).
+- الأشكال `RoundedSuperellipseBorder` عبر `RaqimRadii.squircle(rN)` / `squircleTop(rN)` بمقياس `r1..r8`؛ الاستثناء الموثَّق `OutlineInputBorder` للحقول بعرض `r3`، والكبسولات/الحبوب/أطراف الأشرطة معفاة. `RoundedRectangleBorder` ممنوع خارج الثيم، وأسماء `xs..hero` ممنوعة في `lib` (aliases في `raqim_radii.dart` فقط).
+- الألوان: لا `Color(0x...)`/`Colors.*`/`withValues(alpha:)`/`withOpacity(` خارج القائمة الحصرية في §0-12. استخدم `RaqimSurface.*.fill`/`on` للمحتوى على الأسطح الصلبة، و`AppColors`/رموز `KioskPalette` الصلبة مسبقة المزج بدل الطبقات الشفافة. لا `TextStyle(` خام خارج `raqim_type.dart`/PDF.
 - لا `setState` لكل إطار في الشاشات؛ استخدم `AnimatedBuilder`/`ValueListenableBuilder` حول أجزاء الغلاف/الخلفية فقط مع `child` مخزّن.
-- `RepaintBoundary` على الخلفية، ومكوّنات الحركة لا تشغّل Ticker عند `RaqimMotion.reduced`.
-- لا ظلال ولا تدرجات ولا `BackdropFilter`.
-- الشفافية مسموحة فقط داخل الخلفية (`.pa-bg`) ونصوص الغلاف/الشرائح البيضاء كما في البروتوتايب.
+- `RepaintBoundary` على الخلفية، ومكوّنات الحركة لا تشغّل Ticker عند `RaqimMotion.reduced`، ولا الحلقات الزخرفية إلا تحت `RaqimMotion.ambient(context)`.
+- الشفافية مسموحة فقط في القائمة الحصرية أعلاه: `.pa-bg` والغلاف/الشرائح البيضاء والإقلاع وحواجز `adaptive_sheet` ورسّامي المخططات/الشرارات/الكونفيتي؛ وكل ما عداها صلب (بما في ذلك محتوى الميزات وأغطية الإدارة/الطالب/المعلم التي استُبدلت شفافيتها برموز `.on`/`greenDeep` الصلبة).
 
 ## 5) تعريف الإنجاز لكل وحدة
 - `dart analyze` نظيف على الملفات المملوكة + اختباراتها.

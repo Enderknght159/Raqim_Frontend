@@ -33,7 +33,7 @@ class CourseCard extends StatelessWidget {
 
     return AppCard(
       onTap: () => context.push('/my-progress/courses/${course.id}'),
-      radius: 24,
+      radius: RaqimRadii.r6,
       padding: const EdgeInsets.all(14),
       color: AppColors.surfaceCard,
       borderColor: AppColors.borderStructural,
@@ -47,7 +47,7 @@ class CourseCard extends StatelessWidget {
                 color: isActive ? AppColors.greenDeep : AppColors.tealLight,
                 size: 46,
                 iconSize: 22,
-                borderRadius: 18,
+                borderRadius: RaqimRadii.r1,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -107,11 +107,13 @@ class CourseCard extends StatelessWidget {
                   ),
                   decoration: ShapeDecoration(
                     color: isActive ? AppColors.greenTint : AppColors.soft,
-                    shape: RaqimRadii.squircle(RaqimRadii.md),
+                    shape: RaqimRadii.squircle(RaqimRadii.r4),
                   ),
                   child: Row(
                     children: [
-                      Expanded(child: _PointsCell(points: overview.totalPoints)),
+                      Expanded(
+                        child: _PointsCell(points: overview.totalPoints),
+                      ),
                       const SizedBox(width: 10),
                       Expanded(child: _RankCell(rank: overview.rank)),
                     ],

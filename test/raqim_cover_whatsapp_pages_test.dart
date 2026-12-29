@@ -49,11 +49,15 @@ Widget _wrap(Widget child, {TextScaler? textScaler}) {
   );
 }
 
-void _expectD9Cover(WidgetTester tester, {required String title}) {
+void _expectD9Cover(
+  WidgetTester tester, {
+  required String title,
+  required String coverTitle,
+}) {
   final scaffold = tester.widget<RaqimCoverScaffold>(
     find.byType(RaqimCoverScaffold),
   );
-  expect(scaffold.coverHeight, 240);
+  expect(scaffold.coverHeight, 284);
   expect(scaffold.backdrop, RaqimBackdropVariant.deep);
   expect(scaffold.showBack, isTrue);
   expect(scaffold.title, title);
@@ -62,12 +66,13 @@ void _expectD9Cover(WidgetTester tester, {required String title}) {
   expect(find.byType(BackButton), findsNothing);
   expect(find.byTooltip('رجوع'), findsOneWidget);
 
-  expect(find.text('رسائل الجلسة والدورة'), findsOneWidget);
-  expect(find.text('مركز الرسائل'), findsOneWidget);
+  expect(find.text('رسائل الجلسة والدورة'), findsNothing);
+  expect(find.text(coverTitle), findsOneWidget);
   expect(
     find.text('جهّز الرسالة، راجع المستلمين، ثم أرسل يدويًا عبر واتساب.'),
-    findsOneWidget,
+    findsNothing,
   );
+  expect(find.text('إرسال يدوي عبر wa.me — لا إرسال تلقائي'), findsWidgets);
 
   final characters = tester
       .widgetList<RaqimCoverCharacter>(find.byType(RaqimCoverCharacter))
@@ -77,6 +82,8 @@ void _expectD9Cover(WidgetTester tester, {required String title}) {
   expect(characters.single.motion, RaqimCharacterMotion.bob);
   expect(characters.single.slow, isTrue);
   expect(characters.single.size, RaqimCoverCharSize.xs);
+  expect(characters.single.width, 100);
+  expect(characters.single.bottom, 32);
   expect(characters.single.semanticLabel, 'شخصية رقيم');
 }
 
@@ -94,7 +101,7 @@ void main() {
     await tester.pumpWidget(_wrap(const WhatsAppLogScreen()));
     await tester.pumpAndSettle();
 
-    _expectD9Cover(tester, title: 'سجل واتساب');
+    _expectD9Cover(tester, title: 'سجل واتساب', coverTitle: 'مركز الرسائل');
     expect(find.byTooltip('الطابور'), findsOneWidget);
     expect(find.byTooltip('مسح السجل'), findsOneWidget);
 
@@ -143,7 +150,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(RaqimCoverScaffold), findsOneWidget);
-    _expectD9Cover(tester, title: 'سجل واتساب');
+    _expectD9Cover(tester, title: 'سجل واتساب', coverTitle: 'مركز الرسائل');
     expect(find.text('السجل فارغ'), findsOneWidget);
     expect(find.text('ستظهر النتائج بعد الإرسال.'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -155,7 +162,11 @@ void main() {
     await tester.pumpWidget(_wrap(const WhatsAppSettingsScreen()));
     await tester.pumpAndSettle();
 
-    _expectD9Cover(tester, title: 'إعدادات واتساب');
+    _expectD9Cover(
+      tester,
+      title: 'إعدادات واتساب',
+      coverTitle: 'إعدادات الرسائل',
+    );
     expect(find.byTooltip('السجل'), findsOneWidget);
     expect(find.text('السجل'), findsOneWidget);
     expect(find.text('إعدادات واتساب'), findsOneWidget);

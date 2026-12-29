@@ -5,7 +5,7 @@ import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/raqim_motion.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -14,6 +14,7 @@ import '../../../../core/widgets/info_banner.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../data/mosque_application_repository.dart';
@@ -32,8 +33,9 @@ class ApplicationStatusQuery {
 }
 
 /// F2 — public «متابعة حالة الطلب» screen (`/application-status`), prototype
-/// `a5-status`: deep cover (228, back button, no dock), the query form in the
-/// sheet and the pending / approved / rejected result cards under it.
+/// `a5-status`: deep cover (270, back button, no dock, no character), the
+/// query form in the sheet (shakes on validation / query errors) and the
+/// pending / approved / rejected result cards fade-popping under it.
 class ApplicationStatusScreen extends StatefulWidget {
   const ApplicationStatusScreen({
     super.key,
@@ -72,6 +74,9 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
   String? _error;
   ApplicationStatus? _result;
 
+  /// Incremented on every validation / query failure to replay [RaqimShake].
+  int _errorTick = 0;
+
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
 
   @override
@@ -96,7 +101,10 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
   Future<void> _query() async {
     if (_querying) return;
     final valid = _formKey.currentState?.validate() ?? false;
-    if (!valid) return;
+    if (!valid) {
+      setState(() => _errorTick++);
+      return;
+    }
     FocusScope.of(context).unfocus();
     final applicationId = int.parse(_idController.text.trim());
     final email = _emailController.text.trim();
@@ -120,6 +128,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
         _querying = false;
         _result = null;
         _error = applicationStatusErrorMessage(e);
+        _errorTick++;
       });
     } catch (_) {
       if (!mounted) return;
@@ -127,6 +136,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
         _querying = false;
         _result = null;
         _error = 'تعذر جلب حالة الطلب، حاول مرة أخرى.';
+        _errorTick++;
       });
     }
   }
@@ -174,7 +184,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
   Widget build(BuildContext context) {
     final result = _result;
     return RaqimCoverScaffold(
-      coverHeight: 228,
+      coverHeight: 270,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       onBack: _goBack,
@@ -193,13 +203,16 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: InfoBanner(
-                key: const Key('status-error'),
-                message: _error!,
-                iconName: RaqimIcons.error,
-                color: AppColors.danger,
-                dismissible: false,
-                margin: EdgeInsets.zero,
+              child: RaqimShake(
+                trigger: _errorTick,
+                child: InfoBanner(
+                  key: const Key('status-error'),
+                  message: _error!,
+                  iconName: RaqimIcons.error,
+                  color: AppColors.danger,
+                  dismissible: false,
+                  margin: EdgeInsets.zero,
+                ),
               ),
             ),
           ),
@@ -207,7 +220,7 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: _PopIn(
+              child: RaqimFadePop(
                 key: ValueKey<String>('status-pop-${result.status}'),
                 child: _buildResult(result),
               ),
@@ -272,12 +285,15 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
             },
           ),
           const SizedBox(height: 12),
-          AppButton(
-            key: const Key('status-submit'),
-            label: 'استعلام',
-            iconName: RaqimIcons.search,
-            loading: _querying,
-            onPressed: _querying ? null : _query,
+          RaqimShake(
+            trigger: _errorTick,
+            child: AppButton(
+              key: const Key('status-submit'),
+              label: 'استعلام',
+              iconName: RaqimIcons.search,
+              loading: _querying,
+              onPressed: _querying ? null : _query,
+            ),
           ),
         ],
       ),
@@ -368,9 +384,9 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ResultHeader(
-                tile: const _ResultTile(
+                tile: _ResultTile(
                   color: AppColors.brand,
-                  iconColor: Colors.white,
+                  iconColor: RaqimSurface.green.on,
                   iconName: RaqimIcons.checkCircle,
                 ),
                 title: Text('تم اعتماد مسجدك', style: _ResultText.title),
@@ -509,25 +525,22 @@ class _ApplicationStatusScreenState extends State<ApplicationStatusScreen> {
   }
 }
 
-/// Cover content for `a5-status`: search badge, heading and subtitle (the
-/// prototype cover has no character).
+/// Cover content for `a5-status`: h1 heading + one meta line (the prototype
+/// cover has no character and no badge).
 class _StatusCover extends StatelessWidget {
   const _StatusCover();
 
   @override
   Widget build(BuildContext context) {
-    // Scroll guard: at 320 px / textScale 1.3 the copy is taller than the
-    // 228 px cover; the prototype cover clips, this never throws.
+    // Scroll guard: at 320 px / textScale 1.3 the copy may be taller than
+    // the cover; the prototype cover clips, this never throws.
     return const SingleChildScrollView(
       physics: NeverScrollableScrollPhysics(),
       child: RaqimCoverBody(
         children: [
-          RaqimCoverBadge(iconName: RaqimIcons.search, label: 'استعلام سريع'),
-          SizedBox(height: 8),
-          RaqimCoverTitle(text: 'أين وصل طلب مسجدك؟', large: true, maxLines: 2),
-          RaqimCoverSub(
-            text: 'أدخل رقم الطلب والبريد الإلكتروني المسجّلين',
-            maxLines: 3,
+          RaqimCoverHello(
+            title: 'أين وصل طلب مسجدك؟',
+            subtitle: 'أدخل رقم الطلب والبريد الإلكتروني المسجّلين',
           ),
         ],
       ),
@@ -581,7 +594,7 @@ class _ResultCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
       decoration: ShapeDecoration(
         color: color,
-        shape: RaqimRadii.squircle(33.6),
+        shape: RaqimRadii.squircle(RaqimRadii.r5),
       ),
       child: child,
     );
@@ -669,7 +682,7 @@ class _ResultTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: color,
-        shape: RaqimRadii.squircle(28),
+        shape: RaqimRadii.squircle(RaqimRadii.r4),
       ),
       child: RaqimIcon(iconName, size: 22, color: iconColor),
     );
@@ -695,7 +708,7 @@ class _MetaRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.soft,
-              shape: RaqimRadii.squircle(12),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(iconName, size: 16, color: AppColors.teal),
           ),
@@ -737,7 +750,7 @@ class _KvTile extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.paper,
         shape: RaqimRadii.squircle(
-          22.4,
+          RaqimRadii.r2,
           side: const BorderSide(
             color: AppColors.borderStructural,
             width: 1.5,
@@ -789,7 +802,7 @@ class _StatusBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -800,7 +813,7 @@ class _StatusBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(16.8),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(iconName, size: 18, color: AppColors.teal),
           ),
@@ -829,34 +842,6 @@ class _StatusBanner extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Prototype `fade-pop`: 450 ms spring from opacity 0 + scale .9 + 8 px down.
-/// Skipped under reduced motion.
-class _PopIn extends StatelessWidget {
-  const _PopIn({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (RaqimMotion.reduced(context)) return child;
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: RaqimMotion.spring,
-      child: child,
-      builder: (context, t, child) {
-        return Opacity(
-          opacity: t.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 8 * (1 - t)),
-            child: Transform.scale(scale: 0.9 + 0.1 * t, child: child),
-          ),
-        );
-      },
     );
   }
 }

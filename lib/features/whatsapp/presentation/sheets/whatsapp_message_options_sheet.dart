@@ -235,7 +235,7 @@ class _ChecklistRow extends StatelessWidget {
     final active = value && enabled;
     final foreground = enabled ? tokens.textPrimary : tokens.textMuted;
     final shape = RaqimRadii.squircle(
-      RaqimRadii.md,
+      RaqimRadii.r2,
       side: BorderSide(
         color: active ? AppColors.brandBorder : tokens.borderStructural,
         width: 1.2,

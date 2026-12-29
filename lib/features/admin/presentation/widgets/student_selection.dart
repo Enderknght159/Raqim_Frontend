@@ -198,7 +198,7 @@ class StudentSelectionHeader extends StatelessWidget {
                       key: countKey,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: tokens.brandText,
                         fontWeight: FontWeight.w800,
                       ),
@@ -227,7 +227,8 @@ class StudentSelectionHeader extends StatelessWidget {
                               : 'تحديد الكل (${visible.length})',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: tokens.brandText),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: tokens.brandText),
                         ),
                       ),
                 ],

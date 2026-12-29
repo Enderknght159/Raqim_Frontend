@@ -58,7 +58,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('أرقام الهاتف'), findsOneWidget);
-    expect(find.text('جامع الفرقان'), findsOneWidget);
+    expect(find.textContaining('آخر ظهور'), findsOneWidget);
     expect(find.byIcon(Icons.edit_outlined), findsWidgets);
 
     // "خروج" is at the bottom of a lazy ListView → scroll to it.

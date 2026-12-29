@@ -108,7 +108,10 @@ class _InitialAvatar extends StatelessWidget {
       backgroundColor: background,
       child: Text(
         initial,
-        style: TextStyle(color: foreground, fontWeight: FontWeight.w900),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w900,
+        ),
       ),
     );
   }

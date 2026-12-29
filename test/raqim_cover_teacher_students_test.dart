@@ -15,6 +15,7 @@ import 'package:raqim/features/student/data/local/demo_seed.dart';
 import 'package:raqim/features/student/data/local/student_database.dart';
 import 'package:raqim/features/teacher/presentation/screens/teacher_students_screen.dart';
 import 'package:raqim/features/teacher/presentation/teacher_navigation.dart';
+import 'package:raqim/shared/mode_switcher.dart';
 
 Future<AdminLocalRepository> _repo() async {
   final db = StudentDatabase.forTesting(NativeDatabase.memory());
@@ -48,7 +49,7 @@ Widget _wrap(
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  testWidgets('TeacherStudentsScreen uses the c3 cover, characters and dock', (
+  testWidgets('TeacherStudentsScreen uses the c3 cover, character and dock', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -62,25 +63,47 @@ void main() {
     final scaffoldFinder = find.byType(RaqimCoverScaffold);
     expect(scaffoldFinder, findsOneWidget);
     final scaffold = tester.widget<RaqimCoverScaffold>(scaffoldFinder);
-    expect(scaffold.coverHeight, 258);
+    expect(scaffold.coverHeight, 306);
     expect(scaffold.backdrop, RaqimBackdropVariant.green);
     expect(scaffold.title, 'طلابي');
+    // Mode switcher leads the bar actions; the existing actions stay.
+    expect(scaffold.actions, hasLength(3));
+    expect(scaffold.actions.first, isA<ModeSwitcher>());
 
-    final coverCharacter = tester.widget<RaqimCoverCharacter>(
-      find.byType(RaqimCoverCharacter),
-    );
+    // Single cover character: wave-book in the start lane (134, bottom 30).
+    final coverCharacters = tester
+        .widgetList<RaqimCoverCharacter>(find.byType(RaqimCoverCharacter))
+        .toList();
+    expect(coverCharacters, hasLength(1));
+    final coverCharacter = coverCharacters.single;
     expect(coverCharacter.pose, RaqimPose.waveBook);
     expect(coverCharacter.motion, RaqimCharacterMotion.bob);
     expect(coverCharacter.atEnd, isFalse);
     expect(coverCharacter.size, RaqimCoverCharSize.md);
+    expect(coverCharacter.width, 134);
+    expect(coverCharacter.bottom, 30);
+
+    // Greeting: ONE meta line (`team: count · team: count`), reserving the
+    // wave-book lane. No kicker, sub or chips.
+    final hello = tester.widget<RaqimCoverHello>(
+      find.byType(RaqimCoverHello),
+    );
+    expect(hello.endReserve, 134);
+    expect(hello.kicker, isNull);
+    expect(hello.title, 'طلابي');
+    expect(hello.subtitle, isNotNull);
+    expect(
+      hello.subtitle,
+      matches(RegExp(r'^\S.*: \d+( · \S.*: \d+)?$')),
+    );
 
     final dock = tester.widget<TeacherDock>(find.byType(TeacherDock));
     expect(dock.selectedIndex, 1);
 
     expect(find.text('طلابي'), findsWidgets);
-    expect(find.text('طلاب حلقتيك'), findsOneWidget);
-    expect(find.textContaining('لكل طالب ملفه الكامل'), findsOneWidget);
-    expect(find.byType(RaqimCoverChip), findsWidgets);
+    expect(find.text('طلاب حلقتيك'), findsNothing);
+    expect(find.textContaining('لكل طالب ملفه الكامل'), findsNothing);
+    expect(find.byType(RaqimCoverChip), findsNothing);
     expect(find.text('ابحث بالاسم أو المعرّف أو الباركود'), findsOneWidget);
     expect(find.text('أبجديًا'), findsOneWidget);
     expect(find.byKey(const Key('teacher-select-toggle')), findsOneWidget);

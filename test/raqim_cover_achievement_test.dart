@@ -56,7 +56,13 @@ void main() {
       find.byType(RaqimCoverCharacter),
     );
     expect(character.pose, RaqimPose.medal);
-    expect(find.byType(StudentDock), findsOneWidget);
+    expect(character.width, 142);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      308,
+    );
     expect(find.byType(StudentDock), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

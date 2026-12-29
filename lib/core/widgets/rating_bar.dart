@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/raqim_motion.dart';
 import '../theme/raqim_radii.dart';
 import '../theme/raqim_type.dart';
 
@@ -31,6 +32,11 @@ const List<RatingLevel> kMemorizationRatingLevels = [
 ];
 
 /// Interactive segmented rating bar (replaces multi-select rating inputs).
+///
+/// Segments are squircles ([RaqimRadii.r2]) whose colour/border animate over
+/// [RaqimMotion.t2] (200 ms) with [RaqimMotion.soft]; under
+/// [RaqimMotion.reduced] they switch instantly without an animation
+/// controller.
 class RatingBar extends StatelessWidget {
   const RatingBar({
     super.key,
@@ -75,36 +81,43 @@ class RatingBar extends StatelessWidget {
         ? (custom == null ? AppColors.amberTint : AppColors.soft)
         : AppColors.paper;
     final borderColor = selected
-        ? (custom ?? const Color(0xFFF0CF92))
+        ? (custom ?? AppColors.starGold)
         : AppColors.line2;
     final content = selected
         ? (custom ?? AppColors.rewardText)
         : AppColors.textSecondary;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r2,
+      side: BorderSide(color: borderColor, width: selected ? 2 : 1),
+    );
+    final decoration = ShapeDecoration(color: background, shape: shape);
+    final reduced = RaqimMotion.reduced(context);
+    final child = Column(
+      children: [
+        Icon(level.icon, size: RaqimType.iconMd, color: content),
+        const SizedBox(height: 2),
+        Text(
+          '${level.value}',
+          style: RaqimType.styleOf(RaqimType.bodySm, color: content),
+        ),
+      ],
+    );
     return InkWell(
       onTap: () => onChanged(level.value),
-      borderRadius: BorderRadius.circular(RaqimRadii.sm),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: background,
-          borderRadius: BorderRadius.circular(RaqimRadii.sm),
-          border: Border.all(
-            color: borderColor,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          children: [
-            Icon(level.icon, size: RaqimType.iconMd, color: content),
-            const SizedBox(height: 2),
-            Text(
-              '${level.value}',
-              style: RaqimType.styleOf(RaqimType.bodySm, color: content),
+      customBorder: shape,
+      child: reduced
+          ? Container(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: decoration,
+              child: child,
+            )
+          : AnimatedContainer(
+              duration: RaqimMotion.duration(context, RaqimMotion.t2),
+              curve: RaqimMotion.soft,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: decoration,
+              child: child,
             ),
-          ],
-        ),
-      ),
     );
   }
 }

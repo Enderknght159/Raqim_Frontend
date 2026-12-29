@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
@@ -21,9 +23,11 @@ import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/icon_toggle_group.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/admin_models.dart';
@@ -39,11 +43,11 @@ String _examTypeLabel(String type) => switch (type) {
   _ => type,
 };
 
-/// E2x — Full exam page (prototype `d8-exam`): deep-green 270 cover with the
-/// exam badge, subject, grading rule and submissions/pass-rate chips, a
-/// floating back bar with the staff actions, and the rounded sheet holding
-/// the stats grid, mark distribution, submissions list, points-rule banner and
-/// exam editor (add · edit · delete).
+/// E2x — Full exam page (prototype `d8-exam`): deep-green 320 cover with the
+/// subject title and one grading-rule meta line, a floating back bar with the
+/// staff actions, and the rounded sheet holding the stats grid, mark
+/// distribution, submissions list, points-rule banner and exam editor
+/// (add · edit · delete).
 class AdminExamScreen extends StatefulWidget {
   const AdminExamScreen({
     super.key,
@@ -63,7 +67,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
   int _revision = 0;
   late Future<AdminExamDetail?> _detailFuture;
 
-  /// One submissions request shared by the cover chips and the sheet section.
+  /// One submissions request shared by the stats and submissions sections.
   Future<List<AdminSubmissionRow>>? _submissionsFuture;
   bool _showAllSubmissions = false;
 
@@ -107,7 +111,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
       ),
       frame: (context, child) => _frame(
         detail: null,
-        cover: const _ExamCover(detail: null, submissions: null),
+        cover: const _ExamCover(detail: null),
         slivers: [
           SliverToBoxAdapter(
             child: Padding(padding: const EdgeInsets.all(24), child: child),
@@ -118,7 +122,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
         if (detail == null) {
           return _frame(
             detail: null,
-            cover: const _ExamCover(detail: null, submissions: null),
+            cover: const _ExamCover(detail: null),
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
@@ -137,16 +141,18 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
             ],
           );
         }
+        // Kick the shared submissions request off in parallel with the frame.
+        _loadSubmissions();
         return _frame(
           detail: detail,
-          cover: _ExamCover(detail: detail, submissions: _loadSubmissions()),
+          cover: _ExamCover(detail: detail),
           slivers: [SliverToBoxAdapter(child: _sheet(context, detail))],
         );
       },
     );
   }
 
-  /// Prototype frame (`d8-exam`, coverH 270, `deep`, no cover character):
+  /// Prototype frame (`d8-exam`, coverH 320, `deep`, no cover character):
   /// floating back bar with the staff actions (bell + avatar) and the rounded
   /// sheet. Loading, error and not-found states paint inside this same frame.
   Widget _frame({
@@ -163,7 +169,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
         ? 'امتحان'
         : 'امتحان $subject';
     return RaqimCoverScaffold(
-      coverHeight: 270,
+      coverHeight: 320,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: barTitle,
@@ -227,17 +233,20 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
           delay: const Duration(milliseconds: 120),
           skeleton: const SectionSkeleton(height: 96, lines: 4),
           load: () => AdminRepositoryScope.of(context).subjects(),
-          builder: (context, subjects) => _ExamEditorCard(
-            key: ValueKey(detail.id),
-            detail: detail,
-            subjects: subjects,
-            onSaved: () {
-              _reload();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم حفظ تعديلات الامتحان')),
-              );
-            },
-            onDeleted: () => Navigator.of(context).pop(true),
+          builder: (context, subjects) => RaqimReveal(
+            index: 5,
+            child: _ExamEditorCard(
+              key: ValueKey(detail.id),
+              detail: detail,
+              subjects: subjects,
+              onSaved: () {
+                _reload();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('تم حفظ تعديلات الامتحان')),
+                );
+              },
+              onDeleted: () => Navigator.of(context).pop(true),
+            ),
           ),
         ),
       ],
@@ -254,15 +263,24 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _statsGrid(detail, submissions),
+        RaqimReveal(index: 0, child: _statsGrid(detail, submissions)),
         const SizedBox(height: 12),
-        _distributionCard(context, detail, submissions),
+        RaqimReveal(
+          index: 1,
+          child: _distributionCard(context, detail, submissions),
+        ),
         const SizedBox(height: 12),
-        _AddSubmissionButton(onPressed: () => _addSubmission(detail)),
-        _submissionsHeader(submissions),
-        _submissionsCard(context, detail, submissions),
+        RaqimReveal(
+          index: 2,
+          child: _AddSubmissionButton(onPressed: () => _addSubmission(detail)),
+        ),
+        RaqimReveal(index: 3, child: _submissionsHeader(submissions)),
+        RaqimReveal(
+          index: 4,
+          child: _submissionsCard(context, detail, submissions),
+        ),
         const SizedBox(height: 12),
-        _PointsRuleBanner(detail: detail),
+        RaqimReveal(index: 5, child: _PointsRuleBanner(detail: detail)),
       ],
     );
   }
@@ -292,15 +310,36 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _KvRow(
-          start: _Kv(label: 'عدد التقديمات', value: '$count'),
+          start: _Kv(
+            label: 'عدد التقديمات',
+            valueWidget: RaqimCountUp(
+              value: count,
+              countOnce: true,
+              style: _Kv.valueStyle,
+            ),
+          ),
           end: _Kv(
             label: 'المتوسط',
-            value: '${average.toStringAsFixed(1)} / ${detail.maxMark}',
+            valueWidget: RaqimCountUp(
+              value: average,
+              decimals: 1,
+              countOnce: true,
+              suffix: ' / ${detail.maxMark}',
+              style: _Kv.valueStyle,
+            ),
           ),
         ),
         const SizedBox(height: 10),
         _KvRow(
-          start: _Kv(label: 'نسبة النجاح', value: '$passPct% ($passed/$count)'),
+          start: _Kv(
+            label: 'نسبة النجاح',
+            valueWidget: RaqimCountUp(
+              value: passPct,
+              countOnce: true,
+              suffix: '% ($passed/$count)',
+              style: _Kv.valueStyle,
+            ),
+          ),
           end: _Kv(
             label: 'أعلى / أدنى علامة',
             value: '${_fmtMark(highest)} / ${_fmtMark(lowest)}',
@@ -335,7 +374,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
 
     return AppCard(
       padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
-      radius: 33.6,
+      radius: RaqimRadii.r5,
       borderWidth: 1.5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -443,7 +482,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
         : submissions.take(5).toList();
     return AppCard(
       padding: const EdgeInsets.fromLTRB(12, 3, 12, 3),
-      radius: 33.6,
+      radius: RaqimRadii.r5,
       borderWidth: 1.5,
       child: submissions.isEmpty
           ? _EmptySubmissions(onAdd: () => _addSubmission(detail))
@@ -739,23 +778,22 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
       mark == mark.roundToDouble() ? '${mark.toInt()}' : '$mark';
 }
 
-/// Cover content for `d8-exam` (270 tall, `deep`, no character): exam
-/// type/date badge, the subject title, the grading rule line and the
-/// submissions + pass-rate chips filled from the real submissions.
+/// Cover content for `d8-exam` (320 tall, `deep`, no character): the subject
+/// title (h1) and ONE meta line with the grading rule. Badge and chips are
+/// gone (cover contract: title + one meta line only); the exam type/date stay
+/// in the floating bar subtitle.
 ///
 /// Scrolls inside a non-scrollable view so 320px + textScale 1.3 clips instead
 /// of overflowing the fixed cover box.
 class _ExamCover extends StatelessWidget {
-  const _ExamCover({required this.detail, required this.submissions});
+  const _ExamCover({required this.detail});
 
   final AdminExamDetail? detail;
-  final Future<List<AdminSubmissionRow>>? submissions;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final d = detail;
-    final future = submissions;
     return Padding(
       padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
       child: SingleChildScrollView(
@@ -764,13 +802,6 @@ class _ExamCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.exam,
-              label: d == null
-                  ? 'امتحان'
-                  : '${_examTypeLabel(d.type)} · ${formatDate(d.date)}',
-            ),
-            const SizedBox(height: 8),
             RaqimCoverTitle(
               text: d?.subjectName ?? 'الامتحان',
               large: true,
@@ -779,35 +810,8 @@ class _ExamCover extends StatelessWidget {
             if (d != null)
               RaqimCoverSub(
                 text:
-                    'الدرجة القصوى ${d.maxMark} · درجة النجاح ${d.minSuccessMark} · ${d.points} نقطة',
+                    'الدرجة القصوى ${d.maxMark} · درجة النجاح ${d.minSuccessMark}',
                 maxLines: 2,
-              ),
-            if (d != null && future != null)
-              FutureBuilder<List<AdminSubmissionRow>>(
-                future: future,
-                builder: (context, snapshot) {
-                  final list = snapshot.data;
-                  if (list == null) return const SizedBox.shrink();
-                  final total = list.length;
-                  final passed = list
-                      .where((s) => s.mark >= d.minSuccessMark)
-                      .length;
-                  final passPct = total == 0
-                      ? 0
-                      : (passed / total * 100).round();
-                  return RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.users,
-                        label: '$total تقديمًا',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.checkCircle,
-                        label: 'نجاح $passPct%',
-                      ),
-                    ],
-                  );
-                },
               ),
           ],
         ),
@@ -818,11 +822,22 @@ class _ExamCover extends StatelessWidget {
 
 /// One `kv` cell of the `pa-grid2`: paper card, 1.5 `line` border, squircle
 /// 22.4, micro muted label and a 15 w800 ink value in LTR tabular figures.
+/// The value is either a plain string or a live widget (e.g. [RaqimCountUp]).
 class _Kv extends StatelessWidget {
-  const _Kv({required this.label, required this.value});
+  const _Kv({required this.label, this.value = '', this.valueWidget});
 
   final String label;
   final String value;
+  final Widget? valueWidget;
+
+  static final TextStyle valueStyle = RaqimType.styleOf(
+    RaqimType.body,
+    color: AppColors.textPrimary,
+  ).copyWith(
+    fontWeight: FontWeight.w800,
+    height: 1.4,
+    fontFeatures: RaqimType.tabularFigures,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -854,19 +869,14 @@ class _Kv extends StatelessWidget {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
-              child: Text(
-                value,
-                maxLines: 1,
-                textDirection: TextDirection.ltr,
-                style: RaqimType.styleOf(
-                  RaqimType.body,
-                  color: AppColors.textPrimary,
-                ).copyWith(
-                  fontWeight: FontWeight.w800,
-                  height: 1.4,
-                  fontFeatures: RaqimType.tabularFigures,
-                ),
-              ),
+              child:
+                  valueWidget ??
+                  Text(
+                    value,
+                    maxLines: 1,
+                    textDirection: TextDirection.ltr,
+                    style: valueStyle,
+                  ),
             ),
           ),
         ],
@@ -914,11 +924,9 @@ class _BucketBars extends StatelessWidget {
   ];
   static const List<int> _hi = <int>[2, 3, 4];
   static const List<int> _warm = <int>[4];
-  static const Color _soft = Color(0xFFBFE1EF);
 
   @override
   Widget build(BuildContext context) {
-    final reduced = RaqimMotion.reduced(context);
     final axisStyle = RaqimType.styleOf(
       RaqimType.micro,
       color: AppColors.textMuted,
@@ -944,8 +952,7 @@ class _BucketBars extends StatelessWidget {
                           ? AppColors.amber
                           : _hi.contains(i)
                           ? AppColors.tealLight
-                          : _soft,
-                      animate: !reduced,
+                          : AppColors.softBlue,
                     ),
                   ),
                 ],
@@ -976,46 +983,95 @@ class _BucketBars extends StatelessWidget {
   }
 }
 
-/// One growing bucket bar (`r-bars i`): 8/8/4 radius, grows from the bottom
-/// over 780ms on [RaqimMotion.soft]; static when motion is reduced.
-class _BucketBar extends StatelessWidget {
-  const _BucketBar({
-    required this.heightFraction,
-    required this.color,
-    required this.animate,
-  });
+/// One growing bucket bar (`r-bars i`): squircle corners, fixed final height
+/// scaled up from the bottom edge (`scaleY` from 0 → 1, paint-only) over
+/// [RaqimMotion.grow] (780 ms) on [RaqimMotion.soft] after
+/// [RaqimMotion.growDelay] (100 ms). Under [RaqimMotion.reduced] the bar is
+/// painted at full height immediately with no controller or timer.
+class _BucketBar extends StatefulWidget {
+  const _BucketBar({required this.heightFraction, required this.color});
 
   final double heightFraction;
   final Color color;
-  final bool animate;
 
+  @override
+  State<_BucketBar> createState() => _BucketBarState();
+}
+
+class _BucketBarState extends State<_BucketBar>
+    with SingleTickerProviderStateMixin {
   /// The flex container is 86 high (92 minus the 6 top padding); CSS heights
   /// are percentages of that content box.
   static const double _maxHeight = 86;
 
+  AnimationController? _controller;
+  Timer? _timer;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _halt();
+    } else if (_controller == null || wasReduced) {
+      _start();
+    }
+  }
+
+  void _start() {
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: RaqimMotion.grow,
+    );
+    controller.value = 0;
+    _timer?.cancel();
+    _timer = Timer(RaqimMotion.growDelay, () {
+      _timer = null;
+      if (mounted && !_reduced) controller.forward();
+    });
+  }
+
+  void _halt() {
+    _timer?.cancel();
+    _timer = null;
+    _controller?.stop();
+  }
+
+  @override
+  void dispose() {
+    _halt();
+    _controller?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final decoration = BoxDecoration(
-      color: color,
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(8),
-        bottom: Radius.circular(4),
-      ),
-    );
-    Widget sized(double factor) => Align(
+    final bar = Align(
       alignment: Alignment.bottomCenter,
       child: SizedBox(
-        height: _maxHeight * heightFraction * factor,
+        height: _maxHeight * widget.heightFraction,
         width: double.infinity,
-        child: DecoratedBox(decoration: decoration),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: widget.color,
+            shape: RaqimRadii.squircle(RaqimRadii.r1),
+          ),
+        ),
       ),
     );
-    if (!animate) return sized(1);
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 780),
-      curve: RaqimMotion.soft,
-      builder: (context, t, _) => sized(t),
+    final controller = _controller;
+    if (_reduced || controller == null) return bar;
+    return AnimatedBuilder(
+      animation: controller,
+      child: bar,
+      builder: (context, child) => Transform.scale(
+        alignment: Alignment.bottomCenter,
+        scaleY: RaqimMotion.soft.transform(controller.value),
+        child: child,
+      ),
     );
   }
 }
@@ -1032,8 +1088,6 @@ class _AddSubmissionButton extends StatefulWidget {
 }
 
 class _AddSubmissionButtonState extends State<_AddSubmissionButton> {
-  static const Duration _pressDuration = Duration(milliseconds: 90);
-
   bool _pressed = false;
 
   void _setPressed(bool value) {
@@ -1043,9 +1097,7 @@ class _AddSubmissionButtonState extends State<_AddSubmissionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final duration = RaqimMotion.reduced(context)
-        ? Duration.zero
-        : _pressDuration;
+    final duration = RaqimMotion.duration(context, RaqimMotion.press);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onPressed,
@@ -1060,16 +1112,16 @@ class _AddSubmissionButtonState extends State<_AddSubmissionButton> {
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
           decoration: ShapeDecoration(
-            color: AppColors.greenFab,
-            shape: RaqimRadii.squircle(25.2),
+            color: RaqimSurface.greenDeep.fill,
+            shape: RaqimRadii.squircle(RaqimRadii.r3),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const RaqimIcon(
+              RaqimIcon(
                 RaqimIcons.plus,
                 size: 19,
-                color: Colors.white,
+                color: RaqimSurface.greenDeep.on,
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -1080,7 +1132,7 @@ class _AddSubmissionButtonState extends State<_AddSubmissionButton> {
                     maxLines: 1,
                     style: RaqimType.styleOf(
                       RaqimType.button,
-                      color: Colors.white,
+                      color: RaqimSurface.greenDeep.on,
                     ),
                   ),
                 ),
@@ -1114,14 +1166,14 @@ class _SmallButton extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 42),
         padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
         decoration: ShapeDecoration(
-          color: AppColors.cta,
-          shape: RaqimRadii.squircle(22.4),
+          color: RaqimSurface.cta.fill,
+          shape: RaqimRadii.squircle(RaqimRadii.r2),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            RaqimIcon(iconName, size: 16, color: Colors.white),
+            RaqimIcon(iconName, size: 16, color: RaqimSurface.cta.on),
             const SizedBox(width: 6),
             Flexible(
               child: FittedBox(
@@ -1131,7 +1183,7 @@ class _SmallButton extends StatelessWidget {
                   maxLines: 1,
                   style: RaqimType.styleOf(
                     RaqimType.buttonSm,
-                    color: Colors.white,
+                    color: RaqimSurface.cta.on,
                   ),
                 ),
               ),
@@ -1208,7 +1260,7 @@ class _ExamStatus extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 1),
       decoration: ShapeDecoration(
         color: passed ? AppColors.greenTint : AppColors.dangerTint,
-        shape: RaqimRadii.squircle(16.8),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1246,7 +1298,7 @@ class _PointsRuleBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1257,7 +1309,7 @@ class _PointsRuleBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(16.8),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.info,
@@ -1364,15 +1416,17 @@ class _ExamEditorCardState extends State<_ExamEditorCard> {
     final selected = _subject.isEmpty ? null : _subject;
     return InkWell(
       key: const Key('exam-subject-picker'),
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: _openSubjectPicker,
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
+          shape: RaqimRadii.squircle(
+            RaqimRadii.r2,
+            side: BorderSide(color: tokens.borderStructural),
+          ),
         ),
         child: Row(
           children: [
@@ -1447,7 +1501,7 @@ class _ExamEditorCardState extends State<_ExamEditorCard> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف الامتحان'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -218,10 +219,10 @@ class _AvatarSlot extends StatelessWidget {
                   ),
                 ),
                 child: selected
-                    ? const RaqimIcon(
+                    ? RaqimIcon(
                         RaqimIcons.check,
                         size: 11,
-                        color: Colors.white,
+                        color: RaqimSurface.greenDeep.on,
                       )
                     : null,
               ),
@@ -352,7 +353,7 @@ class _MetricCell extends StatelessWidget {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: background,
-        shape: RaqimRadii.squircle(RaqimRadii.xs),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -400,7 +401,7 @@ class _InitialsAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: bg,
-        shape: RaqimRadii.squircle(RaqimRadii.sm),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Text(
         initial,
@@ -443,7 +444,7 @@ class _MiniBadge extends StatelessWidget {
     return DecoratedBox(
       decoration: ShapeDecoration(
         color: background,
-        shape: RaqimRadii.squircle(RaqimRadii.xs),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),

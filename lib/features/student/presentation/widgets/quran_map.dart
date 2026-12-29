@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
@@ -100,8 +101,8 @@ class _QuranMapState extends State<QuranMap> {
   void _jumpToJuz(int juz) {
     _controller.animateToPage(
       _pageFor(juz),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
+      duration: RaqimMotion.duration(context, RaqimMotion.t3),
+      curve: RaqimMotion.out,
     );
   }
 
@@ -175,9 +176,9 @@ class _QuranMapState extends State<QuranMap> {
                           ? '—'
                           : quranSurahOf(page, units.first.partIndex))
                     : surahs.join(' · '),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 8),
               if (units.isEmpty)
@@ -250,8 +251,8 @@ class _QuranMapState extends State<QuranMap> {
                         : constraints.maxWidth;
                     final gridHeight = QuranGrid.heightFor(_currentJuz, width);
                     return AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
+                      duration: RaqimMotion.duration(context, RaqimMotion.t2),
+                      curve: RaqimMotion.out,
                       alignment: Alignment.topCenter,
                       child: SizedBox(
                         height: gridHeight,
@@ -299,7 +300,7 @@ class _JuzHeader extends StatelessWidget {
           child: DecoratedBox(
             decoration: ShapeDecoration(
               color: AppColors.tealTint,
-              shape: RaqimRadii.squircle(10),
+              shape: RaqimRadii.squircle(RaqimRadii.r2),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -309,13 +310,10 @@ class _JuzHeader extends StatelessWidget {
                 child: Text(
                   'الجزء $juz',
                   maxLines: 1,
-                  style:
-                      RaqimType.styleOf(
-                        RaqimType.title,
-                        color: AppColors.teal,
-                      ).copyWith(
-                        fontFeatures: RaqimType.tabularFigures,
-                      ),
+                  style: RaqimType.styleOf(
+                    RaqimType.title,
+                    color: AppColors.teal,
+                  ).copyWith(fontFeatures: RaqimType.tabularFigures),
                 ),
               ),
             ),

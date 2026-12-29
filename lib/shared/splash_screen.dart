@@ -21,11 +21,12 @@ const Duration _kAutoAdvance = Duration(milliseconds: 2500);
 
 /// Splash shown while the session is being restored on startup.
 ///
-/// Mirrors prototype `a1-splash` literally: the green board (`#00A572`) with
-/// its three `.sp-blob` shapes, the white logo (76) at the top-right, the
-/// waving character (168, `bob`) above «رقيم» and the subtitle, the three
-/// preparing dots, the secure-boot pill and the skip button. Full-screen —
-/// no dock and no cover scaffold. Session restoration logic is unchanged.
+/// Mirrors prototype `a1-splash` with the new-identity hero scale: the green
+/// board (`#00A572`) with its three `.sp-blob` shapes, the white logo (76) at
+/// the top-right, the waving character (190, `bob`) above «رقيم» and the
+/// subtitle, the three preparing dots, the secure-boot pill and the skip
+/// button. Full-screen — no dock and no cover scaffold. Session restoration
+/// logic is unchanged.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -91,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen> {
             curve: RaqimMotion.spring,
             child: const RaqimCharacter(
               pose: RaqimPose.waveHi,
-              size: 168,
+              size: 190,
               motion: RaqimCharacterMotion.bob,
               semanticLabel: 'شخصية رقيم ترحب',
             ),
@@ -230,13 +231,12 @@ class _WhiteLogoState extends State<_WhiteLogo> {
 }
 
 /// Whether infinite ambient loops may run: never under reduced motion, and
-/// never under the widget-test binding unless explicitly opted in.
+/// never under the widget-test binding unless explicitly opted in through
+/// [RaqimMotion.ambient] / [RaqimMotion.debugAmbientInTests] or the splash's
+/// own [SplashScreen.debugAmbientLoopsInTests] hook.
 bool _ambientMotion(BuildContext context) {
   if (RaqimMotion.reduced(context)) return false;
-  final underTest = WidgetsBinding.instance.runtimeType.toString().contains(
-    'TestWidgetsFlutterBinding',
-  );
-  return !underTest || SplashScreen.debugAmbientLoopsInTests;
+  return RaqimMotion.ambient(context) || SplashScreen.debugAmbientLoopsInTests;
 }
 
 /// `#12B07C` — `.sp-blob.b1`.

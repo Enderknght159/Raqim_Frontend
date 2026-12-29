@@ -1,3 +1,4 @@
+import 'app_mode.dart';
 import 'app_role.dart';
 import 'module_permission.dart';
 
@@ -104,6 +105,83 @@ class UserProfile {
   bool get hasTeacherSection =>
       teacherId != null || sections.contains(AppSection.teacher);
 
+  // ── Client-side surfaces (modes) ────────────────────────────────────────
+
+  /// Student surface: students, linked student rows / sections and the demo
+  /// profile. Parents share the student surface (same tabs as before).
+  bool get supportsStudentMode =>
+      isStudent || role == AppRole.parent || hasStudentSection || isDemo;
+
+  /// Supervisor surface (admin + supervision screens).
+  bool get supportsSupervisorMode => hasAdminSection;
+
+  /// Teacher surface: teacher accounts and any account holding a teacher
+  /// section, except a pure admin whose `teacherCapabilities` is empty (the
+  /// backend hands admins an empty teacher map). A dual supervisor + teacher
+  /// keeps the surface.
+  bool get supportsTeacherMode =>
+      (hasTeacherSection || isTeacher) &&
+      !(isAdmin && teacherCapabilities.isEmpty);
+
+  /// Surfaces this account may switch to, in switcher order.
+  List<AppMode> get availableModes => [
+    if (supportsStudentMode) AppMode.student,
+    if (supportsSupervisorMode) AppMode.supervisor,
+    if (supportsTeacherMode) AppMode.teacher,
+  ];
+
+  bool supportsMode(AppMode mode) {
+    switch (mode) {
+      case AppMode.student:
+        return supportsStudentMode;
+      case AppMode.supervisor:
+        return supportsSupervisorMode;
+      case AppMode.teacher:
+        return supportsTeacherMode;
+    }
+  }
+
+  /// Default active mode: the mode whose landing matches [firstSectionPath]
+  /// when the account has no explicit choice. Accounts without any usable
+  /// surface (e.g. `noAccess`) still resolve to a safe value; routing handles
+  /// their profile page separately.
+  AppMode get defaultMode {
+    AppMode? preferred;
+    if (hasNoAccess || isAdmin) {
+      preferred = AppMode.supervisor;
+    } else if (hasStudentSection) {
+      preferred = AppMode.student;
+    } else if (isSupervisor) {
+      preferred = AppMode.supervisor;
+    } else if (hasTeacherSection || isTeacher) {
+      preferred = AppMode.teacher;
+    } else if (isStudent || isDemo || role == AppRole.parent) {
+      preferred = AppMode.student;
+    }
+    if (preferred != null && supportsMode(preferred)) return preferred;
+    final available = availableModes;
+    return available.isEmpty ? AppMode.student : available.first;
+  }
+
+  /// Landing route for [mode]. The supervisor landing inspects the supervisor
+  /// capability map only (never teacher grants).
+  String landingPathForMode(AppMode mode) {
+    switch (mode) {
+      case AppMode.student:
+        return '/my-progress';
+      case AppMode.teacher:
+        return '/teacher/today';
+      case AppMode.supervisor:
+        final caps = capabilitiesForMode(teacher: false);
+        bool canView(String module) => caps[module]?.canView ?? false;
+        if (isAdmin || canView('courses')) return '/admin/courses';
+        if (canView('students') || canView('teams') || canView('matn')) {
+          return '/admin/content';
+        }
+        return '/admin/account';
+    }
+  }
+
   /// Permission guard helpers (pure, UI-only).
   bool canView(String module) => permissions[module]?.canView ?? false;
 
@@ -113,8 +191,12 @@ class UserProfile {
 
   bool canExport(String module) => permissions[module]?.canExport ?? false;
 
-  /// Capability map for the selected surface. Teacher mode must never read
-  /// supervisor grants (and vice versa) — the two UIs are separate.
+  /// Capability map for the selected surface. Teacher and supervisor modes
+  /// must never read each other's grants — the two UIs are separate.
+  ///
+  /// Legacy `/me` payloads (before the per-mode maps existed) expose only the
+  /// union in [permissions]; the union is used as fallback only when no mode
+  /// map is present at all.
   Map<String, ModulePermission> capabilitiesForMode({required bool teacher}) {
     if (teacher) {
       if (teacherCapabilities.isNotEmpty) return teacherCapabilities;
@@ -124,8 +206,34 @@ class UserProfile {
       return permissions;
     }
     if (supervisorCapabilities.isNotEmpty) return supervisorCapabilities;
+    // Legacy /me without supervisorCapabilities: never leak teacher grants
+    // into the supervisor surface on a dual account.
+    if (teacherCapabilities.isNotEmpty) return const {};
     return permissions;
   }
+
+  /// Capability map for a whole surface. The student surface has no separate
+  /// map and keeps the effective union; supervisor and teacher surfaces are
+  /// isolated through [capabilitiesForMode].
+  Map<String, ModulePermission> capabilitiesForSurface(AppMode mode) {
+    switch (mode) {
+      case AppMode.student:
+        return permissions;
+      case AppMode.supervisor:
+        return capabilitiesForMode(teacher: false);
+      case AppMode.teacher:
+        return capabilitiesForMode(teacher: true);
+    }
+  }
+
+  bool supervisorCanView(String module) =>
+      capabilitiesForMode(teacher: false)[module]?.canView ?? false;
+
+  bool supervisorCanEdit(String module) =>
+      capabilitiesForMode(teacher: false)[module]?.canEdit ?? false;
+
+  bool supervisorCanDelete(String module) =>
+      capabilitiesForMode(teacher: false)[module]?.canDelete ?? false;
 
   bool teacherCanView(String module) =>
       capabilitiesForMode(teacher: true)[module]?.canView ?? false;

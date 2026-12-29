@@ -38,7 +38,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUp(ScreenCache.instance.clear);
 
-  testWidgets('change requests uses the s6 cover: 242, deep, back + staff bar', (
+  testWidgets('change requests uses the s6 cover: 286, deep, back + staff bar', (
     tester,
   ) async {
     final repo = await _repo();
@@ -48,7 +48,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'طلبات التغيير');
@@ -57,15 +57,11 @@ void main() {
     expect(find.byTooltip('الإشعارات الإدارية'), findsOneWidget);
     expect(find.byTooltip('حسابي'), findsOneWidget);
 
-    // Cover markup from the prototype block.
-    expect(find.text('تتطلب dataChangeApproval'), findsOneWidget);
+    // Cover copy: title (h1) + one rule meta line, no badge.
+    expect(find.text('تتطلب dataChangeApproval'), findsNothing);
     expect(find.text('طلبات تعديل البيانات'), findsOneWidget);
-    expect(
-      find.text(
-        'لا أحد يعتمد طلبه الذاتي — الاعتماد يطبّق التغيير ويُسجَّل في التدقيق.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('لا أحد يعتمد طلبه الذاتي'), findsOneWidget);
+    expect(find.textContaining('ويُسجَّل في التدقيق'), findsNothing);
 
     // Filter chips with counts; pending is the default filter.
     expect(find.text('معلّق (3)'), findsOneWidget);
@@ -92,6 +88,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Approve the newest pending request → it leaves the pending list.
+    await tester.ensureVisible(find.text('اعتماد').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('اعتماد').first);
     await tester.pumpAndSettle();
     expect(find.text('عبد الرحمن محمود'), findsNothing);
@@ -99,6 +97,8 @@ void main() {
     expect(find.text('مقبول (1)'), findsOneWidget);
 
     // Reject the next pending request.
+    await tester.ensureVisible(find.text('رفض').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('رفض').first);
     await tester.pumpAndSettle();
     expect(find.text('معلّق (1)'), findsOneWidget);

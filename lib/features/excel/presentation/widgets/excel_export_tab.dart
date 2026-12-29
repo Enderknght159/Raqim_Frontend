@@ -5,6 +5,8 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/excel_file_io.dart';
 import '../../data/excel_repository.dart';
@@ -23,6 +25,7 @@ class ExcelExportTab extends StatefulWidget {
     this.pollInterval = const Duration(milliseconds: 800),
     this.pollTimeout = const Duration(seconds: 60),
     this.sliver = false,
+    this.entranceKey,
   });
 
   final ExcelRepository repository;
@@ -34,6 +37,9 @@ class ExcelExportTab extends StatefulWidget {
   /// When true, renders a sliver for [RaqimCoverScaffold]'s CustomScrollView
   /// instead of an independent [ListView].
   final bool sliver;
+
+  /// Replays the [RaqimTabEntrance] body entrance when the key changes.
+  final Key? entranceKey;
 
   @override
   State<ExcelExportTab> createState() => _ExcelExportTabState();
@@ -160,7 +166,8 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
       final id = int.tryParse(text);
       if (id == null || id <= 0) {
         setState(() {
-          _exportError = 'أدخل معرّف دورة صحيحًا (رقم موجب) أو اترك الحقل فارغًا.';
+          _exportError =
+              'أدخل معرّف دورة صحيحًا (رقم موجب) أو اترك الحقل فارغًا.';
         });
         return null;
       }
@@ -200,7 +207,9 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
       if (!mounted || generation != _pollGeneration) return;
       setState(() => _lastJob = job);
       if (job.isPending) {
-        setState(() => _busyLabel = 'جارٍ تجهيز الملف… قد يستغرق ذلك بعض الوقت.');
+        setState(
+          () => _busyLabel = 'جارٍ تجهيز الملف… قد يستغرق ذلك بعض الوقت.',
+        );
         job = await waitForExportJob(
           widget.repository,
           job,
@@ -238,7 +247,10 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
       if (job.isReady && job.canDownload) {
         await _download(job: job, fromHistory: false);
       } else if (job.isExpired) {
-        setState(() => _exportError = 'انتهت صلاحية رابط التنزيل. أنشئ تصديرًا جديدًا.');
+        setState(
+          () =>
+              _exportError = 'انتهت صلاحية رابط التنزيل. أنشئ تصديرًا جديدًا.',
+        );
       } else {
         setState(
           () => _exportError = 'ملف التصدير غير جاهز للتنزيل. حاول مرة أخرى.',
@@ -324,15 +336,17 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
   @override
   Widget build(BuildContext context) {
     final children = _buildChildren(context);
+    final body = RaqimTabEntrance(
+      key: widget.entranceKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    );
     if (widget.sliver) {
-      return SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: children,
-        ),
-      );
+      return SliverToBoxAdapter(child: body);
     }
-    return ListView(padding: const EdgeInsets.all(16), children: children);
+    return ListView(padding: const EdgeInsets.all(16), children: [body]);
   }
 
   /// Prototype `s4-excel` export card: «نوع التصدير» → entity/filters →
@@ -361,9 +375,7 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
                   label: 'نسخة شاملة (كل الكيانات + التدقيق)',
                   icon: Icons.inventory_2_outlined,
                   selected: _scope == ExportJob.scopeFull,
-                  onTap: _busy
-                      ? null
-                      : () => _selectScope(ExportJob.scopeFull),
+                  onTap: _busy ? null : () => _selectScope(ExportJob.scopeFull),
                 ),
                 ExcelChoiceTile(
                   key: const ValueKey('export-scope-entity'),
@@ -396,9 +408,9 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
                 const SizedBox(height: 14),
                 Text(
                   'فلتر الطلاب',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 6),
                 Wrap(
@@ -497,104 +509,107 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
       tone = ExcelTone.warning;
     }
     final downloadingThis = _downloading && _historyDownloadingId == null;
-    return AppCard(
-      key: const ValueKey('export-result'),
-      color: tokens.surfaceSubtle,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'نتيجة التصدير',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              ExcelStatusBadge(
-                icon: icon,
-                label: exportStatusAr(job.status),
-                tone: tone,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'الملف: ${job.fileName ?? '—'}',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          if (job.isFailed) ...[
-            const SizedBox(height: 6),
-            Text(
-              'تعذر إنشاء ملف التصدير. حاول مرة أخرى.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
-            ),
-          ],
-          if (job.isReady && job.isExpired) ...[
-            const SizedBox(height: 6),
-            Text(
-              'انتهت صلاحية رابط التنزيل. أنشئ تصديرًا جديدًا.',
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
-            ),
-          ],
-          if (downloadingThis) ...[
-            const SizedBox(height: 10),
-            const ExcelProgressLine(label: 'جارٍ تنزيل الملف…'),
-          ],
-          if (_downloadSuccess != null) ...[
-            const SizedBox(height: 8),
+    return RaqimFadePop(
+      key: ValueKey('export-result-pop-${job.id}-${job.status}'),
+      child: AppCard(
+        key: const ValueKey('export-result'),
+        color: tokens.surfaceSubtle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Row(
               children: [
-                Icon(Icons.download_done, size: 18, color: tokens.rewardText),
-                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'تم تنزيل الملف: $_downloadSuccess',
-                    key: const ValueKey('export-download-success'),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: tokens.rewardText,
-                      fontWeight: FontWeight.w700,
+                    'نتيجة التصدير',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
+                ExcelStatusBadge(
+                  icon: icon,
+                  label: exportStatusAr(job.status),
+                  tone: tone,
+                ),
               ],
             ),
-          ],
-          if (_downloadError != null) ...[
             const SizedBox(height: 8),
-            ExcelInlineError(
-              key: const ValueKey('export-download-error'),
-              message: _downloadError!,
-              retryKey: const ValueKey('export-download-retry'),
-              retryLabel: 'إعادة محاولة التنزيل',
-              onRetry: (!_downloading && job.canDownload)
-                  ? () => _download(job: job, fromHistory: false)
-                  : null,
+            Text(
+              'الملف: ${job.fileName ?? '—'}',
+              style: Theme.of(context).textTheme.bodyMedium,
             ),
+            if (job.isFailed) ...[
+              const SizedBox(height: 6),
+              Text(
+                'تعذر إنشاء ملف التصدير. حاول مرة أخرى.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+              ),
+            ],
+            if (job.isReady && job.isExpired) ...[
+              const SizedBox(height: 6),
+              Text(
+                'انتهت صلاحية رابط التنزيل. أنشئ تصديرًا جديدًا.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: tokens.dangerText),
+              ),
+            ],
+            if (downloadingThis) ...[
+              const SizedBox(height: 10),
+              const ExcelProgressLine(label: 'جارٍ تنزيل الملف…'),
+            ],
+            if (_downloadSuccess != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(Icons.download_done, size: 18, color: tokens.rewardText),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'تم تنزيل الملف: $_downloadSuccess',
+                      key: const ValueKey('export-download-success'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: tokens.rewardText,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_downloadError != null) ...[
+              const SizedBox(height: 8),
+              ExcelInlineError(
+                key: const ValueKey('export-download-error'),
+                message: _downloadError!,
+                retryKey: const ValueKey('export-download-retry'),
+                retryLabel: 'إعادة محاولة التنزيل',
+                onRetry: (!_downloading && job.canDownload)
+                    ? () => _download(job: job, fromHistory: false)
+                    : null,
+              ),
+            ],
+            if (job.isReady &&
+                job.canDownload &&
+                _downloadSuccess == null &&
+                _downloadError == null &&
+                !downloadingThis) ...[
+              const SizedBox(height: 10),
+              AppButton(
+                key: const ValueKey('export-download'),
+                label: 'تنزيل الملف',
+                variant: AppButtonVariant.secondary,
+                icon: Icons.download_outlined,
+                onPressed: _downloading
+                    ? null
+                    : () => _download(job: job, fromHistory: false),
+              ),
+            ],
           ],
-          if (job.isReady &&
-              job.canDownload &&
-              _downloadSuccess == null &&
-              _downloadError == null &&
-              !downloadingThis) ...[
-            const SizedBox(height: 10),
-            AppButton(
-              key: const ValueKey('export-download'),
-              label: 'تنزيل الملف',
-              variant: AppButtonVariant.secondary,
-              icon: Icons.download_outlined,
-              onPressed: _downloading
-                  ? null
-                  : () => _download(job: job, fromHistory: false),
-            ),
-          ],
-        ],
+        ),
       ),
     );
   }
@@ -683,17 +698,13 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
               Expanded(
                 child: Text(
                   _scopeLabel(job),
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               const SizedBox(width: 8),
-              ExcelStatusBadge(
-                icon: badge.$1,
-                label: badge.$2,
-                tone: badge.$3,
-              ),
+              ExcelStatusBadge(icon: badge.$1, label: badge.$2, tone: badge.$3),
             ],
           ),
           const SizedBox(height: 4),
@@ -761,15 +772,31 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
   (IconData, String, ExcelTone) _historyBadge(ExportJob job) {
     if (job.isReady) {
       if (job.isExpired) {
-        return (Icons.timer_off_outlined, exportStatusAr(job.status), ExcelTone.neutral);
+        return (
+          Icons.timer_off_outlined,
+          exportStatusAr(job.status),
+          ExcelTone.neutral,
+        );
       }
-      return (Icons.check_circle_outline, exportStatusAr(job.status), ExcelTone.success);
+      return (
+        Icons.check_circle_outline,
+        exportStatusAr(job.status),
+        ExcelTone.success,
+      );
     }
     if (job.isFailed) {
-      return (Icons.error_outline, exportStatusAr(job.status), ExcelTone.danger);
+      return (
+        Icons.error_outline,
+        exportStatusAr(job.status),
+        ExcelTone.danger,
+      );
     }
     if (job.isPending) {
-      return (Icons.hourglass_empty, exportStatusAr(job.status), ExcelTone.warning);
+      return (
+        Icons.hourglass_empty,
+        exportStatusAr(job.status),
+        ExcelTone.warning,
+      );
     }
     return (Icons.info_outline, exportStatusAr(job.status), ExcelTone.neutral);
   }

@@ -6,13 +6,15 @@ import 'raqim_character.dart';
 enum RaqimCoverCharSize { md, sm, xs }
 
 /// A [RaqimCharacter] placed inside the cover [Stack] at the fixed `.cv-char`
-/// slot: bottom-start of the cover (86 / 80 / 72 px wide), or bottom-end with
-/// [atEnd] (`.right`, 8 px from the edge).
+/// slot: bottom-start of the cover (104 / 96 / 88 px wide, bottoms 30 / 30 /
+/// 32 — the new-identity scale, ≈ +20% over the old 86 / 80 / 72, 24 / 24 /
+/// 26), or bottom-end with [atEnd] (`.right`, 8 px from the edge).
 ///
-/// Prototype covers also use one-off slot dimensions beyond the three enum
-/// sizes (for example 158 px at `left: 2; bottom: 38`). Pass [width], [bottom],
-/// [left] or [right] to override the corresponding slot value while keeping
-/// the enum's other defaults; [hopOnAppear] plays the one-shot success hop.
+/// Covers also use per-screen slot dimensions beyond the three enum sizes
+/// (for example the welcome 158/182 px hero at `left: 2; bottom: 38`). Pass
+/// [width], [bottom], [left] or [right] to override the corresponding slot
+/// value while keeping the enum's other defaults; [hopOnAppear] plays the
+/// one-shot success hop. Explicit [width] values are never clamped.
 class RaqimCoverCharacter extends StatelessWidget {
   const RaqimCoverCharacter({
     super.key,
@@ -60,9 +62,9 @@ class RaqimCoverCharacter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (double enumWidth, double enumBottom, double start) = switch (size) {
-      RaqimCoverCharSize.md => (86, 24, 8),
-      RaqimCoverCharSize.sm => (80, 24, 8),
-      RaqimCoverCharSize.xs => (72, 26, 10),
+      RaqimCoverCharSize.md => (104, 30, 8),
+      RaqimCoverCharSize.sm => (96, 30, 8),
+      RaqimCoverCharSize.xs => (88, 32, 10),
     };
     final resolvedWidth = width ?? enumWidth;
     final resolvedBottom = bottom ?? enumBottom;

@@ -14,9 +14,11 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/mosque_application_repository.dart';
@@ -25,9 +27,11 @@ import '../../domain/models/mosque_application.dart';
 import 'application_status_screen.dart';
 
 /// F2 — public «تسجيل مسجد جديد» form (`/register-mosque`),
-/// prototype `a4-register`: deep cover (250) with a back button, subtitle
-/// «إضافة مسجدي», clipboard character (bob slow) on the form and a thumbs-up
-/// character on the success state.
+/// prototype `a4-register`: deep cover (296) with a back button, title +
+/// one meta line, clipboard character (bob slow) on the form and a thumbs-up
+/// character (hop once) on the success state. Validation/network failures
+/// shake the submit action; success fade-pops the status card and fires a
+/// calm confetti burst.
 class MosqueRegisterScreen extends StatefulWidget {
   const MosqueRegisterScreen({super.key, this.repository});
 
@@ -67,6 +71,9 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
   bool _submitting = false;
   String? _submitError;
   MosqueApplicationReceipt? _receipt;
+
+  /// Incremented on every validation / network failure to replay [RaqimShake].
+  int _errorTick = 0;
 
   static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   static final _codePattern = RegExp(r'^[A-Za-z0-9_-]{1,10}$');
@@ -209,11 +216,13 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
     if (_submitting) return;
     final formValid = _formKey.currentState?.validate() ?? false;
     final policyOk = _policyAccepted && _policy != null;
+    final valid = formValid && policyOk;
     setState(() {
       _policyTouched = true;
       _submitError = null;
+      if (!valid) _errorTick++;
     });
-    if (!formValid || !policyOk) return;
+    if (!valid) return;
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
 
@@ -240,17 +249,20 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
         _submitting = false;
         _receipt = receipt;
       });
+      RaqimConfetti.show(context, y: 0.5);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _submitError = applicationSubmitErrorMessage(e);
+        _errorTick++;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _submitting = false;
         _submitError = 'تعذر إرسال الطلب، حاول مرة أخرى.';
+        _errorTick++;
       });
     }
   }
@@ -299,7 +311,7 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
         // Form and success are two different pages of a4-register: remounting
         // resets the scroll to the top when the receipt arrives.
         key: ValueKey<bool>(isSuccess),
-        coverHeight: 250,
+        coverHeight: 296,
         backdrop: RaqimBackdropVariant.deep,
         showBack: true,
         onBack: _goBack,
@@ -572,13 +584,16 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
                 ),
               ],
               const SizedBox(height: 20),
-              AppButton(
-                key: const Key('register-submit'),
-                label: 'إرسال طلب التسجيل',
-                iconName: RaqimIcons.send,
-                variant: AppButtonVariant.success,
-                loading: _submitting,
-                onPressed: _submitting ? null : _submit,
+              RaqimShake(
+                trigger: _errorTick,
+                child: AppButton(
+                  key: const Key('register-submit'),
+                  label: 'إرسال طلب التسجيل',
+                  iconName: RaqimIcons.send,
+                  variant: AppButtonVariant.success,
+                  loading: _submitting,
+                  onPressed: _submitting ? null : _submit,
+                ),
               ),
               const SizedBox(height: 10),
               Text(
@@ -768,7 +783,7 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: ShapeDecoration(
         color: AppColors.dangerTint,
-        shape: RaqimRadii.squircle(RaqimRadii.md),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -833,56 +848,61 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            AppCard(
-              color: AppColors.amberTint,
-              borderColor: AppColors.amberTint,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 12,
+            RaqimFadePop(
+              key: ValueKey<String>(
+                'register-status-${receipt.applicationId}',
               ),
-              child: Column(
-                children: [
-                  Text(
-                    'رقم الطلب',
-                    style: RaqimType.styleOf(
-                      RaqimType.label,
-                      color: AppColors.rewardText,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${receipt.applicationId}',
-                    key: const Key('register-application-id'),
-                    textDirection: TextDirection.ltr,
-                    textAlign: TextAlign.center,
-                    style: RaqimType.styleOf(
-                      RaqimType.stat,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const RaqimIcon(
-                        RaqimIcons.hourglass,
-                        size: 18,
+              child: AppCard(
+                color: AppColors.amberTint,
+                borderColor: AppColors.amberTint,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'رقم الطلب',
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
                         color: AppColors.rewardText,
                       ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'الحالة: ${receipt.statusLabelAr}',
-                          key: const Key('register-application-status'),
-                          style: RaqimType.styleOf(
-                            RaqimType.buttonSm,
-                            color: AppColors.rewardText,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${receipt.applicationId}',
+                      key: const Key('register-application-id'),
+                      textDirection: TextDirection.ltr,
+                      textAlign: TextAlign.center,
+                      style: RaqimType.styleOf(
+                        RaqimType.stat,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const RaqimIcon(
+                          RaqimIcons.hourglass,
+                          size: 18,
+                          color: AppColors.rewardText,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'الحالة: ${receipt.statusLabelAr}',
+                            key: const Key('register-application-status'),
+                            style: RaqimType.styleOf(
+                              RaqimType.buttonSm,
+                              color: AppColors.rewardText,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -956,8 +976,9 @@ class _MosqueRegisterScreenState extends State<MosqueRegisterScreen> {
 }
 
 /// Cover for `a4-register`: deep-green backdrop handled by the scaffold;
-/// badge + title + subtitle at the prototype offsets and one character per
-/// state (`clipboard` bobbing slowly on the form, `thumbs-up` on success).
+/// title + one meta line (reserving the start character lane) and one
+/// character per state (`clipboard` 100 bobbing slowly on the form,
+/// `thumbs-up` 104 hopping once on success).
 class _RegisterCover extends StatelessWidget {
   const _RegisterCover({required this.isSuccess});
 
@@ -981,33 +1002,17 @@ class _RegisterCover extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: isSuccess
-                    ? const [
-                        RaqimCoverBadge(
-                          iconName: RaqimIcons.checkCircle,
-                          label: 'الخطوة الأخيرة',
-                        ),
-                        SizedBox(height: 8),
-                        RaqimCoverTitle(
-                          text: 'تم إرسال طلب تسجيل المسجد',
-                          large: true,
-                        ),
-                        RaqimCoverSub(text: 'احتفظ برقم الطلب لمتابعة حالته'),
-                      ]
-                    : const [
-                        RaqimCoverBadge(
-                          iconName: RaqimIcons.mosque,
-                          label: 'طلب جديد',
-                        ),
-                        SizedBox(height: 8),
-                        RaqimCoverTitle(
-                          text: 'أضف مسجدك إلى رقيم',
-                          large: true,
-                        ),
-                        RaqimCoverSub(
-                          text: 'املأ النموذج وسنتواصل معك خلال يوم عمل',
-                        ),
-                      ],
+                children: [
+                  RaqimCoverHello(
+                    title: isSuccess
+                        ? 'تم إرسال طلب تسجيل المسجد'
+                        : 'أضف مسجدك إلى رقيم',
+                    subtitle: isSuccess
+                        ? 'احتفظ برقم الطلب لمتابعة حالته'
+                        : 'نتواصل معك خلال يوم عمل',
+                    endReserve: isSuccess ? 104 : 100,
+                  ),
+                ],
               ),
             ),
           ),
@@ -1015,6 +1020,7 @@ class _RegisterCover extends StatelessWidget {
         if (isSuccess)
           const RaqimCoverCharacter(
             pose: RaqimPose.thumbsUp,
+            width: 104,
             motion: RaqimCharacterMotion.none,
             hopOnAppear: true,
             semanticLabel: 'تم بنجاح',
@@ -1022,7 +1028,7 @@ class _RegisterCover extends StatelessWidget {
         else
           const RaqimCoverCharacter(
             pose: RaqimPose.clipboard,
-            width: 84,
+            width: 100,
             left: 6,
             bottom: 8,
             motion: RaqimCharacterMotion.bob,
@@ -1059,7 +1065,7 @@ class _StepRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.soft,
-              shape: RaqimRadii.squircle(14),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(
               iconName,

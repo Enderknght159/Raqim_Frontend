@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../admin/domain/admin_models.dart';
 import '../../domain/teacher_models.dart';
@@ -43,7 +45,7 @@ class TeacherRosterRow extends StatelessWidget {
     final (avatarBg, avatarFg) = _avatarTone(entry.student.id);
 
     return AppCard(
-      radius: 20,
+      radius: RaqimRadii.r5,
       borderColor: AppColors.line2,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: onOpen,
@@ -56,7 +58,7 @@ class TeacherRosterRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: avatarBg,
-              shape: RaqimRadii.squircle(RaqimRadii.sm),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Text(
               initial,
@@ -186,7 +188,7 @@ class _QuickAddChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = tone;
-    final shape = RaqimRadii.squircle(RaqimRadii.sm);
+    final shape = RaqimRadii.squircle(RaqimRadii.r2);
     return Tooltip(
       message: tooltip,
       child: Material(
@@ -234,7 +236,7 @@ class _SessionSummaryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RaqimRadii.squircle(
-      RaqimRadii.sm,
+      RaqimRadii.r2,
       side: const BorderSide(color: AppColors.line2),
     );
     return Tooltip(
@@ -371,9 +373,9 @@ class _AttendanceButton extends StatelessWidget {
         ),
       );
     }
-    final shape = RaqimRadii.squircle(12);
+    final shape = RaqimRadii.squircle(RaqimRadii.r1);
     final bg = present ? AppColors.greenDeep : AppColors.greenTint;
-    final fg = present ? Colors.white : AppColors.greenDeep;
+    final fg = present ? RaqimSurface.greenDeep.on : AppColors.greenDeep;
     return Tooltip(
       message: present ? 'إلغاء الحضور' : 'تسجيل حاضر',
       child: Material(
@@ -385,12 +387,15 @@ class _AttendanceButton extends StatelessWidget {
             width: 44,
             height: 44,
             child: Center(
-              child: Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: ShapeDecoration(color: bg, shape: shape),
-                child: RaqimIcon(RaqimIcons.checkCircle, size: 20, color: fg),
+              child: RaqimFadePop(
+                key: ValueKey(present ? 'present' : 'absent'),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: ShapeDecoration(color: bg, shape: shape),
+                  child: RaqimIcon(RaqimIcons.checkCircle, size: 20, color: fg),
+                ),
               ),
             ),
           ),

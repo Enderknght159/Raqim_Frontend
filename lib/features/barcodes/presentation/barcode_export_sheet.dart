@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -170,10 +171,12 @@ class _BarcodeExportSheetState extends State<_BarcodeExportSheet> {
               children: [
                 Container(
                   padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
+                  decoration: ShapeDecoration(
                     color: tokens.brandTint,
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    border: Border.all(color: tokens.brandBorder),
+                    shape: RaqimRadii.squircle(
+                      RaqimRadii.r2,
+                      side: BorderSide(color: tokens.brandBorder),
+                    ),
                   ),
                   child: Icon(
                     Icons.qr_code_2,
@@ -348,9 +351,9 @@ class _BarcodeExportSheetState extends State<_BarcodeExportSheet> {
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: tokens.surfaceSubtle,
-                borderRadius: BorderRadius.circular(tokens.radiusSmall),
+                shape: RaqimRadii.squircle(RaqimRadii.r3),
               ),
               child: Row(
                 children: [
@@ -395,9 +398,7 @@ class _BarcodeExportSheetState extends State<_BarcodeExportSheet> {
                       foregroundColor: tokens.textPrimary,
                       side: BorderSide(color: tokens.borderStructural),
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                      ),
+                      shape: RaqimRadii.squircle(RaqimRadii.r3),
                       textStyle: Theme.of(context).textTheme.labelLarge
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
@@ -438,18 +439,21 @@ class _LayoutChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r2,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+        width: selected ? 1.5 : 1,
+      ),
+    );
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: shape,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: selected ? tokens.brandTint : Colors.transparent,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(
-            color: selected ? tokens.brandBorder : tokens.borderStructural,
-            width: selected ? 1.5 : 1,
-          ),
+          shape: shape,
         ),
         child: Column(
           children: [

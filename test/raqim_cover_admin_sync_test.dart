@@ -33,7 +33,7 @@ Future<void> _scrollDown(WidgetTester tester, double dy) async {
 }
 
 void main() {
-  testWidgets('sync screen uses the s7 cover (242 / deep, back) and texts', (
+  testWidgets('sync screen uses the s7 cover (286 / deep, back) and texts', (
     tester,
   ) async {
     await tester.pumpWidget(_wrap(const AdminSyncKioskScreen()));
@@ -43,7 +43,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 242);
+    expect(scaffold.coverHeight, 286);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'المزامنة والكشك');
@@ -52,7 +52,8 @@ void main() {
     expect(find.byTooltip('الإشعارات الإدارية'), findsOneWidget);
     expect(find.byTooltip('حسابي'), findsOneWidget);
     expect(find.text('المزامنة والكشك'), findsWidgets);
-    expect(find.text('LWW لكل حقل · طابور محلي'), findsOneWidget);
+    expect(find.text('LWW لكل حقل · طابور محلي'), findsNothing);
+    expect(find.text('اعمل بلا إنترنت ثم زامن عند العودة'), findsOneWidget);
     expect(
       find.textContaining('اعمل بلا إنترنت ثم زامن عند العودة'),
       findsOneWidget,
@@ -249,10 +250,13 @@ void main() {
       find.byType(RaqimCoverScaffold),
     );
     expect(scaffold.showBack, isTrue);
+    expect(scaffold.coverHeight, 260);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.title, 'الأدوات');
     expect(find.byTooltip('رجوع'), findsOneWidget);
     expect(find.text('الأدوات'), findsWidgets);
+    expect(find.text('أدوات مساعدة'), findsNothing);
+    expect(find.text('تصدير سياقي · باركود PDF · أوراق التسميع'), findsOneWidget);
     expect(find.text('التصدير'), findsOneWidget);
     expect(find.text('باركود PDF'), findsOneWidget);
     expect(find.text('أوراق التسميع'), findsOneWidget);

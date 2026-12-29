@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/shared/no_access_screen.dart';
 
 Widget _wrap(Widget child, {TextScaler? textScaler}) {
@@ -34,7 +36,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 260);
+    expect(scaffold.coverHeight, 308);
     expect(scaffold.backdrop, RaqimBackdropVariant.ink);
     expect(scaffold.title, 'حالة الوصول');
     expect(scaffold.showBack, isTrue);
@@ -45,9 +47,14 @@ void main() {
     expect(character.pose, RaqimPose.sad);
     expect(character.motion, RaqimCharacterMotion.sway);
     expect(character.slow, isTrue);
+    expect(character.width, 130);
+    expect(character.bottom, 26);
 
-    expect(find.text('حارس الوصول'), findsOneWidget);
+    expect(find.byType(RaqimCoverBadge), findsNothing);
+    expect(find.text('حارس الوصول'), findsNothing);
     expect(find.text('لنصل إلى ما يخصّك فقط'), findsOneWidget);
+    expect(find.text('لا وصول بلا ارتباط أو منحة'), findsOneWidget);
+    expect(find.byType(RaqimFadePop), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

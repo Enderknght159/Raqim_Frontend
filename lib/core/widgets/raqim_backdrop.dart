@@ -18,11 +18,14 @@ class RaqimBackdrop extends StatelessWidget {
   const RaqimBackdrop({
     super.key,
     this.variant = RaqimBackdropVariant.green,
-    this.coverHeight = 252,
+    this.coverHeight = 298,
     this.scrollOffset = 0,
   });
 
   final RaqimBackdropVariant variant;
+
+  /// Height of the cover the backdrop sits behind. Defaults to 298
+  /// (`round(252 × 1.185)`); screens pass their own scaled cover height.
   final double coverHeight;
   final double scrollOffset;
 

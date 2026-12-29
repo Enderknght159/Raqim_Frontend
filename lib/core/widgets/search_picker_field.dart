@@ -30,18 +30,19 @@ class SearchPickerField<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r3,
+      side: const BorderSide(color: AppColors.line2, width: 1.5),
+    );
     return InkWell(
-      borderRadius: BorderRadius.circular(22),
+      customBorder: shape,
       onTap: () => _open(context),
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: ShapeDecoration(
           color: AppColors.paper,
-          shape: RaqimRadii.squircle(
-            22,
-            side: const BorderSide(color: AppColors.line2, width: 1.5),
-          ),
+          shape: shape,
         ),
         child: Row(
           children: [
@@ -117,8 +118,11 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    // Documented exception: InputDecoration needs an InputBorder; the sheet
+    // search uses identity mini-field radius r2 (22.4).
+    final inputRadius = BorderRadius.circular(RaqimRadii.r2);
     final inputBorder = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: inputRadius,
       borderSide: const BorderSide(color: AppColors.line2, width: 1.5),
     );
     final q = _search.text.trim().toLowerCase();
@@ -155,7 +159,7 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
                 fillColor: AppColors.paper,
                 enabledBorder: inputBorder,
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
+                  borderRadius: inputRadius,
                   borderSide: const BorderSide(
                     color: AppColors.greenDeep,
                     width: 2,
@@ -189,9 +193,7 @@ class _SearchPickerSheetState<T> extends State<_SearchPickerSheet<T>> {
                         selected: selected,
                         selectedColor: AppColors.ink,
                         selectedTileColor: AppColors.greenTint,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
-                        ),
+                        shape: RaqimRadii.squircle(RaqimRadii.r3),
                         title: Text(
                           widget.titleBuilder(item),
                           style: textTheme.bodyLarge?.copyWith(

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -15,8 +16,11 @@ import '../../../../core/widgets/empty_state.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_tabs.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
@@ -26,7 +30,7 @@ import 'admin_user_detail_screen.dart';
 
 /// E11 — Users + teachers (prototype `s2-users`): accounts list with search,
 /// role filters and multi-role badges, plus a teachers tab, under a deep
-/// 274px cover with a floating back bar.
+/// 324px cover with a floating back bar.
 ///
 /// Server-paginated/searchable account list. Permissions are loaded/saved from
 /// `/admin/users/{id}/permissions` on the detail screen.
@@ -282,9 +286,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: RaqimCoverScaffold(
-        coverHeight: 274,
+        coverHeight: 324,
         backdrop: RaqimBackdropVariant.deep,
-        title: 'المستخدمون والمدرسون',
+        title: 'المستخدمون والصلاحيات',
         showBack: true,
         actions: [
           RaqimBarButton(
@@ -312,13 +316,30 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               child: _UsersTabs(tab: _tab, onChanged: _setTab),
             ),
           ),
-          if (_tab == 'users')
-            ..._userSlivers(context, canManage)
-          else
-            ..._teacherSlivers(context),
+          ..._tabEntrance(
+            _tab == 'users'
+                ? _userSlivers(context, canManage)
+                : _teacherSlivers(context),
+          ),
         ],
       ),
     );
+  }
+
+  /// Plays the tab entrance on every body block when the tab changes.
+  List<Widget> _tabEntrance(List<Widget> slivers) {
+    return [
+      for (final sliver in slivers)
+        if (sliver is SliverToBoxAdapter)
+          SliverToBoxAdapter(
+            child: RaqimTabEntrance(
+              key: ValueKey('users-tab-body-$_tab'),
+              child: sliver.child ?? const SizedBox.shrink(),
+            ),
+          )
+        else
+          sliver,
+    ];
   }
 
   List<Widget> _userSlivers(BuildContext context, bool canManage) {
@@ -427,15 +448,21 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
     // One box sliver keeps every loaded row of the current page in the tree
     // (server pagination loads 30 at a time; "load more" stays scroll-driven).
+    // A new query/filter/result count replays a soft pop on the list.
     return [
       SliverToBoxAdapter(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < _items.length; i++)
-              _userTile(context, _items[i], i),
-            _footer(context),
-          ],
+        child: RaqimFadePop(
+          key: ValueKey(
+            'users-result-$_filter-${_search.text.trim()}-${_items.length}',
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < _items.length; i++)
+                _userTile(context, _items[i], i),
+              _footer(context),
+            ],
+          ),
         ),
       ),
     ];
@@ -534,12 +561,16 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   (String, Color, Color) _avatarSpec(AdminUserRow row) {
     final name = row.displayName;
     final letter = name.isEmpty ? '؟' : name.characters.first;
-    if (row.isAdmin) return (letter, AppColors.teal, Colors.white);
-    if (row.isSupervisor) {
-      return (letter, AppColors.amber, AppColors.textPrimary);
+    if (row.isAdmin) {
+      return (letter, RaqimSurface.teal.fill, RaqimSurface.teal.on);
     }
-    if (row.isTeacher) return (letter, AppColors.tealLight, Colors.white);
-    return (letter, AppColors.greenDeep, Colors.white);
+    if (row.isSupervisor) {
+      return (letter, RaqimSurface.amber.fill, RaqimSurface.amber.on);
+    }
+    if (row.isTeacher) {
+      return (letter, RaqimSurface.tealLight.fill, RaqimSurface.tealLight.on);
+    }
+    return (letter, RaqimSurface.greenDeep.fill, RaqimSurface.greenDeep.on);
   }
 
   Widget _userTile(BuildContext context, AdminUserRow row, int index) {
@@ -558,7 +589,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: AppCard(
-          radius: 33.6,
+          radius: RaqimRadii.r5,
           borderColor: AppColors.borderStructural,
           borderWidth: 1.5,
           padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
@@ -657,7 +688,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: AppCard(
-          radius: 33.6,
+          radius: RaqimRadii.r5,
           borderColor: AppColors.borderStructural,
           borderWidth: 1.5,
           padding: const EdgeInsets.fromLTRB(13, 13, 13, 14),
@@ -669,8 +700,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 children: [
                   _UserAvatar(
                     letter: letter,
-                    background: AppColors.teal,
-                    foreground: Colors.white,
+                    background: RaqimSurface.teal.fill,
+                    foreground: RaqimSurface.teal.on,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -775,9 +806,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   }
 }
 
-/// Cover content for `s2-users`: account/teacher count badge, title, subtitle
-/// and the two permission chips. Scrolls internally so 320px + textScale 1.3
-/// clips instead of overflowing the fixed 274 cover box.
+/// Cover content for `s2-users`: title (h1) and the single counts meta line.
+/// Scrolls internally so 320px + textScale 1.3 clips instead of overflowing
+/// the fixed 324 cover box.
 class _UsersCover extends StatelessWidget {
   const _UsersCover({required this.userCount, required this.teacherCount});
 
@@ -795,29 +826,14 @@ class _UsersCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.users,
-              label: '$userCount حسابًا · $teacherCount معلمين',
-            ),
-            const SizedBox(height: 8),
             const RaqimCoverTitle(
               text: 'المستخدمون والصلاحيات',
               large: true,
               maxLines: 2,
             ),
-            const RaqimCoverSub(
-              text:
-                  'الأدوار تُشتق من الارتباطات والمنح — والحساب قد يجمع أكثر من دور.',
+            RaqimCoverSub(
+              text: '$userCount حسابًا · $teacherCount معلمين',
               maxLines: 2,
-            ),
-            const RaqimCoverChips(
-              children: [
-                RaqimCoverChip(
-                  iconName: RaqimIcons.shieldCheck,
-                  label: '7 حزم صلاحيات',
-                ),
-                RaqimCoverChip(iconName: RaqimIcons.layers, label: '3 مستويات'),
-              ],
             ),
           ],
         ),
@@ -837,90 +853,22 @@ class _UsersTabs extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 2, bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: ShapeDecoration(
-          color: AppColors.soft,
-          shape: RaqimRadii.squircle(25.2),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: _UsersTabButton(
-                key: const ValueKey<String>('users-tab-users'),
-                selected: tab == 'users',
-                iconName: RaqimIcons.users,
-                label: 'المستخدمون',
-                onTap: () => onChanged('users'),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Expanded(
-              child: _UsersTabButton(
-                key: const ValueKey<String>('users-tab-teachers'),
-                selected: tab == 'teachers',
-                iconName: RaqimIcons.teacher,
-                label: 'المدرسون',
-                onTap: () => onChanged('teachers'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _UsersTabButton extends StatelessWidget {
-  const _UsersTabButton({
-    super.key,
-    required this.selected,
-    required this.iconName,
-    required this.label,
-    required this.onTap,
-  });
-
-  final bool selected;
-  final String iconName;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final shape = RaqimRadii.squircle(21);
-    final fg = selected ? Colors.white : AppColors.textSecondary;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: selected ? AppColors.cta : Colors.transparent,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: shape,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 38),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  RaqimIcon(iconName, size: 15, color: fg),
-                  const SizedBox(width: 5),
-                  Flexible(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: RaqimType.styleOf(RaqimType.buttonSm, color: fg),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+      child: RaqimSlidingTabs(
+        semanticsLabel: 'أقسام المستخدمين',
+        selectedIndex: tab == 'teachers' ? 1 : 0,
+        onChanged: (i) => onChanged(i == 1 ? 'teachers' : 'users'),
+        tabs: const [
+          RaqimTabSpec(
+            key: ValueKey<String>('users-tab-users'),
+            label: 'المستخدمون',
+            iconName: RaqimIcons.users,
           ),
-        ),
+          RaqimTabSpec(
+            key: ValueKey<String>('users-tab-teachers'),
+            label: 'المدرسون',
+            iconName: RaqimIcons.teacher,
+          ),
+        ],
       ),
     );
   }
@@ -936,7 +884,7 @@ class _CreateAccountButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RaqimRadii.squircle(22.4);
+    final shape = RaqimRadii.squircle(RaqimRadii.r2);
     return Tooltip(
       message: busy ? 'جارٍ إنشاء الحساب…' : 'إنشاء حساب مشرف أو مدرس',
       child: Opacity(
@@ -1038,7 +986,7 @@ class _RoleStatusPill extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
       decoration: ShapeDecoration(
         color: bg,
-        shape: RaqimRadii.squircle(16.8),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1106,7 +1054,7 @@ class _TeacherKeysBanner extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(13, 12, 13, 13),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(25.2),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1117,7 +1065,7 @@ class _TeacherKeysBanner extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(14),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: const RaqimIcon(
               RaqimIcons.info,

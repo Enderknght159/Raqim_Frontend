@@ -1,15 +1,22 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/raqim_motion.dart';
 import '../theme/raqim_type.dart';
 
 /// Circular percentage gauge used on summary cards.
 ///
 /// The percentage number is centred inside the ring; the «%» sign is smaller
 /// and uses the muted text colour so the value keeps the visual weight.
-class PercentDonut extends StatelessWidget {
+///
+/// The ring sweeps 0 → [percent] over [RaqimMotion.ring] (950 ms) on
+/// [RaqimMotion.out] after [RaqimMotion.ringDelay] (120 ms), driven by one
+/// controller whose ticker stops at completion. Under [RaqimMotion.reduced]
+/// the full value is painted immediately with no controller or ticker.
+class PercentDonut extends StatefulWidget {
   const PercentDonut({
     super.key,
     required this.percent,
@@ -29,65 +36,171 @@ class PercentDonut extends StatelessWidget {
   final String? label;
 
   @override
+  State<PercentDonut> createState() => _PercentDonutState();
+}
+
+class _PercentDonutState extends State<PercentDonut>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _reduced = false;
+  double _from = 0;
+  double _to = 0;
+  double _delayFraction = 0;
+
+  double get _target {
+    final p = widget.percent;
+    return (p.isFinite ? p.clamp(0.0, 100.0).toDouble() : 0.0) / 100;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _halt();
+    } else if (_controller == null || wasReduced) {
+      _restart(from: 0, to: _target, delay: RaqimMotion.ringDelay);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PercentDonut oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.percent == widget.percent) return;
+    if (_reduced) {
+      _halt();
+      return;
+    }
+    final controller = _controller;
+    final current = controller == null ? _target : _sweep(controller.value);
+    _restart(from: current, to: _target, delay: Duration.zero);
+  }
+
+  void _restart({
+    required double from,
+    required double to,
+    required Duration delay,
+  }) {
+    _from = from.clamp(0.0, 1.0).toDouble();
+    _to = to.clamp(0.0, 1.0).toDouble();
+    final total = delay + RaqimMotion.ring;
+    final safeTotal = total <= Duration.zero
+        ? const Duration(milliseconds: 1)
+        : total;
+    _delayFraction = total <= Duration.zero
+        ? 0
+        : (delay.inMicroseconds / total.inMicroseconds).clamp(0.0, 1.0);
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: safeTotal,
+    );
+    controller.duration = safeTotal;
+    controller.value = 0;
+    controller.forward();
+  }
+
+  double _sweep(double raw) {
+    final span = 1 - _delayFraction;
+    final local = span <= 0
+        ? 1.0
+        : ((raw - _delayFraction) / span).clamp(0.0, 1.0).toDouble();
+    final eased = RaqimMotion.out.transform(local);
+    return (_from + (_to - _from) * eased).clamp(0.0, 1.0).toDouble();
+  }
+
+  void _halt() {
+    _controller?.stop();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppColors.greenDeep;
-    final value = percent.isFinite ? percent.clamp(0, 100) : 0.0;
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _DonutPainter(
-          value: value / 100,
-          color: accent,
-          trackColor: AppColors.line2,
-          strokeWidth: strokeWidth,
-        ),
-        child: Center(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Padding(
-              padding: EdgeInsets.all(size * 0.16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text.rich(
+    final accent = widget.color ?? AppColors.greenDeep;
+    final value = _target * 100;
+    final center = Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Padding(
+          padding: EdgeInsets.all(widget.size * 0.16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
                     TextSpan(
-                      children: [
-                        TextSpan(
-                          text: value.round().toString(),
-                          style: RaqimType.styleOf(
-                            RaqimType.h2,
-                            color: AppColors.textPrimary,
-                          ).copyWith(height: 1),
-                        ),
-                        TextSpan(
-                          text: '%',
-                          style: RaqimType.styleOf(
-                            RaqimType.caption,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                    maxLines: 1,
-                  ),
-                  if (label != null)
-                    Text(
-                      label!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      text: value.round().toString(),
                       style: RaqimType.styleOf(
-                        RaqimType.micro,
-                        color: AppColors.textMuted,
-                      ).copyWith(height: 1.1),
+                        RaqimType.h2,
+                        color: AppColors.textPrimary,
+                      ).copyWith(height: 1),
                     ),
-                ],
+                    TextSpan(
+                      text: '%',
+                      style: RaqimType.styleOf(
+                        RaqimType.caption,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                maxLines: 1,
               ),
-            ),
+              if (widget.label != null)
+                Text(
+                  widget.label!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: RaqimType.styleOf(
+                    RaqimType.micro,
+                    color: AppColors.textMuted,
+                  ).copyWith(height: 1.1),
+                ),
+            ],
           ),
         ),
       ),
     );
+    final controller = _controller;
+    final size = Size.square(widget.size);
+    Widget paintFor(double sweep) => CustomPaint(
+      size: size,
+      painter: _DonutPainter(
+        value: sweep,
+        color: accent,
+        trackColor: AppColors.line2,
+        strokeWidth: widget.strokeWidth,
+      ),
+      child: center,
+    );
+
+    final Widget paint;
+    if (_reduced || controller == null) {
+      paint = paintFor(_target);
+    } else {
+      paint = AnimatedBuilder(
+        animation: controller,
+        child: center,
+        builder: (context, child) => CustomPaint(
+          size: size,
+          painter: _DonutPainter(
+            value: _sweep(controller.value),
+            color: accent,
+            trackColor: AppColors.line2,
+            strokeWidth: widget.strokeWidth,
+          ),
+          child: child,
+        ),
+      );
+    }
+    return SizedBox(width: widget.size, height: widget.size, child: paint);
   }
 }
 
@@ -105,7 +218,12 @@ class AttendanceDonut extends PercentDonut {
 
 /// Vertical bar distribution (e.g. exam mark buckets). No text is drawn; the
 /// caller supplies accessible labels/tooltips if needed.
-class DistributionBars extends StatelessWidget {
+///
+/// Each bucket grows from the bottom edge via `scaleY` (paint-only, no layout
+/// animation) over [RaqimMotion.grow] (780 ms) on [RaqimMotion.soft] after
+/// [RaqimMotion.growDelay] (100 ms), plus an optional [stagger] per bar. Under
+/// [RaqimMotion.reduced] the bars are shown at full height immediately.
+class DistributionBars extends StatefulWidget {
   const DistributionBars({
     super.key,
     required this.values,
@@ -113,6 +231,7 @@ class DistributionBars extends StatelessWidget {
     this.color,
     this.barWidth = 14,
     this.gap = 8,
+    this.stagger = Duration.zero,
   });
 
   final List<double> values;
@@ -121,31 +240,128 @@ class DistributionBars extends StatelessWidget {
   final double barWidth;
   final double gap;
 
+  /// Extra delay between consecutive bars (e.g. [RaqimMotion.stagger], 42 ms).
+  final Duration stagger;
+
+  @override
+  State<DistributionBars> createState() => _DistributionBarsState();
+}
+
+class _DistributionBarsState extends State<DistributionBars>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _reduced = false;
+
+  int get _totalUs {
+    final n = widget.values.length;
+    final steps = n > 1 ? n - 1 : 0;
+    return RaqimMotion.growDelay.inMicroseconds +
+        widget.stagger.inMicroseconds * steps +
+        RaqimMotion.grow.inMicroseconds;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _halt();
+    } else if (_controller == null || wasReduced) {
+      _start();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DistributionBars oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.values, widget.values) ||
+        oldWidget.stagger != widget.stagger) {
+      if (_reduced) {
+        _halt();
+      } else {
+        _start();
+      }
+    }
+  }
+
+  void _start() {
+    final totalUs = _totalUs;
+    final safeUs = totalUs <= 0 ? 1 : totalUs;
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: Duration(microseconds: safeUs),
+    );
+    controller.duration = Duration(microseconds: safeUs);
+    controller.value = 0;
+    controller.forward();
+  }
+
+  void _halt() {
+    _controller?.stop();
+  }
+
+  double _barScale(double raw, int i) {
+    final totalUs = _totalUs;
+    final growUs = RaqimMotion.grow.inMicroseconds;
+    if (totalUs <= 0 || growUs <= 0) return 1;
+    final delayUs =
+        RaqimMotion.growDelay.inMicroseconds +
+        widget.stagger.inMicroseconds * i;
+    final elapsed = raw * totalUs;
+    final local = ((elapsed - delayUs) / growUs).clamp(0.0, 1.0).toDouble();
+    return RaqimMotion.soft.transform(local);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppColors.greenDeep;
-    if (values.isEmpty) return SizedBox(height: height);
+    final accent = widget.color ?? AppColors.greenDeep;
+    final values = widget.values;
+    if (values.isEmpty) return SizedBox(height: widget.height);
     final maxV = values.reduce(math.max);
+
+    Widget bar(double value) => Container(
+      width: widget.barWidth,
+      height: maxV <= 0 ? 4 : math.max(4, (value / maxV) * (widget.height - 4)),
+      decoration: BoxDecoration(
+        color: value <= 0 ? AppColors.line2 : accent,
+        borderRadius: BorderRadius.circular(5),
+      ),
+    );
+
+    final controller = _controller;
+    Widget row({AnimationController? progress}) => Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      children: [
+        for (var i = 0; i < values.length; i++)
+          Flexible(
+            child: progress == null
+                ? bar(values[i])
+                : Transform.scale(
+                    alignment: Alignment.bottomCenter,
+                    scaleY: _barScale(progress.value, i),
+                    child: bar(values[i]),
+                  ),
+          ),
+      ],
+    );
+
+    if (_reduced || controller == null) {
+      return SizedBox(height: widget.height, child: row());
+    }
     return SizedBox(
-      height: height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          for (final value in values)
-            Flexible(
-              child: Container(
-                width: barWidth,
-                height: maxV <= 0
-                    ? 4
-                    : math.max(4, (value / maxV) * (height - 4)),
-                decoration: BoxDecoration(
-                  color: value <= 0 ? AppColors.line2 : accent,
-                  borderRadius: BorderRadius.circular(5),
-                ),
-              ),
-            ),
-        ],
+      height: widget.height,
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (context, _) => row(progress: controller),
       ),
     );
   }
@@ -284,7 +500,13 @@ Offset _trendOffset(
 ///
 /// `null` entries are gaps: no point is drawn there and the line breaks
 /// instead of diving to 0. Only a real `0` draws at zero.
-class AttendanceTrendChart extends StatelessWidget {
+///
+/// The line draws left → right over [RaqimMotion.draw] (900 ms) on
+/// [RaqimMotion.out] after [RaqimMotion.drawDelay] (160 ms) by extracting a
+/// partial path with `PathMetrics.extractPath`; dots and fill appear with it.
+/// Under [RaqimMotion.reduced] the full chart is painted immediately with no
+/// ticker, and the ticker stops once the draw completes.
+class AttendanceTrendChart extends StatefulWidget {
   const AttendanceTrendChart({
     super.key,
     required this.values,
@@ -299,11 +521,68 @@ class AttendanceTrendChart extends StatelessWidget {
   final int maxPoints;
 
   @override
+  State<AttendanceTrendChart> createState() => _AttendanceTrendChartState();
+}
+
+class _AttendanceTrendChartState extends State<AttendanceTrendChart>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _halt();
+    } else if (_controller == null || wasReduced) {
+      _start();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant AttendanceTrendChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.values, widget.values) ||
+        oldWidget.maxPoints != widget.maxPoints) {
+      if (_reduced) {
+        _halt();
+      } else {
+        _start();
+      }
+    }
+  }
+
+  void _start() {
+    final total = RaqimMotion.drawDelay + RaqimMotion.draw;
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: total,
+    );
+    controller.duration = total;
+    controller.value = 0;
+    controller.forward();
+  }
+
+  void _halt() {
+    _controller?.stop();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final accent = color ?? AppColors.greenDeep;
-    final points = downsampleSeries(values, maxPoints);
+    final accent = widget.color ?? AppColors.greenDeep;
+    final points = downsampleSeries(widget.values, widget.maxPoints);
+    final controller = _controller;
     return SizedBox(
-      height: height,
+      height: widget.height,
       width: double.infinity,
       child: CustomPaint(
         painter: _TrendPainter(
@@ -311,6 +590,7 @@ class AttendanceTrendChart extends StatelessWidget {
           color: accent,
           gridColor: AppColors.line2,
           emptyColor: AppColors.line3,
+          progress: _reduced ? null : controller,
         ),
       ),
     );
@@ -364,15 +644,35 @@ class _TrendPainter extends CustomPainter {
     required this.color,
     required this.gridColor,
     required this.emptyColor,
-  });
+    this.progress,
+  }) : super(repaint: progress);
 
   final List<double?> values;
   final Color color;
   final Color gridColor;
   final Color emptyColor;
 
+  /// Draw-in controller (`null` → fully drawn, e.g. reduced motion).
+  final Animation<double>? progress;
+
+  /// Eased 0..1 line-draw progress.
+  double _drawProgress() {
+    final p = progress;
+    if (p == null) return 1;
+    final totalUs =
+        (RaqimMotion.drawDelay + RaqimMotion.draw).inMicroseconds;
+    final delayUs = RaqimMotion.drawDelay.inMicroseconds;
+    final drawUs = RaqimMotion.draw.inMicroseconds;
+    if (totalUs <= 0 || drawUs <= 0) return 1;
+    final local = ((p.value * totalUs - delayUs) / drawUs)
+        .clamp(0.0, 1.0)
+        .toDouble();
+    return RaqimMotion.out.transform(local);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    final t = _drawProgress();
     final chart = Rect.fromLTWH(2, 4, size.width - 4, size.height - 8);
 
     // Two faint horizontal guides keep the chart readable without noise.
@@ -413,36 +713,57 @@ class _TrendPainter extends CustomPainter {
       return;
     }
 
+    if (t <= 0) return;
+
     final linePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color;
-    final fillPaint = Paint()..color = color.withValues(alpha: 0.12);
+    final fillPaint = Paint()..color = color.withValues(alpha: 0.12 * t);
 
     for (final points in runs) {
       if (points.length < 2) continue;
       final line = smoothPathThrough(points, bounds: chart);
-      final fill = Path.from(line)
-        ..lineTo(points.last.dx, chart.bottom)
-        ..lineTo(points.first.dx, chart.bottom)
-        ..close();
-      canvas.drawPath(fill, fillPaint);
-      canvas.drawPath(line, linePaint);
+      if (t >= 1) {
+        final fill = Path.from(line)
+          ..lineTo(points.last.dx, chart.bottom)
+          ..lineTo(points.first.dx, chart.bottom)
+          ..close();
+        canvas.drawPath(fill, fillPaint);
+        canvas.drawPath(line, linePaint);
+        continue;
+      }
+      // Partial draw: walk the smooth path with PathMetrics.
+      for (final metric in line.computeMetrics()) {
+        final length = metric.length;
+        if (length <= 0) continue;
+        final cut = length * t;
+        final partial = metric.extractPath(0, cut);
+        final end =
+            metric.getTangentForOffset(cut)?.position ?? points.first;
+        final fill = Path.from(partial)
+          ..lineTo(end.dx, chart.bottom)
+          ..lineTo(points.first.dx, chart.bottom)
+          ..close();
+        canvas.drawPath(fill, fillPaint);
+        canvas.drawPath(partial, linePaint);
+      }
     }
 
-    final dot = Paint()..color = color;
-    final halo = Paint()..color = color.withValues(alpha: 0.18);
+    final dot = Paint()..color = color.withValues(alpha: t.clamp(0.0, 1.0));
+    final halo = Paint()
+      ..color = color.withValues(alpha: 0.18 * t.clamp(0.0, 1.0));
     // Downsampled series are short; keep dots subtle and only halo the last
     // real point so the curve stays the hero.
     for (var r = 0; r < runs.length; r++) {
       final points = runs[r];
       for (var j = 0; j < points.length; j++) {
         if (r == runs.length - 1 && j == points.length - 1) {
-          canvas.drawCircle(points[j], 4.2, halo);
+          canvas.drawCircle(points[j], 4.2 * t, halo);
         }
-        canvas.drawCircle(points[j], 2.0, dot);
+        canvas.drawCircle(points[j], 2.0 * t, dot);
       }
     }
   }
@@ -452,5 +773,6 @@ class _TrendPainter extends CustomPainter {
       old.values != values ||
       old.color != color ||
       old.gridColor != gridColor ||
-      old.emptyColor != emptyColor;
+      old.emptyColor != emptyColor ||
+      old.progress != progress;
 }

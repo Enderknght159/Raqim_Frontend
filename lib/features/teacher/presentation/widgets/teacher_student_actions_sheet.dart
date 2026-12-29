@@ -410,7 +410,7 @@ class _KindActionRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       color: AppColors.surfaceCard,
       borderColor: AppColors.borderStructural,
-      radius: RaqimRadii.md,
+      radius: RaqimRadii.r5,
       child: Row(
         children: [
           _IconTile(
@@ -449,14 +449,12 @@ class _IconTile extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.size = 40,
-    this.radius = 12,
   });
 
   final String iconName;
   final Color background;
   final Color foreground;
   final double size;
-  final double radius;
 
   @override
   Widget build(BuildContext context) {
@@ -466,7 +464,7 @@ class _IconTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: background,
-        shape: RaqimRadii.squircle(radius),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: RaqimIcon(iconName, size: size * 0.5, color: foreground),
     );
@@ -504,7 +502,6 @@ class _RecordLine extends StatelessWidget {
             background: _tone.$1,
             foreground: _tone.$2,
             size: 32,
-            radius: 10,
           ),
           const SizedBox(width: 10),
           Expanded(

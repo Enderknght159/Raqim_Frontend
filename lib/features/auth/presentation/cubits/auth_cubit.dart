@@ -6,7 +6,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/logging/app_logger.dart';
 import '../../../../core/network/api_exception.dart';
 import '../../../../core/storage/screen_cache.dart';
+import '../../../../core/storage/secure_storage.dart';
 import '../../data/auth_repository.dart';
+import '../../domain/models/app_mode.dart';
 import '../../domain/models/stored_account.dart';
 import '../../domain/models/user_profile.dart';
 import '../../domain/models/username_lookup.dart';
@@ -17,13 +19,20 @@ class AuthCubit extends Cubit<AuthState> {
     this._repository, {
     VoidCallback? onAuthChanged,
     Future<void> Function(UserProfile profile)? onAuthenticated,
+    ActiveModeStore? modeStore,
   }) : _onAuthChanged = onAuthChanged,
        _onAuthenticated = onAuthenticated,
+       _modeStore = modeStore ?? InMemoryActiveModeStore(),
        super(const AuthRestoring());
 
   static final _log = AppLogger.forTag('Auth');
 
   final AuthRepository _repository;
+
+  /// Persists the chosen surface per account. Defaults to in-memory storage so
+  /// widget tests never block on platform channels; the app wires
+  /// `SecureStorage` so the choice survives restarts.
+  final ActiveModeStore _modeStore;
 
   /// Called whenever the auth state meaningfully changes (login/logout/restore)
   /// so `GoRouter` (via its `refreshListenable`) re-evaluates redirects.
@@ -40,6 +49,90 @@ class AuthCubit extends Cubit<AuthState> {
     unawaited(callback(profile).catchError((_) {}));
   }
 
+  // ── Active surface (mode) ────────────────────────────────────────────────
+
+  AppMode? _validMode(UserProfile profile, AppMode? mode) =>
+      mode != null && profile.supportsMode(mode) ? mode : null;
+
+  /// Last saved surface for [userId], best-effort (storage may be unavailable
+  /// on some platforms/tests; the derived default is used then).
+  Future<AppMode?> _savedModeFor(int userId) async {
+    try {
+      return AppMode.fromValue(await _modeStore.readActiveMode(userId));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _persistMode(int userId, AppMode mode) async {
+    try {
+      await _modeStore.writeActiveMode(userId, mode.value);
+    } catch (_) {
+      // Best-effort persistence; the in-memory mode remains authoritative.
+    }
+  }
+
+  AuthAuthenticated _authenticated(UserProfile profile, {AppMode? mode}) =>
+      AuthAuthenticated(profile, mode: _validMode(profile, mode));
+
+  /// Switches the active client-side surface (`student` / `supervisor` /
+  /// `teacher`). No-op when [mode] is not available for the signed-in profile.
+  ///
+  /// The backend has no switch-role endpoint: this only changes which UI
+  /// surface and capability map are active (the server stays the boundary).
+  /// Mirrors the other auth mutations: clears the in-memory screen cache,
+  /// emits the new state, notifies the router and persists best-effort.
+  bool switchMode(AppMode mode) {
+    final auth = state;
+    if (auth is! AuthAuthenticated) return false;
+    final profile = auth.profile;
+    if (!profile.supportsMode(mode)) return false;
+    if (auth.activeMode == mode) {
+      // Already on this surface; persist the explicit choice when the mode
+      // was still derived, without emitting a redundant state.
+      if (auth.mode != mode) {
+        unawaited(_persistMode(profile.id, mode));
+      }
+      return false;
+    }
+    ScreenCache.instance.clear();
+    emit(AuthAuthenticated(profile, mode: mode));
+    unawaited(_persistMode(profile.id, mode));
+    _notify();
+    return true;
+  }
+
+  /// Aligns the active mode with the surface a route guard just allowed
+  /// (deep link, dock tap, back navigation). Emits a new state so the
+  /// switcher highlight updates without calling [_onAuthChanged] — that would
+  /// re-enter the router redirect that is currently running.
+  bool syncModeForSurface(AppMode mode) {
+    final auth = state;
+    if (auth is! AuthAuthenticated) return false;
+    final profile = auth.profile;
+    if (!profile.supportsMode(mode)) return false;
+    if (auth.activeMode == mode) {
+      if (auth.mode != mode) {
+        // Normalize so later comparisons stay stable.
+        emit(AuthAuthenticated(profile, mode: mode));
+        unawaited(_persistMode(profile.id, mode));
+      }
+      return false;
+    }
+    ScreenCache.instance.clear();
+    emit(AuthAuthenticated(profile, mode: mode));
+    unawaited(_persistMode(profile.id, mode));
+    return true;
+  }
+
+  /// Explicit mode of the current state when it still belongs to [profileId].
+  AppMode? _explicitModeFor(int profileId) {
+    final current = state;
+    if (current is! AuthAuthenticated) return null;
+    if (current.profile.id != profileId) return null;
+    return current.mode;
+  }
+
   /// Called at app startup: restores the session, or routes to login.
   Future<void> restoreSession() async {
     emit(const AuthRestoring());
@@ -54,7 +147,8 @@ class AuthCubit extends Cubit<AuthState> {
     }
     if (cached != null) {
       _log.info('Cached session restored for user #${cached.id}');
-      emit(AuthAuthenticated(cached));
+      final saved = await _savedModeFor(cached.id);
+      emit(_authenticated(cached, mode: saved));
       _notify();
       _warmCache(cached);
     }
@@ -65,7 +159,9 @@ class AuthCubit extends Cubit<AuthState> {
         'Session restored for user #${profile.id} (${profile.role.value})'
         '${profile.isDemo ? ' [demo]' : ''}',
       );
-      emit(AuthAuthenticated(profile));
+      final saved =
+          _explicitModeFor(profile.id) ?? await _savedModeFor(profile.id);
+      emit(_authenticated(profile, mode: saved));
       _warmCache(profile);
     } on ApiException catch (e) {
       if (e.isUnauthorized) {
@@ -98,7 +194,8 @@ class AuthCubit extends Cubit<AuthState> {
         'Login success: user #${profile.id} (${profile.role.value})'
         '${profile.isDemo ? ' [demo]' : ''}',
       );
-      emit(AuthAuthenticated(profile));
+      final saved = await _savedModeFor(profile.id);
+      emit(_authenticated(profile, mode: saved));
       _warmCache(profile);
     } on ApiException catch (e) {
       _log.warning('Login failed: ${e.code} ${e.message(arabic: false)}');
@@ -124,10 +221,14 @@ class AuthCubit extends Cubit<AuthState> {
   /// Deliberately does **not** re-run the cache warmer: an app resume must not
   /// fire dozens of background reads while the user is navigating.
   Future<UserProfile?> refreshProfile() async {
-    if (state is! AuthAuthenticated) return null;
+    final current = state;
+    if (current is! AuthAuthenticated) return null;
     try {
       final profile = await _repository.me();
-      emit(AuthAuthenticated(profile));
+      // Respect the current surface while the refreshed profile still
+      // supports it; otherwise fall back to the profile's derived default.
+      final mode = _validMode(profile, current.activeMode);
+      emit(_authenticated(profile, mode: mode));
       _notify();
       return profile;
     } on ApiException catch (e) {
@@ -145,6 +246,7 @@ class AuthCubit extends Cubit<AuthState> {
     String? email,
     String? phone,
   }) async {
+    final current = state;
     final profile = await _repository.updateMe(
       name: name,
       username: username,
@@ -154,7 +256,10 @@ class AuthCubit extends Cubit<AuthState> {
     // Cached screens embed the account name; drop them so the new identity
     // appears without a manual refresh.
     ScreenCache.instance.clear();
-    emit(AuthAuthenticated(profile));
+    final mode = current is AuthAuthenticated
+        ? _validMode(profile, current.activeMode)
+        : null;
+    emit(_authenticated(profile, mode: mode));
     _notify();
     _warmCache(profile);
   }
@@ -180,7 +285,9 @@ class AuthCubit extends Cubit<AuthState> {
     ScreenCache.instance.clear();
     final profile = await _repository.switchAccount(userId);
     if (profile != null) {
-      emit(AuthAuthenticated(profile));
+      // Each account restores its own last surface (or its derived default).
+      final saved = await _savedModeFor(profile.id);
+      emit(_authenticated(profile, mode: saved));
       _notify();
       _warmCache(profile);
     }
@@ -190,7 +297,8 @@ class AuthCubit extends Cubit<AuthState> {
   Future<void> addAccount(String username, String password) async {
     ScreenCache.instance.clear();
     final profile = await _repository.login(username, password);
-    emit(AuthAuthenticated(profile));
+    final saved = await _savedModeFor(profile.id);
+    emit(_authenticated(profile, mode: saved));
     _notify();
     _warmCache(profile);
   }
@@ -200,7 +308,8 @@ class AuthCubit extends Cubit<AuthState> {
     _log.info('Logout');
     final next = await _repository.logout();
     if (next != null) {
-      emit(AuthAuthenticated(next));
+      final saved = await _savedModeFor(next.id);
+      emit(_authenticated(next, mode: saved));
       _notify();
       _warmCache(next);
     } else {

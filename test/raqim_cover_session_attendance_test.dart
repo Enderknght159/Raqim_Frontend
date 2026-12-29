@@ -55,7 +55,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   testWidgets(
-    'session attendance uses the d4-scan frame (224/deep) with the session '
+    'session attendance uses the d4-scan frame (266/deep) with the session '
     'line and scan cover',
     (tester) async {
       _surface(tester, const Size(800, 1400));
@@ -68,7 +68,7 @@ void main() {
       final frame = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(frame.coverHeight, 224);
+      expect(frame.coverHeight, 266);
       expect(frame.backdrop, RaqimBackdropVariant.deep);
       expect(frame.showBack, isTrue);
       expect(frame.title, 'تسجيل الحضور');
@@ -82,12 +82,12 @@ void main() {
       expect(find.byTooltip('رجوع'), findsOneWidget);
       expect(find.text('كشك'), findsOneWidget);
 
-      // Cover .cv-* content (d4-scan).
+      // Cover .cv-* content (d4-scan): headline and one meta line.
       expect(find.text('مسح الباركود + بحث يدوي'), findsOneWidget);
       expect(find.text('سجّل الحضور بسرعة'), findsOneWidget);
       expect(
         find.text('وجّه الكاميرا نحو باركود الطالب — يُسجَّل الوقت تلقائيًا.'),
-        findsOneWidget,
+        findsNothing,
       );
 
       // Sheet: search, count line, «تحديد» and filter chips.

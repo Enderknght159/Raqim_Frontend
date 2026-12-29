@@ -6,8 +6,10 @@ import 'package:raqim/core/storage/screen_cache.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
 import 'package:raqim/core/widgets/raqim_character.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_count_up.dart';
 import 'package:raqim/core/widgets/raqim_fab.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
@@ -15,6 +17,7 @@ import 'package:raqim/features/student/data/local/demo_seed.dart';
 import 'package:raqim/features/student/data/local/student_database.dart';
 import 'package:raqim/features/teacher/presentation/screens/teacher_today_screen.dart';
 import 'package:raqim/features/teacher/presentation/teacher_navigation.dart';
+import 'package:raqim/shared/mode_switcher.dart';
 
 Future<AdminLocalRepository> _repo() async {
   final db = StudentDatabase.forTesting(NativeDatabase.memory());
@@ -49,7 +52,7 @@ void main() {
   tearDown(ScreenCache.instance.clear);
 
   testWidgets(
-    'TeacherTodayScreen uses the c1 cover, clipboard + think characters, FAB and dock',
+    'TeacherTodayScreen uses the c1 cover, clipboard character, FAB and dock',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -62,22 +65,39 @@ void main() {
       final scaffold = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(scaffold.coverHeight, 258);
+      expect(scaffold.coverHeight, 306);
       expect(scaffold.backdrop, RaqimBackdropVariant.green);
       expect(scaffold.title, 'اليوم');
+      // Mode switcher leads the bar actions; the account controls stay.
+      expect(scaffold.actions, hasLength(3));
+      expect(scaffold.actions.first, isA<ModeSwitcher>());
+      expect(find.byType(RaqimBarButton), findsOneWidget);
+      expect(find.byType(RaqimBarAvatar), findsOneWidget);
 
+      // One character: the start-lane clipboard (142, bottom 30). No think.
       final characters = tester
           .widgetList<RaqimCoverCharacter>(find.byType(RaqimCoverCharacter))
           .toList();
-      expect(characters, hasLength(2));
-      final clipboard = characters.firstWhere(
-        (c) => c.pose == RaqimPose.clipboard,
-      );
-      final think = characters.firstWhere((c) => c.pose == RaqimPose.think);
+      expect(characters, hasLength(1));
+      final clipboard = characters.single;
+      expect(clipboard.pose, RaqimPose.clipboard);
       expect(clipboard.motion, RaqimCharacterMotion.bob);
-      expect(think.motion, RaqimCharacterMotion.bob);
-      expect(think.size, RaqimCoverCharSize.sm);
-      expect(think.atEnd, isTrue);
+      expect(clipboard.width, 142);
+      expect(clipboard.bottom, 30);
+      expect(clipboard.atEnd, isFalse);
+
+      // Greeting: ONE meta line, reserving the clipboard lane. No kicker,
+      // chips or second line.
+      final hello = tester.widget<RaqimCoverHello>(
+        find.byType(RaqimCoverHello),
+      );
+      expect(hello.endReserve, 142);
+      expect(hello.kicker, isNull);
+      expect(hello.title, contains('أهلًا يا أستاذ'));
+      expect(hello.subtitle, contains('طالبًا'));
+      expect(find.byType(RaqimCoverChip), findsNothing);
+      expect(find.textContaining('جلسة اليوم جاهزة'), findsNothing);
+      expect(find.byType(RaqimCoverBadge), findsNothing);
 
       expect(find.byType(TeacherDock), findsOneWidget);
       final dock = tester.widget<TeacherDock>(find.byType(TeacherDock));
@@ -85,9 +105,6 @@ void main() {
       expect(find.byType(RaqimFab), findsOneWidget);
 
       expect(find.text('اليوم'), findsWidgets);
-      expect(find.textContaining('أهلًا يا أستاذ'), findsOneWidget);
-      expect(find.textContaining('جلسة اليوم جاهزة'), findsOneWidget);
-      expect(find.textContaining('قرآن'), findsWidgets);
       expect(find.textContaining('طالبًا'), findsWidgets);
       expect(find.text('ابدأ باختيار الدورة والجلسة'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -116,6 +133,12 @@ void main() {
       expect(find.byType(TeacherDock), findsOneWidget);
       expect(find.textContaining('الجلسة 14'), findsWidgets);
       expect(find.text('الكل حاضر'), findsOneWidget);
+      // The three session stats count up once.
+      expect(find.byType(RaqimCountUp), findsNWidgets(3));
+      final countUp = tester.widget<RaqimCountUp>(
+        find.byType(RaqimCountUp).first,
+      );
+      expect(countUp.countOnce, isTrue);
       expect(repo, isNotNull);
       expect(tester.takeException(), isNull);
     },
@@ -139,7 +162,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(RaqimCoverScaffold), findsOneWidget);
-      expect(find.byType(RaqimCoverCharacter), findsNWidgets(2));
+      expect(find.byType(RaqimCoverCharacter), findsOneWidget);
       expect(find.byType(TeacherDock), findsOneWidget);
 
       await tester.tap(find.text('الدورة أولًا، ثم الجلسة'));

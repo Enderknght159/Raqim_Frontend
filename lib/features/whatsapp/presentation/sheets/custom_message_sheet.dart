@@ -34,7 +34,8 @@ typedef CustomMessageContinue =
 
 typedef CustomMessageQueue = void Function(List<WhatsAppRecipient> recipients);
 
-typedef CustomMessageCredentials = void Function(List<AdminStudentRow> students);
+typedef CustomMessageCredentials =
+    void Function(List<AdminStudentRow> students);
 
 Future<void> showCustomMessageSheet(
   BuildContext context, {
@@ -403,7 +404,7 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
               ),
               const SizedBox(height: 6),
               AppCard(
-                radius: RaqimRadii.md,
+                radius: RaqimRadii.r5,
                 color: tokens.surfaceSubtle,
                 borderColor: tokens.borderStructural,
                 padding: const EdgeInsets.all(12),
@@ -462,10 +463,8 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
                       shrinkWrap: true,
                       padding: EdgeInsets.zero,
                       itemCount: rows.length,
-                      separatorBuilder: (context, index) => Divider(
-                        height: 1,
-                        color: tokens.borderStructural,
-                      ),
+                      separatorBuilder: (context, index) =>
+                          Divider(height: 1, color: tokens.borderStructural),
                       itemBuilder: (context, index) {
                         final student = rows[index];
                         final meta = [
@@ -489,7 +488,7 @@ class _CustomMessageSheetState extends State<CustomMessageSheet> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
-                          shape: RaqimRadii.squircle(RaqimRadii.sm),
+                          shape: RaqimRadii.squircle(RaqimRadii.r1),
                           title: Text(
                             student.name,
                             maxLines: 1,

@@ -15,6 +15,7 @@ import '../core/widgets/raqim_character.dart';
 import '../core/widgets/raqim_cover.dart';
 import '../core/widgets/raqim_cover_character.dart';
 import '../core/widgets/raqim_cover_scaffold.dart';
+import '../core/widgets/raqim_feedback.dart';
 import '../core/widgets/raqim_icon.dart';
 import '../features/auth/domain/models/user_profile.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
@@ -50,10 +51,10 @@ const String _forbiddenMessage =
 
 /// Arabic, scaffolded "no permission" page with retry and a safe way back.
 ///
-/// Prototype `a7-no-access`: ink cover (`coverH` 260) with the access-guard
-/// badge, the white title and subtitle, and the sad character breathing slowly
-/// at the start edge; the cream sheet carries the status card and its actions.
-/// Every callback, route and text is unchanged.
+/// Prototype `a7-no-access` (new identity): ink cover (308) with the white
+/// title and one meta line, and the sad character (130) breathing slowly at
+/// the start edge; the cream sheet carries the status card (fade-pop) and its
+/// actions. Every callback, route and text is unchanged.
 class NoAccessScreen extends StatelessWidget {
   const NoAccessScreen({super.key, this.onRetry, this.message});
 
@@ -81,7 +82,7 @@ class NoAccessScreen extends StatelessWidget {
           statusBarColor: Colors.transparent,
         ),
         child: RaqimCoverScaffold(
-          coverHeight: 260,
+          coverHeight: 308,
           backdrop: RaqimBackdropVariant.ink,
           title: 'حالة الوصول',
           showBack: true,
@@ -144,7 +145,7 @@ class NoAccessView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return RaqimCoverScaffold(
-      coverHeight: 260,
+      coverHeight: 308,
       backdrop: RaqimBackdropVariant.ink,
       title: 'حالة الوصول',
       showBack: true,
@@ -167,9 +168,9 @@ class NoAccessView extends StatelessWidget {
   }
 }
 
-/// Cover content for `a7-no-access`: access-guard badge, white title and
-/// subtitle, and the sad character anchored at the bottom-start slot with the
-/// slow idle sway (`sad`, `idle slow`).
+/// Cover content for `a7-no-access`: white title + one meta line (reserving
+/// the start character lane), and the sad character (130) anchored at the
+/// bottom-start slot with the slow idle sway (`sad`, `idle slow`).
 class _NoAccessCover extends StatelessWidget {
   const _NoAccessCover();
 
@@ -189,37 +190,19 @@ class _NoAccessCover extends StatelessWidget {
               18,
               30,
             ),
-            child: SingleChildScrollView(
-              physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.shield,
-                    label: 'حارس الوصول',
-                  ),
-                  SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: RaqimCoverTitle(
-                      text: 'لنصل إلى ما يخصّك فقط',
-                      large: true,
-                      maxLines: 1,
-                    ),
-                  ),
-                  RaqimCoverSub(
-                    text: 'Deny by default — لا وصول بلا ارتباط أو منحة',
-                  ),
-                ],
+            child: const SingleChildScrollView(
+              physics: NeverScrollableScrollPhysics(),
+              child: RaqimCoverHello(
+                title: 'لنصل إلى ما يخصّك فقط',
+                subtitle: 'لا وصول بلا ارتباط أو منحة',
+                endReserve: 130,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.sad,
-          width: 108,
+          width: 130,
           bottom: 26,
           motion: RaqimCharacterMotion.sway,
           slow: true,
@@ -255,14 +238,17 @@ class _NoAccessSheet extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: _NoAccessCard(
-          title: title,
-          message: message,
-          onRetry: onRetry,
-          onBack: onBack,
-          backLabel: backLabel,
-          onProfile: onProfile,
-          onLogout: onLogout,
+        child: RaqimFadePop(
+          key: const ValueKey<String>('no-access-card'),
+          child: _NoAccessCard(
+            title: title,
+            message: message,
+            onRetry: onRetry,
+            onBack: onBack,
+            backLabel: backLabel,
+            onProfile: onProfile,
+            onLogout: onLogout,
+          ),
         ),
       ),
     );
@@ -377,7 +363,7 @@ class _NoAccessCard extends StatelessWidget {
     return AppCard(
       color: AppColors.paper,
       borderColor: AppColors.borderStructural,
-      radius: RaqimRadii.lg,
+      radius: RaqimRadii.r5,
       padding: const EdgeInsets.all(20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -389,7 +375,7 @@ class _NoAccessCard extends StatelessWidget {
               height: 64,
               decoration: ShapeDecoration(
                 color: AppColors.dangerTint,
-                shape: RaqimRadii.squircle(RaqimRadii.md),
+                shape: RaqimRadii.squircle(RaqimRadii.r4),
               ),
               child: const Center(
                 child: RaqimIcon(
@@ -450,7 +436,7 @@ class _ForbiddenExampleCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
         color: AppColors.tealTint,
-        shape: RaqimRadii.squircle(RaqimRadii.lg),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         children: [
@@ -460,7 +446,7 @@ class _ForbiddenExampleCard extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.paper,
-              shape: RaqimRadii.squircle(14),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Text(
               '403',

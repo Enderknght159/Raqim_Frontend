@@ -54,10 +54,9 @@ Widget _wrap(
   return MaterialApp(
     theme: AppTheme.light(),
     builder: (context, widget) {
-      final media = MediaQuery.of(context).copyWith(
-        textScaler: textScaler,
-        disableAnimations: disableAnimations,
-      );
+      final media = MediaQuery.of(
+        context,
+      ).copyWith(textScaler: textScaler, disableAnimations: disableAnimations);
       return MediaQuery(data: media, child: widget!);
     },
     home: child,
@@ -65,20 +64,18 @@ Widget _wrap(
 }
 
 void main() {
-  testWidgets('barcode scan uses the d4-scan cover (224/deep), back bar and '
+  testWidgets('barcode scan uses the d4-scan cover (266/deep), back bar and '
       'keeps the scan + manual entry flow', (tester) async {
     _mockScannerUnavailable();
     _surface(tester, const Size(390, 844));
 
-    await tester.pumpWidget(
-      _wrap(const StudentBarcodeScanScreen()),
-    );
+    await tester.pumpWidget(_wrap(const StudentBarcodeScanScreen()));
     await tester.pumpAndSettle();
 
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 224);
+    expect(frame.coverHeight, 266);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'تسجيل الحضور');
@@ -93,12 +90,12 @@ void main() {
     expect(find.byType(RaqimBarPill), findsOneWidget);
     expect(find.text('كشك'), findsOneWidget);
 
-    // Cover: badge, headline, subtitle (prototype d4-scan markup).
+    // Cover: headline and one meta line (no badge/old subtitle).
     expect(find.text('مسح الباركود + بحث يدوي'), findsOneWidget);
     expect(find.text('سجّل الحضور بسرعة'), findsOneWidget);
     expect(
       find.text('وجّه الكاميرا نحو باركود الطالب — يُسجَّل الوقت تلقائيًا.'),
-      findsOneWidget,
+      findsNothing,
     );
 
     // Sheet: scan hint, existing manual entry strings, camera fallback text.
@@ -123,9 +120,7 @@ void main() {
     _mockScannerUnavailable();
     _surface(tester, const Size(390, 844));
 
-    await tester.pumpWidget(
-      _wrap(const StudentBarcodeScanScreen()),
-    );
+    await tester.pumpWidget(_wrap(const StudentBarcodeScanScreen()));
     await tester.pumpAndSettle();
 
     final character = tester.widget<RaqimCharacter>(

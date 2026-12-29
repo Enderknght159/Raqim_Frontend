@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_grow.dart';
 
 enum ExcelTone { neutral, info, success, warning, danger }
 
@@ -23,19 +26,16 @@ class ExcelStatusBadge extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final (fg, bg) = switch (tone) {
       ExcelTone.info => (tokens.info, tokens.infoTint),
-      ExcelTone.success => (tokens.rewardText, tokens.reward.withValues(alpha: 0.14)),
-      ExcelTone.warning => (
-        tokens.accentMatnText,
-        tokens.accentMatn.withValues(alpha: 0.14),
-      ),
-      ExcelTone.danger => (tokens.dangerText, tokens.danger.withValues(alpha: 0.10)),
+      ExcelTone.success => (tokens.rewardText, AppColors.amberTint),
+      ExcelTone.warning => (tokens.accentMatnText, AppColors.tealTint),
+      ExcelTone.danger => (tokens.dangerText, AppColors.dangerTint),
       ExcelTone.neutral => (tokens.textSecondary, tokens.surfaceSubtle),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -74,7 +74,7 @@ class ExcelInlineError extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return AppCard(
-      borderColor: tokens.danger.withValues(alpha: 0.4),
+      borderColor: AppColors.dangerOutlineBorder,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -145,6 +145,18 @@ class ExcelProgressLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final shape = RaqimRadii.squircle(RaqimRadii.pill);
+    final bar = Material(
+      color: tokens.surfaceSubtle,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: LinearProgressIndicator(
+        value: value,
+        minHeight: 6,
+        color: tokens.brand,
+        backgroundColor: tokens.surfaceSubtle,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -158,15 +170,7 @@ class ExcelProgressLine extends StatelessWidget {
           ),
           const SizedBox(height: 6),
         ],
-        ClipRRect(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          child: LinearProgressIndicator(
-            value: value,
-            minHeight: 6,
-            color: tokens.brand,
-            backgroundColor: tokens.surfaceSubtle,
-          ),
-        ),
+        RaqimGrow(child: bar),
       ],
     );
   }
@@ -260,7 +264,9 @@ class ExcelChoiceTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            selected ? Icons.check_circle : (icon ?? Icons.radio_button_unchecked),
+            selected
+                ? Icons.check_circle
+                : (icon ?? Icons.radio_button_unchecked),
             size: 18,
             color: selected
                 ? tokens.brandText

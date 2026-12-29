@@ -244,11 +244,16 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
   ) {
     final isStudent = phone.label == WhatsAppPhoneBook.studentLabel;
     return Container(
-      padding: const EdgeInsetsDirectional.only(start: 10, end: 4, top: 6, bottom: 6),
+      padding: const EdgeInsetsDirectional.only(
+        start: 10,
+        end: 4,
+        top: 6,
+        bottom: 6,
+      ),
       decoration: ShapeDecoration(
         color: tokens.surfaceCard,
         shape: RaqimRadii.squircle(
-          RaqimRadii.md,
+          RaqimRadii.r2,
           side: BorderSide(color: tokens.borderStructural, width: 1.2),
         ),
       ),
@@ -270,13 +275,14 @@ class _StudentPhonesSheetState extends State<StudentPhonesSheet> {
                   phone.e164,
                   textDirection: TextDirection.ltr,
                   softWrap: true,
-                  style: RaqimType.styleOf(
-                    RaqimType.bodySm,
-                    color: tokens.textPrimary,
-                  ).copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: RaqimType.tabularFigures,
-                  ),
+                  style:
+                      RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textPrimary,
+                      ).copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: RaqimType.tabularFigures,
+                      ),
                 ),
                 Text(
                   phone.isPrimary ? '${phone.label} · أساسي' : phone.label,

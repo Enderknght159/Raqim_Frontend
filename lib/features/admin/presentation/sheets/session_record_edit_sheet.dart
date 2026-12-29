@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/rating_bar.dart';
@@ -215,10 +216,12 @@ class _SessionRecordEditSheetState extends State<_SessionRecordEditSheet> {
                   horizontal: 12,
                   vertical: 10,
                 ),
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: AppColors.dangerTint,
-                  borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  border: Border.all(color: tokens.danger),
+                  shape: RaqimRadii.squircle(
+                    RaqimRadii.r2,
+                    side: BorderSide(color: tokens.danger),
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -232,10 +235,11 @@ class _SessionRecordEditSheetState extends State<_SessionRecordEditSheet> {
                       child: Text(
                         _error!,
                         key: const ValueKey('record-edit-error'),
-                        style: TextStyle(
-                          color: tokens.dangerText,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(
+                              color: tokens.dangerText,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                     ),
                   ],
@@ -359,7 +363,7 @@ class _SessionRecordEditSheetState extends State<_SessionRecordEditSheet> {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return InkWell(
       key: const ValueKey('record-date-field'),
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: RaqimRadii.squircle(RaqimRadii.r2),
       onTap: _saving ? null : _pickDate,
       child: InputDecorator(
         decoration: const InputDecoration(labelText: 'التاريخ'),
@@ -371,7 +375,9 @@ class _SessionRecordEditSheetState extends State<_SessionRecordEditSheet> {
               child: Text(
                 _ymd(_date),
                 textDirection: TextDirection.ltr,
-                style: TextStyle(color: tokens.textPrimary),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: tokens.textPrimary,
+                ),
               ),
             ),
             Icon(Icons.edit_outlined, size: 16, color: tokens.textMuted),

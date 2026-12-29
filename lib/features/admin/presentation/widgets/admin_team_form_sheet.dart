@@ -311,7 +311,7 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
               const SizedBox(height: 12),
               InkWell(
                 onTap: canEdit ? _pickTeacher : null,
-                borderRadius: BorderRadius.circular(RaqimRadii.md),
+                customBorder: RaqimRadii.squircle(RaqimRadii.r2),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 52),
                   padding: const EdgeInsets.symmetric(
@@ -320,7 +320,7 @@ class _AdminTeamFormSheetState extends State<AdminTeamFormSheet> {
                   ),
                   decoration: ShapeDecoration(
                     shape: RaqimRadii.squircle(
-                      RaqimRadii.md,
+                      RaqimRadii.r2,
                       side: BorderSide(color: tokens.borderStructural),
                     ),
                   ),

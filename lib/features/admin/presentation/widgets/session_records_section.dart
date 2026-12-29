@@ -264,7 +264,9 @@ class SessionRecordsSection extends StatelessWidget {
                 leading: Icon(Icons.delete_outline, size: 18, color: tokens.danger),
                 title: Text(
                   'حذف',
-                  style: TextStyle(color: tokens.danger),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: tokens.danger,
+                  ),
                 ),
               ),
             ),

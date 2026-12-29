@@ -75,7 +75,7 @@ class _AccountSwitcherSheetState extends State<_AccountSwitcherSheet> {
 
   Future<void> _addAccount() async {
     if (_busy) return;
-    final added = await showDialog<bool>(
+    final added = await showRaqimDialog<bool>(
       context: context,
       builder: (_) => const _AddAccountDialog(),
     );

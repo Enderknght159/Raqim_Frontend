@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -98,7 +99,7 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('حذف الدورة'),
@@ -223,15 +224,18 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
     required VoidCallback onTap,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r2,
+      side: BorderSide(color: tokens.borderStructural),
+    );
     return InkWell(
-      borderRadius: BorderRadius.circular(tokens.radiusSmall),
+      customBorder: shape,
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: tokens.surfaceSubtle,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-          border: Border.all(color: tokens.borderStructural),
+          shape: shape,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

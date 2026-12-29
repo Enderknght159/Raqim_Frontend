@@ -12,6 +12,68 @@ void main() {
       expect(RaqimMotion.t5, const Duration(milliseconds: 720));
     });
 
+    test('named prototype durations keep their literal millisecond values', () {
+      const expected = <String, Duration>{
+        'revealOpacity': Duration(milliseconds: 500),
+        'revealMove': Duration(milliseconds: 580),
+        'stagger': Duration(milliseconds: 42),
+        'tab': Duration(milliseconds: 380),
+        'page': Duration(milliseconds: 500),
+        'countUp': Duration(milliseconds: 900),
+        'grow': Duration(milliseconds: 780),
+        'growDelay': Duration(milliseconds: 100),
+        'ring': Duration(milliseconds: 950),
+        'ringDelay': Duration(milliseconds: 120),
+        'draw': Duration(milliseconds: 900),
+        'drawDelay': Duration(milliseconds: 160),
+        'fadePop': Duration(milliseconds: 450),
+        'shake': Duration(milliseconds: 420),
+        'shakeStep': Duration(milliseconds: 60),
+        'sheetIn': Duration(milliseconds: 560),
+        'sheetOut': Duration(milliseconds: 280),
+        'backdropIn': Duration(milliseconds: 300),
+        'dialogIn': Duration(milliseconds: 460),
+        'dialogFade': Duration(milliseconds: 220),
+        'appBarSolid': Duration(milliseconds: 280),
+        'press': Duration(milliseconds: 90),
+        'pressColor': Duration(milliseconds: 120),
+        'hop': Duration(milliseconds: 820),
+        'charPop': Duration(milliseconds: 450),
+        'sheetDragClose': Duration(milliseconds: 1500),
+        'scan': Duration(milliseconds: 2200),
+      };
+      final actual = <String, Duration>{
+        'revealOpacity': RaqimMotion.revealOpacity,
+        'revealMove': RaqimMotion.revealMove,
+        'stagger': RaqimMotion.stagger,
+        'tab': RaqimMotion.tab,
+        'page': RaqimMotion.page,
+        'countUp': RaqimMotion.countUp,
+        'grow': RaqimMotion.grow,
+        'growDelay': RaqimMotion.growDelay,
+        'ring': RaqimMotion.ring,
+        'ringDelay': RaqimMotion.ringDelay,
+        'draw': RaqimMotion.draw,
+        'drawDelay': RaqimMotion.drawDelay,
+        'fadePop': RaqimMotion.fadePop,
+        'shake': RaqimMotion.shake,
+        'shakeStep': RaqimMotion.shakeStep,
+        'sheetIn': RaqimMotion.sheetIn,
+        'sheetOut': RaqimMotion.sheetOut,
+        'backdropIn': RaqimMotion.backdropIn,
+        'dialogIn': RaqimMotion.dialogIn,
+        'dialogFade': RaqimMotion.dialogFade,
+        'appBarSolid': RaqimMotion.appBarSolid,
+        'press': RaqimMotion.press,
+        'pressColor': RaqimMotion.pressColor,
+        'hop': RaqimMotion.hop,
+        'charPop': RaqimMotion.charPop,
+        'sheetDragClose': RaqimMotion.sheetDragClose,
+        'scan': RaqimMotion.scan,
+      };
+      expect(actual, expected);
+    });
+
     test('curves match the prototype cubic-bezier literals', () {
       List<double> points(Curve curve) {
         final cubic = curve as Cubic;
@@ -75,5 +137,68 @@ void main() {
         Duration.zero,
       );
     });
+
+    testWidgets(
+      'ambient is off in widget tests by default and opt-in except reduced',
+      (tester) async {
+        addTearDown(() => RaqimMotion.debugAmbientInTests = false);
+        RaqimMotion.debugAmbientInTests = false;
+
+        late BuildContext normal;
+        late BuildContext reduced;
+        late BuildContext a11yReduced;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Column(
+              children: [
+                Builder(
+                  builder: (context) {
+                    normal = context;
+                    return const SizedBox();
+                  },
+                ),
+                MediaQuery(
+                  data: const MediaQueryData(disableAnimations: true),
+                  child: Builder(
+                    builder: (context) {
+                      reduced = context;
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+                MediaQuery(
+                  data: const MediaQueryData(accessibleNavigation: true),
+                  child: Builder(
+                    builder: (context) {
+                      a11yReduced = context;
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // The test binding is detected, so ambient is gated off by default.
+        expect(RaqimMotion.debugAmbientInTests, isFalse);
+        expect(RaqimMotion.ambient(normal), isFalse);
+        expect(RaqimMotion.reduced(normal), isFalse);
+
+        // Opting in enables ambient motion on a normal MediaQuery…
+        RaqimMotion.debugAmbientInTests = true;
+        expect(RaqimMotion.ambient(normal), isTrue);
+
+        // …but reduced motion always wins.
+        expect(RaqimMotion.ambient(reduced), isFalse);
+        expect(RaqimMotion.reduced(reduced), isTrue);
+        expect(RaqimMotion.ambient(a11yReduced), isFalse);
+
+        // Turning the flag back off restores the test gate.
+        RaqimMotion.debugAmbientInTests = false;
+        expect(RaqimMotion.ambient(normal), isFalse);
+      },
+    );
   });
 }

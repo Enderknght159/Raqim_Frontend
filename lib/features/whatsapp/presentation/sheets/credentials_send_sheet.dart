@@ -46,10 +46,9 @@ Future<void> showCredentialsSendSheet(
           return;
         }
         if (!hostContext.mounted) return;
-        GoRouter.of(hostContext).push(
-          '/admin/whatsapp-queue',
-          extra: recipients,
-        );
+        GoRouter.of(
+          hostContext,
+        ).push('/admin/whatsapp-queue', extra: recipients);
       },
     ),
   );
@@ -121,7 +120,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
 
   Future<void> _reset(CredentialStudent student) async {
     if (_resettingId != null) return;
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('إعادة تعيين كلمة المرور'),
@@ -216,7 +215,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   decoration: ShapeDecoration(
                     color: AppColors.dangerTint,
                     shape: RaqimRadii.squircle(
-                      RaqimRadii.md,
+                      RaqimRadii.r3,
                       side: const BorderSide(
                         color: AppColors.danger,
                         width: 1.2,
@@ -352,11 +351,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.person_off_outlined,
-              size: 32,
-              color: tokens.textMuted,
-            ),
+            Icon(Icons.person_off_outlined, size: 32, color: tokens.textMuted),
             const SizedBox(height: 8),
             Text(
               CredentialsMessageBuilder.noRecipientsNotice,
@@ -378,10 +373,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
         children: [
           Text(
             'ستُرسل رسالة واحدة لكل رقم ولي أمر تضم جميع أبنائه.',
-            style: RaqimType.styleOf(
-              RaqimType.bodySm,
-              color: tokens.textMuted,
-            ),
+            style: RaqimType.styleOf(RaqimType.bodySm, color: tokens.textMuted),
           ),
           const SizedBox(height: 4),
           Row(
@@ -397,10 +389,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   textDirection: _appLink.startsWith('http')
                       ? TextDirection.ltr
                       : null,
-                  style: RaqimType.styleOf(
-                    RaqimType.label,
-                    color: tokens.info,
-                  ),
+                  style: RaqimType.styleOf(RaqimType.label, color: tokens.info),
                 ),
               ),
             ],
@@ -435,7 +424,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
   ) {
     return AppCard(
       key: ValueKey('credentials-group-${group.phoneE164}'),
-      radius: RaqimRadii.md,
+      radius: RaqimRadii.r5,
       borderColor: AppColors.line2,
       padding: const EdgeInsets.all(12),
       child: Column(
@@ -455,13 +444,14 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textDirection: TextDirection.ltr,
-                  style: RaqimType.styleOf(
-                    RaqimType.bodySm,
-                    color: tokens.textPrimary,
-                  ).copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: RaqimType.tabularFigures,
-                  ),
+                  style:
+                      RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: tokens.textPrimary,
+                      ).copyWith(
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: RaqimType.tabularFigures,
+                      ),
                 ),
               ),
               const SizedBox(width: 6),
@@ -546,9 +536,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
                 variant: AppButtonVariant.secondary,
                 expand: false,
                 loading: _resettingId == student.studentId,
-                onPressed: _resettingId == null
-                    ? () => _reset(student)
-                    : null,
+                onPressed: _resettingId == null ? () => _reset(student) : null,
               ),
             ],
           ),

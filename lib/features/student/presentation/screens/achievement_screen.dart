@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -12,6 +14,7 @@ import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/progress_bar.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
@@ -77,7 +80,7 @@ class _AchievementScreenState extends State<AchievementScreen> {
   Widget build(BuildContext context) {
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 260,
+      coverHeight: 308,
       backdrop: RaqimBackdropVariant.green,
       title: 'التحصيل',
       actions: [
@@ -100,10 +103,7 @@ class _AchievementScreenState extends State<AchievementScreen> {
           },
         ),
       ],
-      cover: _AchievementCover(
-        exams: _exams!(_revision),
-        matns: _matns!(_revision),
-      ),
+      cover: _AchievementCover(exams: _exams!(_revision)),
       onRefresh: _refresh,
       bottomBar: compact ? const StudentDock(selectedIndex: 2) : null,
       slivers: [
@@ -134,8 +134,10 @@ class _AchievementScreenState extends State<AchievementScreen> {
                 delay: const Duration(milliseconds: 60),
                 load: () => _matns!(_revision),
                 skeleton: const SectionSkeleton(height: 72, lines: 2),
-                builder: (context, data) =>
-                    _MatnCard(matns: data.matns, latest: data.latest),
+                builder: (context, data) => RaqimReveal(
+                  index: 2,
+                  child: _MatnCard(matns: data.matns, latest: data.latest),
+                ),
               ),
               const SizedBox(height: 16),
               const RaqimReveal(
@@ -153,7 +155,8 @@ class _AchievementScreenState extends State<AchievementScreen> {
                 delay: const Duration(milliseconds: 100),
                 load: () => _exams!(_revision),
                 skeleton: const SectionSkeleton(height: 64, lines: 2),
-                builder: (context, rows) => _ExamsCard(rows: rows),
+                builder: (context, rows) =>
+                    RaqimReveal(index: 3, child: _ExamsCard(rows: rows)),
               ),
               const SizedBox(height: 8),
             ],
@@ -164,18 +167,18 @@ class _AchievementScreenState extends State<AchievementScreen> {
   }
 }
 
-/// Cover content for `b5-achievement`: kicker, highlighted title, subtitle,
-/// the tested-subjects / matns chips and the `medal` character.
+/// Cover content for `b5-achievement`: highlighted title, one meta line
+/// (tested subjects) and the `medal` character.
 class _AchievementCover extends StatelessWidget {
-  const _AchievementCover({required this.exams, required this.matns});
+  const _AchievementCover({required this.exams});
 
   final Future<_ExamRows> exams;
-  final Future<_MatnData> matns;
+
+  static const double _charWidth = 142;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
     return Stack(
       children: [
         Positioned.fill(
@@ -188,56 +191,28 @@ class _AchievementCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverHello(
-                    kicker: 'النتائج العلمية',
-                    kickerIcon: RaqimIcons.award,
+              child: FutureBuilder<_ExamRows>(
+                future: exams,
+                builder: (context, snapshot) {
+                  final rows = snapshot.data;
+                  final count = rows == null
+                      ? null
+                      : _subjectResults(rows).length;
+                  return RaqimCoverHello(
                     title: 'التحصيل العلمي',
                     highlight: 'العلمي',
-                    subtitle: narrow
-                        ? null
-                        : 'معدلك من المواد المختبرة، وإنجازك في المتون والاختبارات.',
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      FutureBuilder<_ExamRows>(
-                        future: exams,
-                        builder: (context, snapshot) {
-                          final rows = snapshot.data;
-                          if (rows == null) return const SizedBox.shrink();
-                          return RaqimCoverChip(
-                            iconName: RaqimIcons.cap,
-                            label:
-                                '${_subjectResults(rows).length} مواد مختبرة',
-                          );
-                        },
-                      ),
-                      FutureBuilder<_MatnData>(
-                        future: matns,
-                        builder: (context, snapshot) {
-                          final data = snapshot.data;
-                          if (data == null) return const SizedBox.shrink();
-                          return RaqimCoverChip(
-                            iconName: RaqimIcons.scroll,
-                            label: '${data.matns.length} متون',
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ],
+                    subtitle: count == null ? null : '$count مواد مختبرة',
+                    endReserve: _charWidth,
+                  );
+                },
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.medal,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
         ),
@@ -264,17 +239,17 @@ class _SummarySection extends StatelessWidget {
         AppCard(
           color: AppColors.teal,
           borderColor: AppColors.teal,
-          radius: 26,
+          radius: RaqimRadii.r5,
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.workspace_premium,
                     size: 18,
-                    color: Colors.white,
+                    color: RaqimSurface.teal.on,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
@@ -284,7 +259,7 @@ class _SummarySection extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: RaqimType.styleOf(
                         RaqimType.bodySm,
-                        color: Colors.white,
+                        color: RaqimSurface.teal.on,
                       ),
                     ),
                   ),
@@ -301,20 +276,30 @@ class _SummarySection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(
-                        average == null ? '—' : '$average',
-                        style: RaqimType.styleOf(
-                          RaqimType.display,
-                          color: Colors.white,
-                        ).copyWith(fontFeatures: _tabularFigures),
-                      ),
+                      if (average == null)
+                        Text(
+                          '—',
+                          style: RaqimType.styleOf(
+                            RaqimType.display,
+                            color: RaqimSurface.teal.on,
+                          ).copyWith(fontFeatures: _tabularFigures),
+                        )
+                      else
+                        RaqimCountUp(
+                          value: average,
+                          countOnce: true,
+                          style: RaqimType.styleOf(
+                            RaqimType.display,
+                            color: RaqimSurface.teal.on,
+                          ).copyWith(fontFeatures: _tabularFigures),
+                        ),
                       if (average != null) ...[
                         const SizedBox(width: 2),
                         Text(
                           '%',
                           style: RaqimType.styleOf(
                             RaqimType.title,
-                            color: Colors.white,
+                            color: RaqimSurface.teal.on,
                           ),
                         ),
                       ],
@@ -327,15 +312,16 @@ class _SummarySection extends StatelessWidget {
                 'من المواد المختبرة في هذا الدورة',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: RaqimType.styleOf(RaqimType.bodySm, color: Colors.white),
+                style: RaqimType.styleOf(RaqimType.bodySm, color: RaqimSurface.teal.on),
               ),
               const SizedBox(height: 12),
               // Decorative track only — every label above stays solid white.
               ProgressBar(
                 value: (average ?? 0) / 100,
-                color: Colors.white,
-                trackColor: Colors.white24,
+                color: RaqimSurface.teal.on,
+                trackColor: AppColors.tealLight,
                 height: 6,
+                index: 0,
               ),
             ],
           ),
@@ -345,7 +331,7 @@ class _SummarySection extends StatelessWidget {
         const SizedBox(height: 8),
         if (subjects.isEmpty)
           AppCard(
-            radius: 20,
+            radius: RaqimRadii.r5,
             child: Text(
               'لم تشارك في اختبارات بعد',
               style: RaqimType.styleOf(
@@ -357,9 +343,13 @@ class _SummarySection extends StatelessWidget {
         else
           for (var i = 0; i < subjects.length; i++) ...[
             if (i > 0) const SizedBox(height: 10),
-            _SubjectCard(
-              subject: subjects[i],
-              onTap: () => _showSubject(context, subjects[i].name, rows),
+            RaqimReveal(
+              index: i + 1,
+              child: _SubjectCard(
+                subject: subjects[i],
+                index: i + 1,
+                onTap: () => _showSubject(context, subjects[i].name, rows),
+              ),
             ),
           ],
       ],
@@ -369,9 +359,14 @@ class _SummarySection extends StatelessWidget {
 
 /// One flat subject card: tinted icon tile, title, score and a thin bar.
 class _SubjectCard extends StatelessWidget {
-  const _SubjectCard({required this.subject, required this.onTap});
+  const _SubjectCard({
+    required this.subject,
+    required this.index,
+    required this.onTap,
+  });
 
   final ({String name, int? result}) subject;
+  final int index;
   final VoidCallback onTap;
 
   @override
@@ -400,7 +395,7 @@ class _SubjectCard extends StatelessWidget {
         : AppColors.greenTint;
 
     return AppCard(
-      radius: 20,
+      radius: RaqimRadii.r5,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       onTap: onTap,
       child: Row(
@@ -465,6 +460,7 @@ class _SubjectCard extends StatelessWidget {
                   color: barColor,
                   trackColor: trackColor,
                   height: 6,
+                  index: index,
                 ),
               ],
             ),
@@ -517,8 +513,12 @@ class _MatnCard extends StatelessWidget {
               ),
             )
           else
-            for (final matn in matns)
-              _MatnRow(matn: matn, latest: latest[matn.id]),
+            for (var i = 0; i < matns.length; i++)
+              _MatnRow(
+                matn: matns[i],
+                latest: latest[matns[i].id],
+                index: i + 1,
+              ),
         ],
       ),
     );
@@ -534,7 +534,7 @@ class _ExamsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final recent = rows.take(3).toList();
     return AppCard(
-      radius: 20,
+      radius: RaqimRadii.r5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -678,10 +678,15 @@ void _showAllExams(BuildContext context, _ExamRows rows) {
 }
 
 class _MatnRow extends StatelessWidget {
-  const _MatnRow({required this.matn, required this.latest});
+  const _MatnRow({
+    required this.matn,
+    required this.latest,
+    required this.index,
+  });
 
   final Matn matn;
   final MatnRecitation? latest;
+  final int index;
 
   @override
   Widget build(BuildContext context) {
@@ -731,6 +736,7 @@ class _MatnRow extends StatelessWidget {
                   color: AppColors.tealLight,
                   trackColor: AppColors.tealTint,
                   height: 6,
+                  index: index,
                 ),
               ],
             ),

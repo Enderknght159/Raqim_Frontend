@@ -167,10 +167,7 @@ class _SendSettingsSheetState extends State<_SendSettingsSheet> {
                       onChanged: (value) =>
                           setState(() => _linksEnabled = value),
                     ),
-                    const Divider(
-                      height: 1,
-                      color: AppColors.borderStructural,
-                    ),
+                    const Divider(height: 1, color: AppColors.borderStructural),
                     _SwitchRow(
                       iconName: RaqimIcons.phone,
                       label: 'كل الأرقام',
@@ -299,7 +296,7 @@ class _SwitchRow extends StatelessWidget {
       onChanged: onChanged,
       contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 8),
       horizontalTitleGap: 12,
-      shape: RaqimRadii.squircle(RaqimRadii.lg),
+      shape: RaqimRadii.squircle(RaqimRadii.r2),
       secondary: IconTile(
         iconName: iconName,
         color: AppColors.teal,

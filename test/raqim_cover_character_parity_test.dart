@@ -59,17 +59,19 @@ void main() {
         return _slot(tester);
       }
 
+      // Enum defaults now carry the new-identity scale: md 104 / sm 96 /
+      // xs 88 and bottoms 30 / 30 / 32 (old: 86/80/72, 24/24/26).
       var slot = await pumpSlot(
         const RaqimCoverCharacter(
           pose: RaqimPose.wave,
           motion: RaqimCharacterMotion.none,
         ),
       );
-      expect(slot.width, 86);
+      expect(slot.width, 104);
       expect(slot.left, 8);
       expect(slot.right, isNull);
-      expect(slot.bottom, 24);
-      expect(tester.getSize(find.byType(SvgPicture)), const Size(86, 86));
+      expect(slot.bottom, 30);
+      expect(tester.getSize(find.byType(SvgPicture)), const Size(104, 104));
 
       slot = await pumpSlot(
         const RaqimCoverCharacter(
@@ -78,10 +80,10 @@ void main() {
           motion: RaqimCharacterMotion.none,
         ),
       );
-      expect(slot.width, 80);
+      expect(slot.width, 96);
       expect(slot.left, 8);
-      expect(slot.bottom, 24);
-      expect(tester.getSize(find.byType(SvgPicture)), const Size(80, 80));
+      expect(slot.bottom, 30);
+      expect(tester.getSize(find.byType(SvgPicture)), const Size(96, 96));
 
       slot = await pumpSlot(
         const RaqimCoverCharacter(
@@ -90,10 +92,10 @@ void main() {
           motion: RaqimCharacterMotion.none,
         ),
       );
-      expect(slot.width, 72);
+      expect(slot.width, 88);
       expect(slot.left, 10);
-      expect(slot.bottom, 26);
-      expect(tester.getSize(find.byType(SvgPicture)), const Size(72, 72));
+      expect(slot.bottom, 32);
+      expect(tester.getSize(find.byType(SvgPicture)), const Size(88, 88));
 
       slot = await pumpSlot(
         const RaqimCoverCharacter(
@@ -102,10 +104,10 @@ void main() {
           motion: RaqimCharacterMotion.none,
         ),
       );
-      expect(slot.width, 86);
+      expect(slot.width, 104);
       expect(slot.left, isNull);
       expect(slot.right, 8);
-      expect(slot.bottom, 24);
+      expect(slot.bottom, 30);
       expect(tester.takeException(), isNull);
     });
 
@@ -128,7 +130,7 @@ void main() {
       expect(slot.width, 158);
       expect(slot.left, 8); // md start kept
       expect(slot.right, isNull);
-      expect(slot.bottom, 24); // md bottom kept
+      expect(slot.bottom, 30); // md bottom kept
       expect(tester.getSize(find.byType(SvgPicture)), const Size(158, 158));
       final character = tester.widget<RaqimCharacter>(
         find.byType(RaqimCharacter),
@@ -182,6 +184,89 @@ void main() {
       expect(slot.bottom, 30);
       expect(tester.getSize(find.byType(SvgPicture)), const Size(114, 114));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('new default slots fit inside the new cover heights at 320 px', (
+      tester,
+    ) async {
+      Future<void> expectFits({
+        required double width,
+        required double height,
+        required RaqimCoverCharacter character,
+      }) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                height: height,
+                child: Stack(children: <Widget>[character]),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        // Stack is pinned at (0, 0), so the SVG rect is cover-local.
+        final rect = tester.getRect(find.byType(SvgPicture));
+        expect(rect.left, greaterThanOrEqualTo(0));
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.right, lessThanOrEqualTo(width));
+        expect(rect.bottom, lessThanOrEqualTo(height));
+      }
+
+      // md at the smallest new cover height (260): top = 260 - 30 - 104 = 126.
+      await expectFits(
+        width: 320,
+        height: 260,
+        character: const RaqimCoverCharacter(
+          pose: RaqimPose.wave,
+          motion: RaqimCharacterMotion.none,
+        ),
+      );
+      // sm at the new backdrop default height (298): top = 172.
+      await expectFits(
+        width: 320,
+        height: 298,
+        character: const RaqimCoverCharacter(
+          pose: RaqimPose.wave,
+          size: RaqimCoverCharSize.sm,
+          motion: RaqimCharacterMotion.none,
+        ),
+      );
+      // xs at 260: top = 260 - 32 - 88 = 140.
+      await expectFits(
+        width: 320,
+        height: 260,
+        character: const RaqimCoverCharacter(
+          pose: RaqimPose.wave,
+          size: RaqimCoverCharSize.xs,
+          motion: RaqimCharacterMotion.none,
+        ),
+      );
+      // End-anchored md at 320 px: left = 320 - 8 - 104 = 208.
+      await expectFits(
+        width: 320,
+        height: 260,
+        character: const RaqimCoverCharacter(
+          pose: RaqimPose.wave,
+          atEnd: true,
+          motion: RaqimCharacterMotion.none,
+        ),
+      );
+      // Welcome hero (182 px) on the explicit 560 cover with bottom 38.
+      await expectFits(
+        width: 390,
+        height: 560,
+        character: const RaqimCoverCharacter(
+          pose: RaqimPose.waveHi,
+          width: 182,
+          left: 2,
+          bottom: 38,
+          motion: RaqimCharacterMotion.none,
+        ),
+      );
     });
 
     testWidgets('hopOnAppear hops once on mount and settles', (tester) async {

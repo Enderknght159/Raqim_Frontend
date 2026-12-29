@@ -8,7 +8,11 @@ import 'raqim_icon.dart';
 
 /// Dismissible, tinted inline notification banner (non-blocking).
 /// Used for gentle reminders (e.g. default-password warning).
-/// Flat tint (no alpha, no border) with dark-hue icon, ink message.
+/// Flat tint (no alpha, no border, no shadow) with dark-hue icon, ink
+/// message, identity squircle radius [RaqimRadii.r3] (25.2).
+///
+/// The default [margin] keeps 8px below the banner as well as above it so
+/// stacked banners never stick together.
 class InfoBanner extends StatefulWidget {
   const InfoBanner({
     super.key,
@@ -17,7 +21,7 @@ class InfoBanner extends StatefulWidget {
     this.iconName,
     this.color,
     this.dismissible = true,
-    this.margin = const EdgeInsets.fromLTRB(12, 8, 12, 0),
+    this.margin = const EdgeInsets.fromLTRB(12, 8, 12, 8),
   });
 
   final String message;
@@ -44,7 +48,7 @@ class _InfoBannerState extends State<InfoBanner> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: ShapeDecoration(
         color: bg,
-        shape: RaqimRadii.squircle(RaqimRadii.md),
+        shape: RaqimRadii.squircle(RaqimRadii.r3),
       ),
       child: Row(
         children: [

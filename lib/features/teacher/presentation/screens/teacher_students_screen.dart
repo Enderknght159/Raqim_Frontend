@@ -17,10 +17,12 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -37,11 +39,11 @@ import '../teacher_navigation.dart';
 
 /// C3 — طلابي (teacher root tab, prototype `c3-students`).
 ///
-/// The prototype frame: green cover (height 258) with the «طلابي» greeting,
-/// the teacher's team chips and the waving `wave-book` character, then the
-/// rounded sheet with search + scan, team filter chips, the alphabetical
-/// count row and the lazy roster. The no-results empty state carries the
-/// `think` character, exactly like the prototype.
+/// The prototype frame: green cover (height 306) with the «طلابي» greeting,
+/// ONE meta line (team names with counts) and the waving `wave-book`
+/// character, then the rounded sheet with search + scan, team filter chips,
+/// the alphabetical count row and the lazy roster. The no-results empty state
+/// carries the `think` character, exactly like the prototype.
 ///
 /// The page has a single data source (the teacher roster), so it is exactly
 /// one [AsyncSection] (`teacher-students-roster`) that owns the filter chips,
@@ -150,10 +152,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 258,
+      coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
       title: 'طلابي',
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.calendarCheck,
           tooltip: 'اليوم',
@@ -323,13 +326,20 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    countLabel,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: RaqimType.styleOf(
-                      RaqimType.label,
-                      color: AppColors.textSecondary,
+                  child: RaqimFadePop(
+                    key: ValueKey(
+                      'teacher-count-$query-${selectedTeam?.id ?? 'all'}-'
+                      '${visible.length}',
+                    ),
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      countLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.label,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
                 ),
@@ -510,21 +520,24 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 }
 
-/// Cover content for `c3-students`: «طلابي» greeting, the teacher's team chips
-/// (prototype pair before the roster arrives) and the `wave-book` character.
+/// Cover content for `c3-students`: «طلابي» greeting with ONE meta line (team
+/// names with their student counts, or the prototype pair before the roster
+/// arrives) and the `wave-book` character in the start lane. No kicker,
+/// chips or end character.
 class _StudentsCover extends StatelessWidget {
   const _StudentsCover({this.roster});
 
   final List<TeacherRosterEntry>? roster;
 
-  static const List<String> _fallbackChips = [
-    'حلقة الصفوة · 18',
-    'حلقة الإتقان · 12',
-  ];
+  /// Wave-book slot width; the greeting reserves this lane so the text never
+  /// collides with the character on the left.
+  static const double charWidth = 134;
 
-  List<String> _chips(int limit) {
+  static const String _fallbackMeta = 'حلقة الصفوة: 18 · حلقة الإتقان: 12';
+
+  String _meta() {
     final data = roster;
-    if (data == null) return _fallbackChips.take(limit).toList();
+    if (data == null) return _fallbackMeta;
     final names = <int, String>{};
     final counts = <int, int>{};
     for (final entry in data) {
@@ -541,17 +554,16 @@ class _StudentsCover extends StatelessWidget {
       final byCount = b.count.compareTo(a.count);
       return byCount != 0 ? byCount : a.name.compareTo(b.name);
     });
+    if (items.isEmpty) return 'طلابي';
     return [
-      for (final item in items.take(limit))
-        '${item.name} · ${formatNumber(item.count)}',
-    ];
+      for (final item in items.take(2))
+        '${item.name}: ${formatNumber(item.count)}',
+    ].join(' · ');
   }
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
-    final chips = _chips(narrow ? 1 : 2);
     return Stack(
       children: [
         Positioned.fill(
@@ -559,36 +571,17 @@ class _StudentsCover extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RaqimCoverHello(
-                    kicker: 'طلاب حلقتيك',
-                    kickerIcon: RaqimIcons.users,
-                    title: 'طلابي',
-                    subtitle:
-                        'لكل طالب ملفه الكامل — وكتابة السجلات حسب مفاتيح نوع '
-                        'الحلقة.',
-                  ),
-                  if (chips.isNotEmpty)
-                    RaqimCoverChips(
-                      children: [
-                        for (final chip in chips)
-                          RaqimCoverChip(
-                            iconName: RaqimIcons.team,
-                            label: chip,
-                          ),
-                      ],
-                    ),
-                ],
+              child: RaqimCoverHello(
+                endReserve: charWidth,
+                title: 'طلابي',
+                subtitle: _meta(),
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.waveBook,
-          width: 112,
+          width: charWidth,
           bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
@@ -606,7 +599,7 @@ class _ScanButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final shape = RaqimRadii.squircle(RaqimRadii.sm);
+    final shape = RaqimRadii.squircle(RaqimRadii.r2);
     return Tooltip(
       message: 'مسح الباركود',
       child: Material(
@@ -758,7 +751,7 @@ class _StudentCard extends StatelessWidget {
       onLongPress: onLongPress,
       color: selected ? AppColors.greenTint : null,
       borderColor: selected ? AppColors.brandBorder : AppColors.line2,
-      radius: 20,
+      radius: RaqimRadii.r5,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(
         children: [
@@ -782,7 +775,7 @@ class _StudentCard extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: avatarBg,
-              shape: RaqimRadii.squircle(RaqimRadii.sm),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Text(
               initial,

@@ -264,6 +264,7 @@ void main() {
     (tester) async {
       final fixture = await _seed(const ['أحمد علي', 'بدر سالم', 'خالد عمر']);
       await _pump(tester, fixture);
+      expect(find.textContaining('3 طالبًا'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('team-select-toggle')));
       await tester.pumpAndSettle();
@@ -282,13 +283,9 @@ void main() {
 
       expect(find.text('الطلاب (2)'), findsOneWidget);
       expect(find.text('أحمد علي'), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byTooltip('عدد الطلاب'),
-          matching: find.text('2'),
-        ),
-        findsOneWidget,
-      );
+      // The team cover meta carries the refreshed roster count.
+      expect(find.textContaining('2 طالبًا'), findsOneWidget);
+      expect(find.textContaining('3 طالبًا'), findsNothing);
       expect(
         await fixture.repository.teamStudents(fixture.teamId),
         hasLength(2),

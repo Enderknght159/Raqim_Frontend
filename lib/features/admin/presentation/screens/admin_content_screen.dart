@@ -3,11 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/storage/screen_cache.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/theme/raqim_motion.dart';
-import '../../../../core/theme/raqim_radii.dart';
-import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
@@ -16,8 +11,10 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
-import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_page_transitions.dart';
+import '../../../../core/widgets/raqim_tabs.dart';
 import '../../../../core/widgets/responsive_scope.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../domain/admin_models.dart';
 import '../admin_navigation.dart';
@@ -25,10 +22,11 @@ import '../admin_shell.dart';
 import '../widgets/admin_empty_hint.dart';
 import '../widgets/content_assets_section.dart';
 
-/// E6 — «المحتوى» root tab (prototype `d7-content`): green cover (258) with
-/// the «المحتوى العلمي» greeting, per-family count chips and the `read-stand`
-/// character (bob slow), then the rounded sheet with the family tabs and the
-/// shared [ContentAssetsSection] list (add/edit/delete sheets unchanged).
+/// E6 — «المحتوى» root tab (prototype `d7-content`): green cover (306) with
+/// the «المحتوى العلمي» greeting, one counts meta line and the `read-stand`
+/// character (bob slow, 132 wide), then the rounded sheet with the sliding
+/// family tabs and the shared [ContentAssetsSection] list (add/edit/delete
+/// sheets unchanged).
 class AdminContentScreen extends StatefulWidget {
   const AdminContentScreen({super.key});
 
@@ -39,7 +37,7 @@ class AdminContentScreen extends StatefulWidget {
 class _AdminContentScreenState extends State<AdminContentScreen> {
   ContentAssetKind _selected = ContentAssetKind.matn;
 
-  /// Per-family counts shown in the cover chips; null until the first load.
+  /// Per-family counts shown in the cover meta line; null until first load.
   Map<ContentAssetKind, int>? _counts;
   Object? _error;
 
@@ -170,23 +168,40 @@ class _AdminContentScreenState extends State<AdminContentScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: _ContentSegments(
-              kinds: kinds,
-              selected: current,
-              onChanged: (kind) => setState(() => _selected = kind),
+            child: RaqimSlidingTabs(
+              semanticsLabel: 'أقسام المحتوى',
+              selectedIndex: kinds.indexOf(current),
+              onChanged: (i) => setState(() => _selected = kinds[i]),
+              tabs: [
+                for (final kind in kinds)
+                  RaqimTabSpec(
+                    key: ValueKey('content-tab-${kind.typeParam}'),
+                    label: kind.label,
+                    iconName: _kindIconName(kind),
+                  ),
+              ],
             ),
           ),
         ),
       SliverToBoxAdapter(
-        child: ContentAssetsSection(
-          key: ValueKey<String>('admin-content-section-$_generation'),
-          kind: current,
-          padding: const EdgeInsets.only(top: 8),
-          onCountChanged: (count) => _onCountChanged(current, count),
+        child: RaqimTabEntrance(
+          key: ValueKey<String>('admin-content-tab-${current.typeParam}'),
+          child: ContentAssetsSection(
+            key: ValueKey<String>('admin-content-section-$_generation'),
+            kind: current,
+            padding: const EdgeInsets.only(top: 8),
+            onCountChanged: (count) => _onCountChanged(current, count),
+          ),
         ),
       ),
     ];
   }
+
+  static String _kindIconName(ContentAssetKind kind) => switch (kind) {
+    ContentAssetKind.matn => RaqimIcons.scroll,
+    ContentAssetKind.subject => RaqimIcons.book,
+    ContentAssetKind.levels => RaqimIcons.layers,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -204,10 +219,11 @@ class _AdminContentScreenState extends State<AdminContentScreen> {
         : rawName.characters.first;
 
     return RaqimCoverScaffold(
-      coverHeight: 258,
+      coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
       title: 'المحتوى',
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.bell,
           dot: true,
@@ -230,20 +246,38 @@ class _AdminContentScreenState extends State<AdminContentScreen> {
   }
 }
 
-/// Cover content for `d7-content`: folder kicker, the «المحتوى العلمي» title
-/// (highlight in sun), the curriculum subtitle, the three count chips and the
-/// `read-stand` character (bob, slow).
+/// Width of the `read-stand` cover character (and the text lane it reserves
+/// at the start/left side of the RTL cover).
+const double _kContentCharWidth = 132;
+
+/// Cover content for `d7-content`: the «المحتوى العلمي» title (highlight in
+/// sun), ONE meta line with the per-family counts (`N متون · N مواد ·
+/// N مستويات`) and the 132 wide `read-stand` character (bob, slow). The
+/// character sits on the physical left, so the text reserves its lane via
+/// [RaqimCoverHello.endReserve].
 class _ContentCover extends StatelessWidget {
   const _ContentCover({this.counts});
 
   final Map<ContentAssetKind, int>? counts;
 
+  String? _meta() {
+    final data = counts;
+    if (data == null) return null;
+    final parts = <String>[
+      if (data[ContentAssetKind.matn] != null)
+        '${formatNumber(data[ContentAssetKind.matn]!)} متون',
+      if (data[ContentAssetKind.subject] != null)
+        '${formatNumber(data[ContentAssetKind.subject]!)} مواد',
+      if (data[ContentAssetKind.levels] != null)
+        '${formatNumber(data[ContentAssetKind.levels]!)} مستويات',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final matnCount = counts?[ContentAssetKind.matn];
-    final subjectCount = counts?[ContentAssetKind.subject];
-    final levelsCount = counts?[ContentAssetKind.levels];
+    final meta = _meta();
     return Stack(
       children: [
         Positioned.fill(
@@ -256,158 +290,24 @@ class _ContentCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const RaqimCoverHello(
-                    kicker: 'متون · مواد · مستويات',
-                    kickerIcon: RaqimIcons.folder,
-                    title: 'المحتوى العلمي',
-                    highlight: 'العلمي',
-                    subtitle:
-                        'ابنِ مناهج مسجدك: المتون بنقاط أبياتها، المواد '
-                        'بكتبها ومستوياتها.',
-                  ),
-                  RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.scroll,
-                        label: matnCount == null
-                            ? 'متون'
-                            : '${formatNumber(matnCount)} متون',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.book,
-                        label: subjectCount == null
-                            ? 'مواد'
-                            : '${formatNumber(subjectCount)} مواد',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.layers,
-                        label: levelsCount == null
-                            ? 'مستويات'
-                            : '${formatNumber(levelsCount)} مستويات',
-                      ),
-                    ],
-                  ),
-                ],
+              child: RaqimCoverHello(
+                endReserve: _kContentCharWidth,
+                title: 'المحتوى العلمي',
+                highlight: 'العلمي',
+                subtitle: meta,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.readStand,
-          width: 110,
+          width: _kContentCharWidth,
           bottom: 30,
           motion: RaqimCharacterMotion.bob,
           slow: true,
           semanticLabel: 'شخصية رقيم',
         ),
       ],
-    );
-  }
-}
-
-/// Prototype `.tabs-slide.sheet-tabs` pill row for the visible content
-/// families: soft track, CTA indicator pill, 38 px tabs with 15 px icons.
-class _ContentSegments extends StatelessWidget {
-  const _ContentSegments({
-    required this.kinds,
-    required this.selected,
-    required this.onChanged,
-  });
-
-  final List<ContentAssetKind> kinds;
-  final ContentAssetKind selected;
-  final ValueChanged<ContentAssetKind> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: ShapeDecoration(
-        color: tokens.surfaceSubtle,
-        shape: RaqimRadii.squircle(25.2),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < kinds.length; i++) ...[
-            if (i > 0) const SizedBox(width: 2),
-            Expanded(
-              child: _SegmentButton(
-                kind: kinds[i],
-                selected: kinds[i] == selected,
-                onTap: () => onChanged(kinds[i]),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.kind,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final ContentAssetKind kind;
-  final bool selected;
-  final VoidCallback onTap;
-
-  static String _iconName(ContentAssetKind kind) => switch (kind) {
-    ContentAssetKind.matn => RaqimIcons.scroll,
-    ContentAssetKind.subject => RaqimIcons.book,
-    ContentAssetKind.levels => RaqimIcons.layers,
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final foreground = selected ? AppColors.surfaceCard : tokens.textSecondary;
-    return Material(
-      color: Colors.transparent,
-      shape: RaqimRadii.squircle(21),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: RaqimMotion.duration(context, RaqimMotion.t3),
-          curve: RaqimMotion.out,
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: ShapeDecoration(
-            color: selected ? AppColors.cta : Colors.transparent,
-            shape: RaqimRadii.squircle(21),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              RaqimIcon(_iconName(kind), size: 15, color: foreground),
-              const SizedBox(width: 5),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    kind.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: RaqimType.styleOf(
-                      RaqimType.buttonSm,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

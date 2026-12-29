@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -21,8 +22,11 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_fab.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/search_picker_field.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../../../../shared/permissions.dart';
 import '../../../barcodes/domain/barcode_student.dart';
 import '../../../barcodes/presentation/barcode_export_sheet.dart';
@@ -45,9 +49,9 @@ import '../widgets/student_team_actions_sheet.dart';
 import '../widgets/student_tile.dart';
 
 /// D5 — «الطلاب والحلقات» root tab (prototype `d5-students`): green cover
-/// (260) with the students/teams counts kicker, the «الطلاب والحلقات» title
-/// (highlight in sun), the two chips and the `wave-hi` character (bob), the
-/// staff floating bar (notifications bell + account avatar), the «طالب جديد /
+/// (308) with the «الطلاب والحلقات» title (highlight in sun), the students and
+/// teams counts meta line and the `wave-hi` character (bob), the staff floating
+/// bar (mode switcher + notifications bell + account avatar), the «طالب جديد /
 /// استيراد Excel» FAB on the students tab and the compact [AdminDock].
 ///
 /// The sheet hosts the people switcher (students / teams), the students
@@ -484,7 +488,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     await Future.wait(<Future<void>>[_load(reset: true), stats]);
   }
 
-  /// Prototype `d5-students` frame: green cover 260, staff floating bar,
+  /// Prototype `d5-students` frame: green cover 308, staff floating bar,
   /// compact dock, students FAB and every sheet sliver.
   Widget _frame(BuildContext context, {required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
@@ -503,10 +507,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onScrollNotification,
       child: RaqimCoverScaffold(
-        coverHeight: 260,
+        coverHeight: 308,
         backdrop: RaqimBackdropVariant.green,
         title: 'الطلاب والحلقات',
         actions: [
+          const ModeSwitcher(),
           RaqimBarButton(
             iconName: RaqimIcons.bell,
             dot: true,
@@ -520,8 +525,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
           ),
         ],
         cover: _StudentsCover(
-          kicker: loadingCover
-              ? 'دليل الطلاب والحلقات'
+          meta: loadingCover
+              ? null
               : _coverKicker(
                   shownStudents: _items.length,
                   totalStudents: _stats?.students ?? _matchingStudents,
@@ -548,7 +553,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     );
   }
 
-  /// Prototype cover kicker: «N من M طالبًا · K من H حلقات».
+  /// Prototype cover meta: «N من M طالبًا · K من H حلقات».
   String _coverKicker({
     required int shownStudents,
     required int? totalStudents,
@@ -590,7 +595,10 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         ? const AdminDock(selectedPath: '/admin/students')
         : null;
     final bar = selected == AdminPeopleSegment.students && _selection.active
-        ? _selectionBar(context)
+        ? RaqimFadePop(
+            key: ValueKey<int>(_selection.count),
+            child: _selectionBar(context),
+          )
         : null;
     if (bar == null) return dock;
     if (dock == null) return bar;
@@ -722,7 +730,10 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   Widget _selectionHeader(List<AdminStudentRow> visible) {
     // The header switches to a 40px icon action below 360px, so it fits the
     // narrowest phone without a horizontal scroller.
-    return StudentSelectionHeader(controller: _selection, visible: visible);
+    return RaqimFadePop(
+      key: ValueKey<int>(_selection.count),
+      child: StudentSelectionHeader(controller: _selection, visible: visible),
+    );
   }
 
   Widget _searchRow(BuildContext context) {
@@ -825,8 +836,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       side: BorderSide(
         color: selected ? tokens.brandBorder : tokens.borderStructural,
       ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-      labelStyle: TextStyle(
+      shape: RaqimRadii.squircle(RaqimRadii.pill),
+      labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
         color: selected ? tokens.brandText : tokens.textSecondary,
         fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
       ),
@@ -1038,10 +1049,20 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     }
     final compact = ResponsiveScope.of(context).isCompact;
     return [
-      SliverToBoxAdapter(child: _tableCaption(context)),
+      SliverToBoxAdapter(
+        child: RaqimFadePop(
+          key: ValueKey<String>(
+            'students-caption-${_filter.query}-${_items.length}',
+          ),
+          child: _tableCaption(context),
+        ),
+      ),
       SliverList.builder(
         itemCount: _items.length,
-        itemBuilder: (context, index) => _studentTile(context, _items[index]),
+        itemBuilder: (context, index) => RaqimReveal(
+          index: index,
+          child: _studentTile(context, _items[index]),
+        ),
       ),
       if (_capped) SliverToBoxAdapter(child: _cappedHint(context)),
       SliverToBoxAdapter(child: _footer(context)),
@@ -1416,7 +1437,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     bool danger = false,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return showDialog<bool>(
+    return showRaqimDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(title),
@@ -1676,13 +1697,15 @@ Future<void> _sendStudentWhatsApp(
   ]);
 }
 
-/// Cover content for `d5-students`: students/teams count kicker, the «الطلاب
-/// والحلقات» title (highlight in sun), the unified-directory subtitle, the two
-/// chips and the waving `wave-hi` character (bob).
+/// Cover content for `d5-students`: the «الطلاب والحلقات» title (highlight in
+/// sun), the students/teams counts meta line and the waving `wave-hi`
+/// character (bob).
 class _StudentsCover extends StatelessWidget {
-  const _StudentsCover({required this.kicker});
+  const _StudentsCover({required this.meta});
 
-  final String kicker;
+  final String? meta;
+
+  static const double _charWidth = 140;
 
   @override
   Widget build(BuildContext context) {
@@ -1701,39 +1724,18 @@ class _StudentsCover extends StatelessWidget {
             // overflowed, at 320 px with 1.3 text scale.
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverHello(
-                    kicker: kicker,
-                    kickerIcon: RaqimIcons.users,
-                    title: 'الطلاب والحلقات',
-                    highlight: 'والحلقات',
-                    subtitle:
-                        'بحث موحّد، باركود وواتساب بجانب كل طالب، وإدارة كاملة '
-                        'للحلقات وأنواعها.',
-                  ),
-                  const RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.qr,
-                        label: 'باركود لكل طالب',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.team,
-                        label: 'نوع الحلقة إلزامي',
-                      ),
-                    ],
-                  ),
-                ],
+              child: RaqimCoverHello(
+                title: 'الطلاب والحلقات',
+                highlight: 'والحلقات',
+                subtitle: meta,
+                endReserve: _charWidth,
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.waveHi,
-          width: 116,
+          width: _charWidth,
           bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',

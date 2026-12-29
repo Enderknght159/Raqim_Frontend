@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_type.dart';
-import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
@@ -31,10 +30,10 @@ import '../widgets/course_card.dart';
 
 /// B1 — دوراتي (landing tab, prototype `b1-courses`).
 ///
-/// The prototype frame: green cover with the greeting, active/ended chips and
-/// the reading character (`read-rug`, bob), followed by the rounded sheet with
-/// the «دوراتي» section header, a lazily built responsive grid of
-/// [CourseCard]s and the «أرقامك محسوبة من سجلاتك» note.
+/// The prototype frame: tall green cover with the greeting (title + one meta
+/// line) and the large reading character (`read-rug`, bob), followed by the
+/// rounded sheet with the «دوراتي» section header, a lazily built responsive
+/// grid of [CourseCard]s and the «أرقامك محسوبة من سجلاتك» note.
 class MyCoursesScreen extends StatefulWidget {
   const MyCoursesScreen({super.key});
 
@@ -77,7 +76,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
   Widget _frame({required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 252,
+      coverHeight: 298,
       backdrop: RaqimBackdropVariant.green,
       title: 'دوراتي',
       actions: [
@@ -283,13 +282,15 @@ class _SortNote extends StatelessWidget {
   }
 }
 
-/// Cover content for `b1-courses`: date kicker, greeting, active/ended chips
-/// and the `read-rug` character.
+/// Cover content for `b1-courses`: the greeting (title + one meta line) and
+/// the large `read-rug` character.
 class _CoursesCover extends StatelessWidget {
   const _CoursesCover({required this.overviews, required this.profile});
 
   final Future<List<CourseOverview>> overviews;
   final Future<StudentProfileModel>? profile;
+
+  static const double _charWidth = 148;
 
   @override
   Widget build(BuildContext context) {
@@ -311,7 +312,6 @@ class _CoursesCover extends StatelessWidget {
                 builder: (context, overviewSnapshot) {
                   final list = overviewSnapshot.data;
                   final active = list?.where((o) => o.course.isActive).length;
-                  final ended = list == null ? null : list.length - active!;
                   return FutureBuilder<StudentProfileModel>(
                     future: profile,
                     builder: (context, profileSnapshot) {
@@ -319,40 +319,15 @@ class _CoursesCover extends StatelessWidget {
                       final firstName = name.isEmpty
                           ? ''
                           : name.split(RegExp(r'\s+')).first;
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          RaqimCoverHello(
-                            kicker: formatDate(DateTime.now()),
-                            kickerIcon: RaqimIcons.calendar,
-                            title: firstName.isEmpty
-                                ? 'أهلًا بك'
-                                : 'أهلًا $firstName',
-                            highlight: firstName.isEmpty ? null : firstName,
-                            subtitle: active == null
-                                ? 'جاهز لمواصلة رحلتك؟'
-                                : 'جاهز لمواصلة رحلتك؟ أمامك ${formatNumber(active)} '
-                                      'دورات نشطة.',
-                          ),
-                          if (active != null) ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                RaqimCoverChip(
-                                  iconName: RaqimIcons.grid,
-                                  label: '${formatNumber(active)} دورات نشطة',
-                                ),
-                                RaqimCoverChip(
-                                  iconName: RaqimIcons.flag,
-                                  label: '${formatNumber(ended!)} منتهية',
-                                ),
-                              ],
-                            ),
-                          ],
-                        ],
+                      return RaqimCoverHello(
+                        endReserve: _charWidth,
+                        title: firstName.isEmpty
+                            ? 'أهلًا بك'
+                            : 'أهلًا $firstName',
+                        highlight: firstName.isEmpty ? null : firstName,
+                        subtitle: active == null
+                            ? null
+                            : 'أمامك ${formatNumber(active)} دورات نشطة',
                       );
                     },
                   );
@@ -363,6 +338,8 @@ class _CoursesCover extends StatelessWidget {
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.readRug,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم تقرأ',
         ),

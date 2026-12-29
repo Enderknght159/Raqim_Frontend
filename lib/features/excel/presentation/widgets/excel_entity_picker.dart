@@ -116,9 +116,9 @@ class _EntityTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       excelEntityUnavailableNote(entity),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: tokens.textMuted,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: tokens.textMuted),
                     ),
                   ],
                 ],

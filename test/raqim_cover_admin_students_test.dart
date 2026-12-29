@@ -124,7 +124,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 260);
+    expect(scaffold.coverHeight, 308);
     expect(scaffold.backdrop, RaqimBackdropVariant.green);
     expect(scaffold.title, 'الطلاب والحلقات');
 
@@ -133,21 +133,23 @@ void main() {
     );
     expect(character.pose, RaqimPose.waveHi);
     expect(character.motion, RaqimCharacterMotion.bob);
+    expect(character.width, 140);
+    expect(character.bottom, 30);
 
     expect(find.byType(AdminDock), findsOneWidget);
     expect(find.byType(AdminPeopleSwitcher), findsOneWidget);
     expect(find.byType(AdminStudentTile), findsWidgets);
 
-    // Bar + cover title, the count kicker, subtitle and the two chips.
+    // Bar + cover title and the count meta line (no subtitle or chips).
     expect(find.text('الطلاب والحلقات'), findsNWidgets(2));
     expect(find.textContaining('طالبًا'), findsOneWidget);
     expect(find.textContaining('حلقات'), findsWidgets);
     expect(
       find.textContaining('بحث موحّد، باركود وواتساب بجانب كل طالب'),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('باركود لكل طالب'), findsOneWidget);
-    expect(find.text('نوع الحلقة إلزامي'), findsOneWidget);
+    expect(find.text('باركود لكل طالب'), findsNothing);
+    expect(find.text('نوع الحلقة إلزامي'), findsNothing);
     // Switcher segment + dock destination label.
     expect(find.text('الطلاب'), findsNWidgets(2));
     expect(tester.takeException(), isNull);

@@ -58,10 +58,20 @@ void main() {
       find.byType(RaqimCoverCharacter),
     );
     expect(character.pose, RaqimPose.readRug);
+    expect(character.width, 148);
+    expect(
+      tester
+          .widget<RaqimCoverScaffold>(find.byType(RaqimCoverScaffold))
+          .coverHeight,
+      298,
+    );
     expect(find.byType(StudentDock), findsOneWidget);
     expect(find.text('دوراتي'), findsWidgets);
     expect(find.text('مرتبة بآخر تحديث'), findsOneWidget);
     expect(find.textContaining('دورات نشطة'), findsWidgets);
+    // The note sits below the lazily built grid; scroll the sheet to it.
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
+    await tester.pumpAndSettle();
     expect(find.textContaining('أرقامك محسوبة من سجلاتك'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../domain/models/student_models.dart';
 
@@ -25,7 +26,7 @@ class AttendanceDayCell extends StatelessWidget {
 
   /// Content color (glyph) that sits on [colorFor]; never white on a tint.
   static Color contentFor(AttendanceCategory category) => switch (category) {
-    AttendanceCategory.early => Colors.white,
+    AttendanceCategory.early => RaqimSurface.greenDeep.on,
     AttendanceCategory.onTime => AppColors.teal,
     AttendanceCategory.late => AppColors.rewardText,
     AttendanceCategory.absent => AppColors.danger,
@@ -58,7 +59,7 @@ class AttendanceDayCell extends StatelessWidget {
         alignment: Alignment.center,
         decoration: ShapeDecoration(
           color: colorFor(category, tokens),
-          shape: RaqimRadii.squircle(RaqimRadii.xs),
+          shape: RaqimRadii.squircle(RaqimRadii.r1),
         ),
         child: Icon(
           _iconFor(category),

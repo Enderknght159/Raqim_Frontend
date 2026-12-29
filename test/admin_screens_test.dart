@@ -270,7 +270,15 @@ void main() {
     await tester.tap(find.text('تسجيل (حفظ · متون · معاملة)'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('لم تُحدد صفحات'));
+    // The record-entry dialog scrolls internally at 800x600: the picker row
+    // sits below the dialog's fold, so bring it to mid-viewport first.
+    final pickerRow = find.text('لم تُحدد صفحات');
+    await Scrollable.ensureVisible(
+      tester.element(pickerRow),
+      alignment: 0.3,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(pickerRow);
     await tester.pumpAndSettle();
 
     // Student-map shaped sheet: title, juz nav and 7× square page cells.
@@ -1049,8 +1057,12 @@ void mainFlow() {
     await tester.pumpWidget(_flowWrap(repos, '/admin/sessions/100'));
     await tester.pumpAndSettle();
 
-    // Open the full day list and find a seeded absentee (student 7).
-    await tester.tap(find.text('عرض الكل').first);
+    // Open the full day list and find a seeded absentee (student 7). The
+    // roster toolbar «عرض الكل» sits below the fold at 800x600 (cover 322),
+    // so reveal it to mid-viewport before tapping.
+    final showAll = find.text('عرض الكل').first;
+    await _reveal(tester, showAll);
+    await tester.tap(showAll);
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('session-member-7')),

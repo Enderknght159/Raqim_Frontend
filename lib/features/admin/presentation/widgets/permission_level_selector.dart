@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_motion.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../domain/permission_packs.dart';
 
@@ -41,10 +43,12 @@ class PermissionLevelSelector extends StatelessWidget {
     final enabled = onChanged != null;
     final selector = Container(
       padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(color: tokens.borderStructural),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(color: tokens.borderStructural),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -73,7 +77,7 @@ class PermissionLevelSelector extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 160),
+            duration: RaqimMotion.duration(context, RaqimMotion.t2),
             child: Text(
               value.label,
               key: ValueKey('level-label-${value.name}'),
@@ -128,14 +132,14 @@ class _LevelSegment extends StatelessWidget {
         message: level.label,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(tokens.radiusSmall - 2),
+          customBorder: RaqimRadii.squircle(RaqimRadii.r1),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
+            duration: RaqimMotion.duration(context, RaqimMotion.t1),
             width: size,
             height: size,
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: selected ? tokens.brand : Colors.transparent,
-              borderRadius: BorderRadius.circular(tokens.radiusSmall - 2),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Icon(
               _icon,

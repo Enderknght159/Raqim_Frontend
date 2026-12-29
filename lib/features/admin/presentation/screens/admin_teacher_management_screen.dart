@@ -6,6 +6,7 @@ import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_type.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
@@ -259,7 +260,7 @@ class _AdminTeacherManagementScreenState
 
   Future<void> _assignTeacher() async {
     if (_saving || !_canManageAccounts) return;
-    final name = await showDialog<String>(
+    final name = await showRaqimDialog<String>(
       context: context,
       builder: (context) =>
           _TeacherNameDialog(initialName: _name.isNotEmpty ? _name : _username),
@@ -327,7 +328,7 @@ class _AdminTeacherManagementScreenState
       _notice('كل الحلقات مسندة بالفعل، أو لا توجد حلقات متاحة.');
       return;
     }
-    final teamId = await showDialog<int>(
+    final teamId = await showRaqimDialog<int>(
       context: context,
       builder: (context) => _TeamPickerDialog(teams: others, teacherName: _name),
     );
@@ -410,7 +411,7 @@ class _AdminTeacherManagementScreenState
         widget.initialName ??
         'unknown';
     return RaqimCoverScaffold(
-      coverHeight: 236,
+      coverHeight: 280,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: title,
@@ -709,7 +710,7 @@ class _AdminTeacherManagementScreenState
     bool destructive = false,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return showDialog<bool>(
+    return showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -876,8 +877,8 @@ class _TeamPickerDialogState extends State<_TeamPickerDialog> {
   }
 }
 
-/// Detail cover for the teaching page (same family as `s3-user`: 236px deep
-/// cover, `cv-badge` + `cv-title` + `cv-sub` + one `cv-chip`). Scrolls
+/// Detail cover for the teaching page (same family as `s3-user`: 280px deep
+/// cover, `cv-title` (h2) + one meta line `@username · N حلقة`). Scrolls
 /// internally so 320px + textScale 1.3 clips instead of overflowing.
 class _TeacherCover extends StatelessWidget {
   const _TeacherCover({
@@ -896,8 +897,9 @@ class _TeacherCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final displayName = name.trim().isEmpty ? 'صلاحيات التدريس' : name.trim();
+    final teamsLabel = teamsCount == 0 ? 'بلا حلقات' : '$teamsCount حلقة';
     final sub = username.isNotEmpty
-        ? '@$username'
+        ? '@$username · $teamsLabel'
         : (isTeacher ? 'ملف معلم غير مرتبط بحساب مستخدم' : 'حساب بدون اسم');
     return Padding(
       padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
@@ -907,24 +909,11 @@ class _TeacherCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const RaqimCoverBadge(
-              iconName: RaqimIcons.teacher,
-              label: 'ملف المعلم',
-            ),
-            const SizedBox(height: 8),
             RaqimCoverTitle(text: displayName, maxLines: 2),
             RaqimCoverSub(
               text: sub,
               ltr: username.isNotEmpty,
-              maxLines: 1,
-            ),
-            RaqimCoverChips(
-              children: [
-                RaqimCoverChip(
-                  iconName: RaqimIcons.team,
-                  label: teamsCount == 0 ? 'بلا حلقات' : '$teamsCount حلقة',
-                ),
-              ],
+              maxLines: 2,
             ),
           ],
         ),

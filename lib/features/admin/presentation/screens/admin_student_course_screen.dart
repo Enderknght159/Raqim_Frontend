@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
-import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/app_loading.dart';
 import '../../../../core/widgets/async_view.dart';
@@ -25,7 +24,7 @@ import '../admin_shell.dart';
 /// The achievement bundle names the page (cover + bar), so it stays the
 /// identity request; the leaderboard loads on its own [AsyncSection] instead
 /// of delaying every card behind a second round-trip. The closest prototype
-/// screen is the student's own `b2-course` (coverH 270, deep backdrop, floating
+/// screen is the student's own `b2-course` (coverH 320, deep backdrop, floating
 /// back bar) — the «ملف الطالب» pill in the bar opens the student's full file.
 class AdminStudentCourseScreen extends StatefulWidget {
   const AdminStudentCourseScreen({
@@ -75,7 +74,7 @@ class _AdminStudentCourseScreenState extends State<AdminStudentCourseScreen> {
     required List<Widget> slivers,
   }) {
     return RaqimCoverScaffold(
-      coverHeight: 270,
+      coverHeight: 320,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: title,
@@ -155,19 +154,21 @@ class _AdminStudentCourseScreenState extends State<AdminStudentCourseScreen> {
 }
 
 /// Cover content for the shared `b2-course` layout, filled from the admin
-/// achievement bundle: status badge, course name, date range and points chip,
-/// with the pointing character bobbing slowly at the bottom-start.
+/// achievement bundle: course name (h1) and the total points meta line, with
+/// the pointing character (116 wide, bottom 34) bobbing slowly at the
+/// bottom-start.
 class _AchievementCover extends StatelessWidget {
   const _AchievementCover({this.bundle});
 
   final StudentCourseBundle? bundle;
+
+  static const double _charWidth = 116;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final b = bundle;
     final course = b?.course;
-    final active = course?.isActive ?? true;
     return Stack(
       children: [
         Positioned.fill(
@@ -180,45 +181,25 @@ class _AchievementCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (b != null) ...[
-                    RaqimCoverBadge(
-                      iconName: active ? RaqimIcons.play : RaqimIcons.flag,
-                      label:
-                          '${active ? 'نشطة' : 'منتهية'} · ${formatNumber(b.sessions.length)} جلسة',
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: _charWidth),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RaqimCoverTitle(
+                      text: course?.name ?? 'إنجاز الطالب',
+                      large: true,
+                      maxLines: 3,
                     ),
-                    const SizedBox(height: 8),
+                    if (b != null)
+                      RaqimCoverSub(
+                        text:
+                            '${formatNumber(b.breakdown.total)} نقطة',
+                        maxLines: 1,
+                      ),
                   ],
-                  RaqimCoverTitle(
-                    text: course?.name ?? 'إنجاز الطالب',
-                    large: true,
-                    maxLines: 2,
-                  ),
-                  if (course != null) ...[
-                    const SizedBox(height: 3),
-                    RaqimCoverSub(
-                      text:
-                          '${formatDate(course.startDate)} ← ${formatDate(course.endDate)}',
-                      ltr: true,
-                      maxLines: 1,
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        RaqimCoverChip(
-                          iconName: RaqimIcons.star,
-                          label:
-                              '${formatNumber(b!.breakdown.total)} نقطة',
-                        ),
-                      ],
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
@@ -226,6 +207,8 @@ class _AchievementCover extends StatelessWidget {
         const RaqimCoverCharacter(
           pose: RaqimPose.point,
           size: RaqimCoverCharSize.xs,
+          width: _charWidth,
+          bottom: 34,
           motion: RaqimCharacterMotion.bob,
           slow: true,
         ),

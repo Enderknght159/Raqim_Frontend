@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
+import '../theme/raqim_contrast.dart';
 import '../theme/raqim_radii.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_icon.dart';
@@ -8,9 +9,9 @@ import 'raqim_icon.dart';
 /// Semantic tone of a [StatusBadge].
 enum StatusBadgeTone { green, teal, amber, danger, neutral, solid }
 
-/// Flat status pill: tinted squircle fill (radius 12) + dark-hue content,
-/// no border and no alpha. When [tone] is null the tone is derived from
-/// [color] (brand/info/reward/danger/neutral).
+/// Flat status pill: tinted squircle fill (identity radius [RaqimRadii.r1] =
+/// 16.8) + dark-hue content, no border, no shadow and no alpha. When [tone]
+/// is null the tone is derived from [color] (brand/info/reward/danger/neutral).
 class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
@@ -27,13 +28,14 @@ class StatusBadge extends StatelessWidget {
   final String? iconName;
   final StatusBadgeTone? tone;
 
-  static const Color _neutralFill = Color(0xFFEEF1F0);
-
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = _pair(tone ?? _toneForColor(color));
     return DecoratedBox(
-      decoration: ShapeDecoration(color: bg, shape: RaqimRadii.squircle(12)),
+      decoration: ShapeDecoration(
+        color: bg,
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
+      ),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 28),
         child: Padding(
@@ -103,9 +105,9 @@ class StatusBadge extends StatelessWidget {
       case StatusBadgeTone.danger:
         return (AppColors.dangerTint, AppColors.danger);
       case StatusBadgeTone.neutral:
-        return (_neutralFill, AppColors.textMuted);
+        return (AppColors.neutralFill, AppColors.textMuted);
       case StatusBadgeTone.solid:
-        return (AppColors.greenDeep, Colors.white);
+        return (RaqimSurface.greenDeep.fill, RaqimSurface.greenDeep.on);
     }
   }
 }

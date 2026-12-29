@@ -44,7 +44,7 @@ void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   setUp(ScreenCache.instance.clear);
 
-  testWidgets('exam page uses the d8 cover (270, deep, back) and real data', (
+  testWidgets('exam page uses the d8 cover (320, deep, back) and real data', (
     tester,
   ) async {
     final repo = await _repo();
@@ -58,7 +58,7 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 270);
+    expect(scaffold.coverHeight, 320);
     expect(scaffold.backdrop, RaqimBackdropVariant.deep);
     expect(scaffold.showBack, isTrue);
     expect(scaffold.title, 'امتحان القرآن الكريم');
@@ -67,16 +67,14 @@ void main() {
     expect(find.byTooltip('رجوع'), findsOneWidget);
     expect(find.byTooltip('الإشعارات الإدارية'), findsOneWidget);
 
-    // Cover: type/date badge + bar subtitle, subject, grading rule and the
-    // submissions / pass-rate chips filled from the real submissions.
-    expect(find.text('شفهي · $date'), findsNWidgets(2));
+    // Cover contract: subject title + ONE meta line (grading rule); the
+    // exam type/date stay in the bar subtitle and the chips are gone.
+    expect(find.text('شفهي · $date'), findsOneWidget);
     expect(find.text('القرآن الكريم'), findsWidgets);
-    expect(
-      find.text('الدرجة القصوى 50 · درجة النجاح 25 · 20 نقطة'),
-      findsOneWidget,
-    );
-    expect(find.text('1 تقديمًا'), findsOneWidget);
-    expect(find.text('نجاح 100%'), findsOneWidget);
+    expect(find.text('الدرجة القصوى 50 · درجة النجاح 25'), findsOneWidget);
+    expect(find.text('الدرجة القصوى 50 · درجة النجاح 25 · 20 نقطة'), findsNothing);
+    expect(find.text('1 تقديمًا'), findsNothing);
+    expect(find.text('نجاح 100%'), findsNothing);
 
     // Stats grid (prototype `pa-grid2` of four `kv` cells).
     expect(find.text('عدد التقديمات'), findsOneWidget);
@@ -126,8 +124,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('0 تقديمًا'), findsOneWidget);
-    expect(find.text('نجاح 0%'), findsOneWidget);
+    expect(find.text('0 تقديمًا'), findsNothing);
+    expect(find.text('نجاح 0%'), findsNothing);
     expect(find.text('0.0 / 50'), findsOneWidget);
     expect(find.text('0% (0/0)'), findsOneWidget);
     expect(find.text('0 / 0'), findsOneWidget);

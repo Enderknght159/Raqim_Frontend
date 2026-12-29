@@ -10,6 +10,8 @@ import 'package:raqim/core/widgets/raqim_character.dart';
 import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
+import 'package:raqim/core/widgets/raqim_tabs.dart';
+import 'package:raqim/shared/mode_switcher.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/presentation/admin_navigation.dart';
 import 'package:raqim/features/admin/presentation/admin_shell.dart';
@@ -63,9 +65,11 @@ void main() {
     final scaffold = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(scaffold.coverHeight, 258);
+    expect(scaffold.coverHeight, 306);
     expect(scaffold.backdrop, RaqimBackdropVariant.green);
     expect(scaffold.title, 'المحتوى');
+    expect(find.byType(ModeSwitcher), findsOneWidget);
+    expect(find.byType(RaqimSlidingTabs), findsOneWidget);
 
     final character = tester.widget<RaqimCoverCharacter>(
       find.byType(RaqimCoverCharacter),
@@ -73,25 +77,30 @@ void main() {
     expect(character.pose, RaqimPose.readStand);
     expect(character.motion, RaqimCharacterMotion.bob);
     expect(character.slow, isTrue);
+    expect(character.width, 132);
+    expect(character.bottom, 30);
 
-    final hello = tester.widget<RaqimCoverHello>(find.byType(RaqimCoverHello));
-    expect(hello.kicker, 'متون · مواد · مستويات');
-    expect(hello.title, 'المحتوى العلمي');
-    expect(hello.highlight, 'العلمي');
-    expect(
-      hello.subtitle,
-      'ابنِ مناهج مسجدك: المتون بنقاط أبياتها، المواد بكتبها ومستوياتها.',
-    );
-
-    // Per-family count chips reflect the loaded data.
+    // Cover contract: title + ONE meta line (per-family counts); no kicker and
+    // no chips.
     final matns = await repo.matns();
     final subjects = await repo.subjects();
     final levels = await repo.levels();
-    expect(find.text('${formatNumber(matns.length)} متون'), findsOneWidget);
-    expect(find.text('${formatNumber(subjects.length)} مواد'), findsOneWidget);
+    final countsMeta =
+        '${formatNumber(matns.length)} متون · '
+        '${formatNumber(subjects.length)} مواد · '
+        '${formatNumber(levels.length)} مستويات';
+    final hello = tester.widget<RaqimCoverHello>(find.byType(RaqimCoverHello));
+    expect(hello.kicker, isNull);
+    expect(hello.endReserve, 132);
+    expect(hello.title, 'المحتوى العلمي');
+    expect(hello.highlight, 'العلمي');
+    expect(hello.subtitle, countsMeta);
+    expect(find.text(countsMeta), findsOneWidget);
+    expect(find.text('${formatNumber(matns.length)} متون'), findsNothing);
+    expect(find.text('${formatNumber(subjects.length)} مواد'), findsNothing);
     expect(
       find.text('${formatNumber(levels.length)} مستويات'),
-      findsOneWidget,
+      findsNothing,
     );
 
     // Compact shell: floating staff dock on /admin/content.

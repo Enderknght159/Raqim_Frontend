@@ -4,12 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../widgets/raqim_page_transitions.dart';
 import 'app_colors.dart';
+import 'raqim_radii.dart';
 import 'raqim_type.dart';
 
 /// Design tokens exposed as a [ThemeExtension]: the identity «و» semantic
-/// palette, radii and the flat style (no shadows, no gradients). Light mode
-/// only (dark deferred). The palette mapping and the binding contrast rule
-/// live in `CONTRAST.md` / `app_colors.dart` / `raqim_contrast.dart`.
+/// palette, legacy radii and the flat elevation style (elevation 0, no
+/// gradients; soft identity light shadows live in `RaqimShadows` and are
+/// applied by widgets, not Material elevation). Light mode only (dark
+/// deferred). The palette mapping and the binding contrast rule live in
+/// `CONTRAST.md` / `app_colors.dart` / `raqim_contrast.dart`.
 class AppTokens extends ThemeExtension<AppTokens> {
   const AppTokens({
     required this.brand,
@@ -207,10 +210,23 @@ class AppTokens extends ThemeExtension<AppTokens> {
   }
 }
 
-/// Centralised theme factory — identity round 6 «و» (flat: elevation 0,
-/// transparent tints, no shadows or gradients). **Light is the only active
-/// theme** (dark deferred); [dark] is kept as an alias so older call-sites and
-/// tests keep compiling.
+/// Centralised theme factory — identity «و» (Material elevation stays 0,
+/// transparent tints, no gradients; interactive surfaces take the soft light
+/// shadows from `RaqimShadows`). **Light is the only active theme** (dark
+/// deferred); [dark] is kept as an alias so older call-sites and tests keep
+/// compiling.
+///
+/// Shapes use the identity scale `RaqimRadii.r1..r8` via
+/// [RaqimRadii.squircle] / [RaqimRadii.squircleTop]:
+/// - chips → `r1` (16.8), snack bars → `r2` (22.4)
+/// - filled/outlined buttons → `r3` (25.2)
+/// - cards → `r5` (33.6), FAB → `r4` (28)
+/// - dialogs, popup menus → `r7` (39.2)
+/// - bottom sheet → top corners only `r8` (56)
+/// - text fields are the documented exception: [InputDecoration] requires an
+///   [InputBorder] ([OutlineInputBorder]) which cannot be a
+///   [RoundedSuperellipseBorder]; they use the identity radius `r3` (25.2) on
+///   a classic rounded [BorderRadius].
 ///
 /// The theme is built once and cached: `RaqimApp.build` reads it on every
 /// rebuild. Colours and the contrast rule follow `CONTRAST.md`
@@ -287,7 +303,7 @@ class AppTheme {
         EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       ),
       shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        RaqimRadii.squircle(RaqimRadii.r3),
       ),
       textStyle: WidgetStatePropertyAll(
         RaqimType.styleOf(RaqimType.button, color: white),
@@ -329,8 +345,8 @@ class AppTheme {
         elevation: 0,
         shadowColor: transparent,
         surfaceTintColor: transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusLarge),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r5,
           side: const BorderSide(
             color: AppColors.borderStructural,
             width: 1.2,
@@ -353,16 +369,19 @@ class AppTheme {
           horizontal: 16,
           vertical: 14,
         ),
-        border: _outlineBorder(tokens.radiusMedium, AppColors.line2, 1.2),
-        enabledBorder: _outlineBorder(tokens.radiusMedium, AppColors.line2, 1.2),
+        // Documented exception: InputDecoration borders must be InputBorders
+        // (OutlineInputBorder only takes BorderRadius), so fields carry the
+        // identity radius r3 (25.2) instead of a RoundedSuperellipseBorder.
+        border: _outlineBorder(RaqimRadii.r3, AppColors.line2, 1.2),
+        enabledBorder: _outlineBorder(RaqimRadii.r3, AppColors.line2, 1.2),
         focusedBorder: _outlineBorder(
-          tokens.radiusMedium,
+          RaqimRadii.r3,
           AppColors.greenDeep,
           2,
         ),
-        errorBorder: _outlineBorder(tokens.radiusMedium, AppColors.danger, 1.5),
+        errorBorder: _outlineBorder(RaqimRadii.r3, AppColors.danger, 1.5),
         focusedErrorBorder: _outlineBorder(
-          tokens.radiusMedium,
+          RaqimRadii.r3,
           AppColors.danger,
           1.5,
         ),
@@ -378,16 +397,14 @@ class AppTheme {
         surfaceTintColor: transparent,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         side: const BorderSide(color: AppColors.line2),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        ),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
         labelStyle: RaqimType.styleOf(RaqimType.buttonSm, color: ink2),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         backgroundColor: ink,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
         contentTextStyle: RaqimType.styleOf(RaqimType.bodySm, color: white),
         actionTextColor: white,
         insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -397,21 +414,20 @@ class AppTheme {
         elevation: 0,
         shadowColor: transparent,
         surfaceTintColor: transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        shape: RaqimRadii.squircle(RaqimRadii.r7),
         titleTextStyle: RaqimType.styleOf(RaqimType.h3, color: ink),
         contentTextStyle: RaqimType.styleOf(RaqimType.body, color: ink2),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: AppColors.surfaceCard,
         modalBackgroundColor: AppColors.surfaceCard,
         elevation: 0,
         modalElevation: 0,
         shadowColor: transparent,
         surfaceTintColor: transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        ),
+        // Bottom sheet keeps its identity top-only corners: r8 = 56.
+        shape: RaqimRadii.squircleTop(RaqimRadii.r8),
         clipBehavior: Clip.antiAlias,
         showDragHandle: false,
       ),
@@ -496,7 +512,7 @@ class AppTheme {
             EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           ),
           shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            RaqimRadii.squircle(RaqimRadii.r3),
           ),
           textStyle: WidgetStatePropertyAll(RaqimType.styleOf(RaqimType.button)),
         ),
@@ -528,7 +544,7 @@ class AppTheme {
         hoverElevation: 0,
         highlightElevation: 0,
         disabledElevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RaqimRadii.squircle(RaqimRadii.r4),
         sizeConstraints: const BoxConstraints.tightFor(width: 58, height: 58),
         extendedTextStyle: RaqimType.styleOf(RaqimType.button, color: white),
       ),
@@ -557,7 +573,7 @@ class AppTheme {
               : transparent,
         ),
         checkColor: const WidgetStatePropertyAll(Colors.white),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        shape: RaqimRadii.squircle(5),
         side: WidgetStateBorderSide.resolveWith(
           (states) => states.contains(WidgetState.selected)
               ? BorderSide.none
@@ -603,8 +619,8 @@ class AppTheme {
         elevation: 0,
         shadowColor: transparent,
         surfaceTintColor: transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r7,
           side: const BorderSide(color: AppColors.line2),
         ),
         textStyle: RaqimType.styleOf(RaqimType.body, color: ink),

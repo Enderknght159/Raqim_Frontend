@@ -8,6 +8,8 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
@@ -19,7 +21,9 @@ import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_scan_line.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -33,7 +37,7 @@ import '../../../whatsapp/presentation/sheets/custom_message_sheet.dart';
 import '../../../whatsapp/presentation/sheets/student_phones_sheet.dart';
 import '../cubits/session_attendance_cubit.dart';
 
-/// Unified session attendance (prototype `d4-scan`): deep-green 224 cover
+/// Unified session attendance (prototype `d4-scan`): deep-green 266 cover
 /// «سجّل الحضور بسرعة», scan stage, search + roster + selection in the sheet.
 /// Tap a name = register attendance; the undo banner offers «تراجع» and
 /// «ضبط الزمن»; long-press opens time adjust / remove with undo window.
@@ -207,14 +211,14 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     );
   }
 
-  /// d4-scan frame: 224 deep-green cover, floating back bar «تسجيل الحضور»
+  /// d4-scan frame: 266 deep-green cover, floating back bar «تسجيل الحضور»
   /// with the session line underneath, the «كشك» pill, and the sheet holding
   /// the scan stage + roster.
   Widget _frame(BuildContext context, SessionAttendanceState state) {
     final session = state.session;
     final courseName = session?.courseName.trim() ?? '';
     return RaqimCoverScaffold(
-      coverHeight: 224,
+      coverHeight: 266,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: 'تسجيل الحضور',
@@ -282,10 +286,17 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
             (state.externalError != null && !state.externalLoading) ||
             others.isNotEmpty);
 
-    slivers.add(SliverToBoxAdapter(child: _scanStage(state)));
     slivers.add(
       SliverToBoxAdapter(
-        child: _controls(state, results, visibleRows),
+        child: RaqimReveal(index: 0, child: _scanStage(state)),
+      ),
+    );
+    slivers.add(
+      SliverToBoxAdapter(
+        child: RaqimReveal(
+          index: 1,
+          child: _controls(state, results, visibleRows),
+        ),
       ),
     );
     if (results.isEmpty && !showExternal) {
@@ -306,9 +317,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
         );
       }
       if (showExternal) {
-        slivers.add(
-          SliverToBoxAdapter(child: _externalSection(state, others)),
-        );
+        slivers.add(SliverToBoxAdapter(child: _externalSection(state, others)));
       }
     }
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 8)));
@@ -345,8 +354,10 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
               _bannerMessage!,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: RaqimType.styleOf(RaqimType.bodySm, color: AppColors.textPrimary)
-                  .copyWith(fontWeight: FontWeight.w700),
+              style: RaqimType.styleOf(
+                RaqimType.bodySm,
+                color: AppColors.textPrimary,
+              ).copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           for (final action in _bannerActions)
@@ -369,59 +380,64 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
   /// viewports so the roster below stays reachable without scrolling first.
   Widget _scanStage(SessionAttendanceState state) {
     final shortViewport = MediaQuery.sizeOf(context).height < 700;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(RaqimRadii.xl),
+    return Material(
+      color: AppColors.textPrimary,
+      shape: RaqimRadii.squircle(RaqimRadii.r6),
+      clipBehavior: Clip.antiAlias,
       child: SizedBox(
         height: shortViewport ? 96 : 176,
         child: Stack(
           alignment: Alignment.center,
           children: [
             Positioned.fill(
-              child: ColoredBox(
-                color: AppColors.textPrimary,
-                child: MobileScanner(
-                  controller: _controller,
-                  onDetect: (capture) {
-                    final barcode = capture.barcodes.firstOrNull;
-                    final value = barcode?.rawValue;
-                    if (value != null) _cubit.handleScan(value);
-                  },
-                  errorBuilder: (context, error) => Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'الكاميرا غير متاحة — استخدم البحث',
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: RaqimType.styleOf(
-                          RaqimType.bodySm,
-                          color: Colors.white.withValues(alpha: 0.88),
-                        ).copyWith(fontWeight: FontWeight.w600),
-                      ),
+              child: MobileScanner(
+                controller: _controller,
+                onDetect: (capture) {
+                  final barcode = capture.barcodes.firstOrNull;
+                  final value = barcode?.rawValue;
+                  if (value != null) _cubit.handleScan(value);
+                },
+                errorBuilder: (context, error) => Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      'الكاميرا غير متاحة — استخدم البحث',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: RaqimType.styleOf(
+                        RaqimType.bodySm,
+                        color: RaqimSurface.dark.on,
+                      ).copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
               ),
             ),
+            const Positioned.fill(child: IgnorePointer(child: RaqimScanLine())),
             if (state.lastScan != null && state.lastScan!.isNotEmpty)
               Positioned(
                 bottom: 10,
                 left: 10,
                 right: 10,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
+                child: RaqimFadePop(
+                  key: ValueKey('${state.lastScan}-${state.lastScanOk}'),
+                  duration: RaqimMotion.duration(
+                    context,
+                    RaqimMotion.fadePop,
+                  ),
+                  alignment: Alignment.bottomCenter,
+                  rise: 12,
                   child: Container(
-                    key: ValueKey('${state.lastScan}-${state.lastScanOk}'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 8,
                     ),
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: state.lastScanOk
-                          ? AppColors.brand
+                          ? AppColors.greenDeep
                           : AppColors.danger,
-                      borderRadius: BorderRadius.circular(RaqimRadii.sm),
+                      shape: RaqimRadii.squircle(RaqimRadii.r2),
                     ),
                     child: Text(
                       state.lastScanOk
@@ -432,7 +448,9 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
                       overflow: TextOverflow.ellipsis,
                       style: RaqimType.styleOf(
                         RaqimType.label,
-                        color: Colors.white,
+                        color: state.lastScanOk
+                            ? RaqimSurface.greenDeep.on
+                            : RaqimSurface.danger.on,
                       ).copyWith(fontWeight: FontWeight.w800),
                     ),
                   ),
@@ -452,7 +470,10 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     List<AdminStudentRow> visibleRows,
   ) {
     final compact = ResponsiveScope.of(context).isCompact;
-    final muted = RaqimType.styleOf(RaqimType.bodySm, color: AppColors.textMuted);
+    final muted = RaqimType.styleOf(
+      RaqimType.bodySm,
+      color: AppColors.textMuted,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -525,10 +546,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
           StudentSelectionHeader(controller: _selection, visible: visibleRows),
         ],
         const SizedBox(height: 6),
-        _FilterChips(
-          selected: state.filter,
-          onChanged: _cubit.setFilter,
-        ),
+        _FilterChips(selected: state.filter, onChanged: _cubit.setFilter),
       ],
     );
   }
@@ -814,7 +832,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
-        radius: 28,
+        radius: RaqimRadii.r5,
         borderWidth: 1.5,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         color: selected
@@ -848,20 +866,26 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
             ],
             CircleAvatar(
               radius: 18,
-              backgroundColor: registered ? AppColors.brand : AppColors.brandTint,
+              backgroundColor: registered
+                  ? AppColors.brand
+                  : AppColors.brandTint,
               child: pending
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: Colors.white,
+                        color: registered
+                            ? RaqimSurface.green.on
+                            : RaqimSurface.greenTint.on,
                       ),
                     )
                   : Icon(
                       registered ? Icons.check : Icons.person,
                       size: 18,
-                      color: registered ? Colors.white : AppColors.greenDeep,
+                      color: registered
+                          ? RaqimSurface.green.on
+                          : AppColors.greenDeep,
                     ),
             ),
             const SizedBox(width: 12),
@@ -912,10 +936,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
               const SizedBox(width: 8),
               const Icon(Icons.schedule, size: 16, color: AppColors.textMuted),
             ] else
-              const Icon(
-                Icons.add_circle_outline,
-                color: AppColors.greenDeep,
-              ),
+              const Icon(Icons.add_circle_outline, color: AppColors.greenDeep),
           ],
         ),
       ),
@@ -1005,7 +1026,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
   }
 
   Future<void> _remove(AdminSessionMember member) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('إزالة الحضور'),
@@ -1027,8 +1048,8 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
   }
 }
 
-/// Cover content for `d4-scan`: scan badge, «سجّل الحضور بسرعة» and the camera
-/// hint. Guarded against short covers with a non-scrollable scroll view.
+/// Cover content for `d4-scan`: «سجّل الحضور بسرعة» and one meta line.
+/// Guarded against short covers with a non-scrollable scroll view.
 class _AttendanceCover extends StatelessWidget {
   const _AttendanceCover();
 
@@ -1039,22 +1060,20 @@ class _AttendanceCover extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.scan,
-                    label: 'مسح الباركود + بحث يدوي',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(text: 'سجّل الحضور بسرعة'),
-                  RaqimCoverSub(
-                    text: 'وجّه الكاميرا نحو باركود الطالب — يُسجَّل الوقت تلقائيًا.',
-                  ),
+                  RaqimCoverTitle(text: 'سجّل الحضور بسرعة', large: true),
+                  RaqimCoverSub(text: 'مسح الباركود + بحث يدوي'),
                 ],
               ),
             ),
@@ -1187,14 +1206,14 @@ class _FilterChipButtonState extends State<_FilterChipButton> {
       onTapCancel: () => _setPressed(false),
       child: AnimatedScale(
         scale: _pressed ? 0.93 : 1,
-        duration: const Duration(milliseconds: 120),
+        duration: RaqimMotion.reduced(context) ? Duration.zero : RaqimMotion.t1,
         child: Container(
           height: 38,
           padding: const EdgeInsets.fromLTRB(13, 0, 13, 1),
           alignment: Alignment.center,
           decoration: ShapeDecoration(
             color: widget.selected ? AppColors.tealTint : AppColors.soft,
-            shape: RaqimRadii.squircle(16.8),
+            shape: RaqimRadii.squircle(RaqimRadii.r1),
           ),
           child: Text(
             widget.label,

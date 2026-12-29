@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../theme/raqim_contrast.dart';
 import '../theme/raqim_motion.dart';
 import '../theme/raqim_radii.dart';
+import '../theme/raqim_shadows.dart';
 import '../theme/raqim_type.dart';
 import 'raqim_icon.dart';
 
@@ -16,8 +17,10 @@ enum AppButtonVariant {
   amber,
 }
 
-/// Flat identity «و» app button: squircle radius 22, min-height 52, no shadow
-/// and no bottom bar. Press translates down 2px; disabled dims to 0.42.
+/// Identity «و» app button: squircle radius [RaqimRadii.r3] (25.2), min-height
+/// 52, no bottom bar. The filled [AppButtonVariant.primary] variant carries
+/// the soft [RaqimShadows.cta] light shadow; every other (outlined/secondary)
+/// variant stays flat. Press translates down 2px; disabled dims to 0.42.
 /// Solid fills carry white content; `amber` carries ink.
 class AppButton extends StatefulWidget {
   const AppButton({
@@ -48,8 +51,7 @@ class AppButton extends StatefulWidget {
 }
 
 class _AppButtonState extends State<AppButton> {
-  static const Color _dangerOutlineBorder = Color(0xFFE2A999);
-  static const Duration _pressDuration = Duration(milliseconds: 90);
+  static const Duration _pressDuration = RaqimMotion.press;
 
   bool _pressed = false;
 
@@ -116,7 +118,10 @@ class _AppButtonState extends State<AppButton> {
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
           decoration: ShapeDecoration(
             color: bg,
-            shape: RaqimRadii.squircle(22, side: side),
+            shape: RaqimRadii.squircle(RaqimRadii.r3, side: side),
+            shadows: widget.variant == AppButtonVariant.primary
+                ? RaqimShadows.cta
+                : const <BoxShadow>[],
           ),
           child: content,
         ),
@@ -144,7 +149,7 @@ class _AppButtonState extends State<AppButton> {
         return (
           AppColors.surfaceCard,
           AppColors.danger,
-          const BorderSide(color: _dangerOutlineBorder, width: 1.5),
+          const BorderSide(color: AppColors.dangerOutlineBorder, width: 1.5),
         );
       case AppButtonVariant.success:
         return (

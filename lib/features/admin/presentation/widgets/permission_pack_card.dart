@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_motion.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../domain/permission_packs.dart';
@@ -44,11 +46,13 @@ class PermissionPackCard extends StatelessWidget {
     final enabled = snapshot.enabled;
     final prerequisites = _prerequisiteLabels();
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: enabled ? tokens.brandTint : tokens.surfaceSubtle,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
-        border: Border.all(
-          color: enabled ? tokens.brandBorder : tokens.borderStructural,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(
+            color: enabled ? tokens.brandBorder : tokens.borderStructural,
+          ),
         ),
       ),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 8, 10),
@@ -60,9 +64,9 @@ class PermissionPackCard extends StatelessWidget {
               Container(
                 width: 38,
                 height: 38,
-                decoration: BoxDecoration(
+                decoration: ShapeDecoration(
                   color: enabled ? tokens.brandTint : tokens.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(10),
+                  shape: RaqimRadii.squircle(RaqimRadii.r1),
                 ),
                 child: Icon(
                   _icons[pack.icon] ?? Icons.tune,
@@ -77,7 +81,9 @@ class PermissionPackCard extends StatelessWidget {
                   children: [
                     Text(
                       pack.title,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 1),
                     Text(
@@ -101,8 +107,8 @@ class PermissionPackCard extends StatelessWidget {
             ],
           ),
           AnimatedSize(
-            duration: const Duration(milliseconds: 190),
-            curve: Curves.easeOutCubic,
+            duration: RaqimMotion.duration(context, RaqimMotion.t2),
+            curve: RaqimMotion.soft,
             alignment: Alignment.topCenter,
             child: enabled
                 ? Padding(
@@ -196,13 +202,15 @@ class PermissionScopeChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(50),
+        customBorder: RaqimRadii.squircle(RaqimRadii.pill),
         child: Container(
           padding: const EdgeInsetsDirectional.fromSTEB(9, 5, 10, 5),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: tokens.surfaceSubtle,
-            borderRadius: BorderRadius.circular(50),
-            border: Border.all(color: tokens.borderStructural),
+            shape: RaqimRadii.squircle(
+              RaqimRadii.pill,
+              side: BorderSide(color: tokens.borderStructural),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

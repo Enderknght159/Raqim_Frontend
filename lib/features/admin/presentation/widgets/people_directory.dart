@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/icon_tile.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../shared/permissions.dart';
@@ -80,20 +82,23 @@ class _SegmentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final foreground = selected ? tokens.brandText : tokens.textSecondary;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r2,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+      ),
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        customBorder: shape,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: selected ? tokens.brandTint : tokens.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-            border: Border.all(
-              color: selected ? tokens.brandBorder : tokens.borderStructural,
-            ),
+            shape: shape,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -286,11 +291,14 @@ class _AdminPeopleTeamsPaneState extends State<AdminPeopleTeamsPane> {
           minItemWidth: 320,
           maxColumns: 2,
           children: [
-            for (final team in filtered)
-              _TeamTile(
-                team: team,
-                onTap: () => widget.openRoute('/admin/teams/${team.id}'),
-                onEdit: _canEdit ? () => _editTeam(team) : null,
+            for (var i = 0; i < filtered.length; i++)
+              RaqimReveal(
+                index: i,
+                child: _TeamTile(
+                  team: filtered[i],
+                  onTap: () => widget.openRoute('/admin/teams/${filtered[i].id}'),
+                  onEdit: _canEdit ? () => _editTeam(filtered[i]) : null,
+                ),
               ),
           ],
         ),
@@ -419,20 +427,23 @@ class _TypeChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final foreground = selected ? tokens.brandText : tokens.textSecondary;
+    final shape = RaqimRadii.squircle(
+      RaqimRadii.r1,
+      side: BorderSide(
+        color: selected ? tokens.brandBorder : tokens.borderStructural,
+      ),
+    );
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(tokens.radiusSmall),
+        customBorder: shape,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44, maxWidth: 220),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: selected ? tokens.brandTint : tokens.surfaceCard,
-            borderRadius: BorderRadius.circular(tokens.radiusSmall),
-            border: Border.all(
-              color: selected ? tokens.brandBorder : tokens.borderStructural,
-            ),
+            shape: shape,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -621,7 +632,7 @@ class TeacherTile extends StatelessWidget {
             backgroundColor: tokens.infoTint,
             child: Text(
               initial,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: tokens.accentMatn,
                 fontWeight: FontWeight.w800,
               ),

@@ -4,9 +4,12 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
+import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -17,6 +20,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
@@ -38,10 +42,10 @@ import 'package:raqim/features/whatsapp/presentation/sheets/student_phones_sheet
 /// the old bottom sheet is replaced by a normal page with an AppBar/back.
 ///
 /// Wears the admin detail frame (prototype `d2-course`/`d6-student`/`s3-user`
-/// language): deep-green cover 274 with the team name, type/teacher chips and
-/// the students metric, a floating back bar and the `clipboard` character
-/// (bob slow, xs), then the rounded sheet with the summary, teacher and
-/// members sections.
+/// language): deep-green cover 324 with the team name and one
+/// `teacher · N طالبًا` meta line, a floating back bar and the `clipboard`
+/// character (88 px, bob slow), then the rounded sheet with the summary,
+/// teacher and members sections.
 class AdminTeamScreen extends StatefulWidget {
   const AdminTeamScreen({
     super.key,
@@ -372,7 +376,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     }
   }
 
-  /// Shared detail frame: deep cover 274, floating back bar, `clipboard`
+  /// Shared detail frame: deep cover 324, floating back bar, `clipboard`
   /// character and the page slivers.
   Widget _frame({
     required BuildContext context,
@@ -383,7 +387,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     return RaqimCoverScaffold(
-      coverHeight: 274,
+      coverHeight: 324,
       backdrop: RaqimBackdropVariant.deep,
       showBack: true,
       title: title,
@@ -430,7 +434,6 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
         ],
         cover: _TeamCover(
           name: title,
-          typeName: typeName,
           teacherName: teacherName,
           studentsCount: team?.studentsCount ?? widget.initialStudentsCount,
         ),
@@ -466,22 +469,27 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                   icon: Icons.hub_outlined,
                 );
               }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _summaryCard(context, team),
-                  const SizedBox(height: 16),
-                  const SectionHeader(
-                    icon: Icons.school_outlined,
-                    title: 'معلم الحلقة',
-                  ),
-                  const SizedBox(height: 8),
-                  _teacherCard(context, team),
-                  if (_saving) ...[
-                    const SizedBox(height: 12),
-                    LinearProgressIndicator(color: tokens.brand),
+              return RaqimFadePop(
+                key: ValueKey(
+                  'team-summary-$_revision-${team.teacherName}-${team.studentsCount}',
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _summaryCard(context, team),
+                    const SizedBox(height: 16),
+                    const SectionHeader(
+                      icon: Icons.school_outlined,
+                      title: 'معلم الحلقة',
+                    ),
+                    const SizedBox(height: 8),
+                    _teacherCard(context, team),
+                    if (_saving) ...[
+                      const SizedBox(height: 12),
+                      LinearProgressIndicator(color: tokens.brand),
+                    ],
                   ],
-                ],
+                ),
               );
             },
           ),
@@ -507,7 +515,9 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
               _members = members;
               final visible = _visibleMembers;
               _syncVisible(visible);
-              return Column(
+              return RaqimFadePop(
+                key: ValueKey('team-members-$_revision-${members.length}'),
+                child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SectionHeader(
@@ -566,6 +576,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                     _selectionBar(context),
                   ],
                 ],
+                ),
               );
             },
           ),
@@ -729,9 +740,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
         return Container(
           decoration: ShapeDecoration(
             color: tokens.brandTint,
-            shape: const RoundedRectangleBorder(
-              borderRadius: BorderRadius.all(Radius.circular(14)),
-            ),
+            shape: RaqimRadii.squircle(RaqimRadii.r1),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
@@ -776,7 +785,10 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
                       fit: BoxFit.scaleDown,
                       child: Text(
                         all ? 'إلغاء' : 'تحديد الكل (${visible.length})',
-                        style: TextStyle(color: tokens.brandText),
+                        style: RaqimType.styleOf(
+                          RaqimType.buttonSm,
+                          color: tokens.brandText,
+                        ),
                       ),
                     ),
                   ),
@@ -850,7 +862,7 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
     required String confirmLabel,
   }) {
     final tokens = Theme.of(context).extension<AppTokens>()!;
-    return showDialog<bool>(
+    return showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
@@ -879,31 +891,33 @@ class _AdminTeamScreenState extends State<AdminTeamScreen> {
 }
 
 /// Cover content for the team detail page (prototype `d2-course`/`d6-student`
-/// detail language): team name, type + teacher chips and the students metric
-/// with the `clipboard` character (`.cv-char xs`, bob slow). Scrolls
-/// internally so 320 px + textScale 1.3 clips instead of overflowing.
+/// detail language): team name and one `teacher · N طالبًا` meta line with the
+/// `clipboard` character (88 px, bob slow). Scrolls internally so 320 px +
+/// textScale 1.3 clips instead of overflowing.
 class _TeamCover extends StatelessWidget {
   const _TeamCover({
     required this.name,
-    required this.typeName,
     required this.teacherName,
     required this.studentsCount,
   });
 
   final String name;
-  final String typeName;
   final String teacherName;
   final int? studentsCount;
+
+  static const double _charWidth = 88;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
     final displayName = name.trim().isEmpty ? 'حلقة بدون اسم' : name.trim();
-    final type = typeName.trim().isEmpty ? 'حلقة' : typeName.trim();
     final teacher = teacherName.trim().isEmpty
         ? 'بلا معلم'
         : teacherName.trim();
     final count = studentsCount;
+    final meta = count == null
+        ? teacher
+        : '$teacher · ${formatNumber(count)} طالبًا';
     return Stack(
       children: [
         Positioned.fill(
@@ -916,43 +930,24 @@ class _TeamCover extends StatelessWidget {
             ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  RaqimCoverTitle(text: displayName, maxLines: 2),
-                  RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.layers,
-                        label: type,
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.teacher,
-                        label: teacher,
-                      ),
-                    ],
-                  ),
-                  if (count != null)
-                    RaqimCoverMetrics(
-                      children: [
-                        Tooltip(
-                          message: 'عدد الطلاب',
-                          child: RaqimCoverMetric(
-                            value: formatNumber(count),
-                            label: 'طالبًا',
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(end: _charWidth),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    RaqimCoverTitle(text: displayName, maxLines: 2),
+                    RaqimCoverSub(text: meta, maxLines: 2),
+                  ],
+                ),
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.clipboard,
-          size: RaqimCoverCharSize.xs,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           slow: true,
           semanticLabel: 'شخصية رقيم',
@@ -972,7 +967,7 @@ class _BarSpinner extends StatelessWidget {
       0.0,
       1.0,
     );
-    final color = Color.lerp(Colors.white, AppColors.textPrimary, s)!;
+    final color = Color.lerp(RaqimSurface.green.on, AppColors.textPrimary, s)!;
     return Tooltip(
       message: 'طباعة الباركودات',
       child: SizedBox(

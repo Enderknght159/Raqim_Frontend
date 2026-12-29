@@ -213,7 +213,7 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
       );
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('حذف نوع الحلقة'),
@@ -517,7 +517,7 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
       decoration: ShapeDecoration(
         color: tokens.surfaceCard,
         shape: RaqimRadii.squircle(
-          RaqimRadii.md,
+          RaqimRadii.r2,
           side: BorderSide(
             color: _editingId == type.id
                 ? tokens.brandBorder

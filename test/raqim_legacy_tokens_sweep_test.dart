@@ -18,7 +18,6 @@ void main() {
     'lib/features/admin/presentation/widgets/course_editor_sheet.dart',
     'lib/features/admin/presentation/widgets/attendance_status_chip.dart',
     'lib/features/admin/presentation/sheets/session_record_edit_sheet.dart',
-    'lib/shared/role_switch_button.dart',
     'lib/shared/account_switcher.dart',
     'lib/shared/mode_switcher.dart',
     'lib/features/teacher/presentation/widgets/teacher_session_records_sheet.dart',

@@ -265,12 +265,12 @@ class _StudentFilterSheetState extends State<_StudentFilterSheet> {
                         Material(
                           color: AppColors.surfaceCard,
                           shape: RaqimRadii.squircle(
-                            RaqimRadii.md,
+                            RaqimRadii.r1,
                             side: const BorderSide(color: AppColors.line2),
                           ),
                           child: InkWell(
                             key: const Key('student-filter-advanced-toggle'),
-                            customBorder: RaqimRadii.squircle(RaqimRadii.md),
+                            customBorder: RaqimRadii.squircle(RaqimRadii.r1),
                             onTap: () => setState(() => _advanced = !_advanced),
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(minHeight: 48),

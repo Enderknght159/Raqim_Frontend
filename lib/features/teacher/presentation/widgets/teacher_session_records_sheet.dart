@@ -151,7 +151,7 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
           const SizedBox(height: 14),
           if (records.isEmpty)
             AppCard(
-              radius: 18,
+              radius: RaqimRadii.r5,
               color: AppColors.soft,
               borderColor: AppColors.borderStructural,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
@@ -163,7 +163,7 @@ class _TeacherSessionRecordsSheet extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: ShapeDecoration(
                       color: AppColors.greenTint,
-                      shape: RaqimRadii.squircle(RaqimRadii.md),
+                      shape: RaqimRadii.squircle(RaqimRadii.r4),
                     ),
                     child: const Icon(
                       Icons.playlist_add_check_circle_outlined,
@@ -298,7 +298,7 @@ class _RecordRow extends StatelessWidget {
     final (iconName, tileBg, tileFg) = _toneFor(record.kind);
     final pages = record.pages;
     return AppCard(
-      radius: 16,
+      radius: RaqimRadii.r5,
       color: AppColors.surfaceCard,
       borderColor: AppColors.borderStructural,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -310,7 +310,7 @@ class _RecordRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: tileBg,
-              shape: RaqimRadii.squircle(12),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: RaqimIcon(iconName, size: 18, color: tileFg),
           ),

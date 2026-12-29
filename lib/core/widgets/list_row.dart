@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../theme/raqim_radii.dart';
+import '../theme/raqim_shadows.dart';
 
-/// Flat list row on a paper squircle surface (radius 18) with a hairline
-/// border; [selected] rows switch to the green tint and brand outline.
+/// List row on a paper squircle surface ([RaqimRadii.r5] = 33.6) with a
+/// hairline border and the light identity shadow ([RaqimShadows.card]);
+/// [selected] rows switch to the green tint and brand outline. The shadow is
+/// painted by an outer [DecoratedBox] and the ink ripple by a transparent
+/// inner [Material] clipped to the same squircle, so neither is cut off.
 class ListRow extends StatelessWidget {
   const ListRow({
     super.key,
@@ -28,7 +32,7 @@ class ListRow extends StatelessWidget {
     final tokens = Theme.of(context).extension<AppTokens>()!;
     final textTheme = Theme.of(context).textTheme;
     final shape = RaqimRadii.squircle(
-      18,
+      RaqimRadii.r5,
       side: BorderSide(
         color: selected ? tokens.brandBorder : tokens.borderStructural,
       ),
@@ -60,15 +64,23 @@ class ListRow extends StatelessWidget {
         if (trailing != null) ...[const SizedBox(width: 12), trailing!],
       ],
     );
-    return Material(
-      color: selected ? tokens.brandTint : tokens.surfaceCard,
-      shape: shape,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: shape,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: content,
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: selected ? tokens.brandTint : tokens.surfaceCard,
+        shape: shape,
+        shadows: RaqimShadows.card,
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: shape,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            child: content,
+          ),
         ),
       ),
     );

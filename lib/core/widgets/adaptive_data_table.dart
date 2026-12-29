@@ -53,8 +53,9 @@ class AdaptiveDataTable extends StatelessWidget {
   }
 }
 
-/// Standard Raqim data table: flat, RTL-friendly, with optional horizontal
-/// scrolling for genuinely dense admin tables.
+/// Standard Raqim data table: flat paper surface (identity squircle radius
+/// [RaqimRadii.r5] = 33.6, hairline border, no shadow), RTL-friendly, with
+/// optional horizontal scrolling for genuinely dense admin tables.
 class AppDataTable extends StatelessWidget {
   const AppDataTable({
     super.key,
@@ -126,7 +127,7 @@ class AppDataTable extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.paper,
         shape: RaqimRadii.squircle(
-          20,
+          RaqimRadii.r5,
           side: BorderSide(color: AppColors.borderStructural),
         ),
       ),

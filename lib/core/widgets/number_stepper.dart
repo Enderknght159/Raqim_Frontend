@@ -293,7 +293,10 @@ class _NumericFieldState extends State<_NumericField> {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(RaqimRadii.xs);
+    // Documented exception: InputDecoration needs an InputBorder, so the mini
+    // numeric field uses identity mini-field radius r2 (22.4) with classic
+    // rounded corners.
+    final radius = BorderRadius.circular(RaqimRadii.r2);
     final style = RaqimType.styleOf(RaqimType.stat, color: widget.color);
     final width = _fieldWidth(context, style);
     return Semantics(
@@ -369,8 +372,8 @@ class _StepButton extends StatelessWidget {
       style: IconButton.styleFrom(
         backgroundColor: enabled ? AppColors.paper : AppColors.soft,
         minimumSize: const Size(44, 44),
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(RaqimRadii.sm),
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r2,
           side: const BorderSide(color: AppColors.line2, width: 1.5),
         ),
       ),

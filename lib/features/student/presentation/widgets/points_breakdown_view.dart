@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
+import '../../../../core/widgets/raqim_count_up.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_page.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -59,138 +62,161 @@ class PointsBreakdownView extends StatelessWidget {
     final preview = transactions.take(_previewTransactions).toList();
 
     final children = <Widget>[
-          _hero(b),
-          const SizedBox(height: 16),
-          const SectionHeader(
-            icon: Icons.insights_outlined,
-            title: 'تفصيل النقاط',
-          ),
-          const SizedBox(height: 8),
-          GridView(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: expanded ? 4 : 3,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              mainAxisExtent: 124,
+      RaqimReveal(index: 0, child: _hero(b)),
+      const SizedBox(height: 16),
+      const SectionHeader(icon: Icons.insights_outlined, title: 'تفصيل النقاط'),
+      const SizedBox(height: 8),
+      GridView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: expanded ? 4 : 3,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          mainAxisExtent: 124,
+        ),
+        children: [
+          RaqimReveal(
+            index: 1,
+            child: _PointTile(
+              icon: Icons.schedule,
+              background: AppColors.tealTint,
+              foreground: AppColors.teal,
+              positiveColor: AppColors.greenDeep,
+              label: 'الحضور',
+              value: b.attendance,
             ),
-            children: [
-              _PointTile(
-                icon: Icons.schedule,
-                background: AppColors.tealTint,
-                foreground: AppColors.teal,
-                positiveColor: AppColors.greenDeep,
-                label: 'الحضور',
-                value: b.attendance,
-              ),
-              _PointTile(
-                icon: Icons.menu_book,
-                background: AppColors.greenTint,
-                foreground: AppColors.greenDeep,
-                positiveColor: AppColors.greenDeep,
-                label: 'القرآن الكريم',
-                value: b.memorization,
-              ),
-              _PointTile(
-                icon: Icons.school_outlined,
-                background: AppColors.amberTint,
-                foreground: AppColors.rewardText,
-                positiveColor: AppColors.rewardText,
-                label: 'شهادات القرآن',
-                value: b.certificates,
-              ),
-              _PointTile(
-                icon: Icons.assignment_turned_in_outlined,
-                background: AppColors.tealTint,
-                foreground: AppColors.teal,
-                positiveColor: AppColors.greenDeep,
-                label: 'الاختبارات العلمية',
-                value: b.exams,
-              ),
-              _PointTile(
-                icon: Icons.format_quote_outlined,
-                background: AppColors.soft,
-                foreground: AppColors.textSecondary,
-                positiveColor: AppColors.greenDeep,
-                label: 'المتون',
-                value: b.matn,
-              ),
-              _PointTile(
-                icon: rewardStyle.icon,
-                background: AppColors.greenTint,
-                foreground: AppColors.greenDeep,
-                positiveColor: AppColors.greenDeep,
-                label: 'المكافآت',
-                // دخل/صرف يُجمع هنا (لا يظهر بندًا منفصلًا).
-                value: b.reward + b.incomeExpense,
-              ),
-              _PointTile(
-                icon: penaltyStyle.icon,
-                background: AppColors.dangerTint,
-                foreground: AppColors.danger,
-                positiveColor: AppColors.greenDeep,
-                label: 'العقوبات',
-                value: -b.penalty,
-              ),
-              _PointTile(
-                icon: purchaseStyle.icon,
-                background: AppColors.dangerTint,
-                foreground: AppColors.danger,
-                positiveColor: AppColors.greenDeep,
-                label: 'الشراء',
-                // دخل/صرف يُجمع هنا أيضًا (لا يظهر بندًا منفصلًا).
-                value: -(b.purchase + b.incomeExpense),
-              ),
-              _PointTile(
-                icon: collectionStyle.icon,
-                background: AppColors.amberTint,
-                foreground: AppColors.rewardText,
-                positiveColor: AppColors.rewardText,
-                label: 'التحصيل',
-                value: b.collection,
-              ),
-            ],
           ),
-          const SizedBox(height: 16),
-          SectionHeader(
-            icon: Icons.receipt_long_outlined,
-            title: 'المعاملات',
-            trailing: transactions.length > _previewTransactions
-                ? TextButton(
-                    onPressed: () =>
-                        _showAllTransactions(context, transactions),
-                    child: const Text('عرض الكل'),
-                  )
-                : null,
+          RaqimReveal(
+            index: 2,
+            child: _PointTile(
+              icon: Icons.menu_book,
+              background: AppColors.greenTint,
+              foreground: AppColors.greenDeep,
+              positiveColor: AppColors.greenDeep,
+              label: 'القرآن الكريم',
+              value: b.memorization,
+            ),
           ),
-          const SizedBox(height: 4),
-          if (preview.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'لا توجد معاملات',
-                style: RaqimType.styleOf(
-                  RaqimType.bodySm,
-                  color: AppColors.textSecondary,
+          RaqimReveal(
+            index: 3,
+            child: _PointTile(
+              icon: Icons.school_outlined,
+              background: AppColors.amberTint,
+              foreground: AppColors.rewardText,
+              positiveColor: AppColors.rewardText,
+              label: 'شهادات القرآن',
+              value: b.certificates,
+            ),
+          ),
+          RaqimReveal(
+            index: 4,
+            child: _PointTile(
+              icon: Icons.assignment_turned_in_outlined,
+              background: AppColors.tealTint,
+              foreground: AppColors.teal,
+              positiveColor: AppColors.greenDeep,
+              label: 'الاختبارات العلمية',
+              value: b.exams,
+            ),
+          ),
+          RaqimReveal(
+            index: 5,
+            child: _PointTile(
+              icon: Icons.format_quote_outlined,
+              background: AppColors.soft,
+              foreground: AppColors.textSecondary,
+              positiveColor: AppColors.greenDeep,
+              label: 'المتون',
+              value: b.matn,
+            ),
+          ),
+          RaqimReveal(
+            index: 6,
+            child: _PointTile(
+              icon: rewardStyle.icon,
+              background: AppColors.greenTint,
+              foreground: AppColors.greenDeep,
+              positiveColor: AppColors.greenDeep,
+              label: 'المكافآت',
+              // دخل/صرف يُجمع هنا (لا يظهر بندًا منفصلًا).
+              value: b.reward + b.incomeExpense,
+            ),
+          ),
+          RaqimReveal(
+            index: 7,
+            child: _PointTile(
+              icon: penaltyStyle.icon,
+              background: AppColors.dangerTint,
+              foreground: AppColors.danger,
+              positiveColor: AppColors.greenDeep,
+              label: 'العقوبات',
+              value: -b.penalty,
+            ),
+          ),
+          RaqimReveal(
+            index: 8,
+            child: _PointTile(
+              icon: purchaseStyle.icon,
+              background: AppColors.dangerTint,
+              foreground: AppColors.danger,
+              positiveColor: AppColors.greenDeep,
+              label: 'الشراء',
+              // دخل/صرف يُجمع هنا أيضًا (لا يظهر بندًا منفصلًا).
+              value: -(b.purchase + b.incomeExpense),
+            ),
+          ),
+          RaqimReveal(
+            index: 9,
+            child: _PointTile(
+              icon: collectionStyle.icon,
+              background: AppColors.amberTint,
+              foreground: AppColors.rewardText,
+              positiveColor: AppColors.rewardText,
+              label: 'التحصيل',
+              value: b.collection,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 16),
+      SectionHeader(
+        icon: Icons.receipt_long_outlined,
+        title: 'المعاملات',
+        trailing: transactions.length > _previewTransactions
+            ? TextButton(
+                onPressed: () => _showAllTransactions(context, transactions),
+                child: const Text('عرض الكل'),
+              )
+            : null,
+      ),
+      const SizedBox(height: 4),
+      if (preview.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            'لا توجد معاملات',
+            style: RaqimType.styleOf(
+              RaqimType.bodySm,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        )
+      else
+        Column(
+          children: [
+            for (var i = 0; i < preview.length; i++) ...[
+              if (i > 0)
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.borderStructural,
                 ),
-              ),
-            )
-          else
-            Column(
-              children: [
-                for (var i = 0; i < preview.length; i++) ...[
-                  if (i > 0)
-                    const Divider(
-                      height: 1,
-                      thickness: 1,
-                      color: AppColors.borderStructural,
-                    ),
-                  _transactionRow(context, preview[i]),
-                ],
-              ],
-            ),
+              _transactionRow(context, preview[i]),
+            ],
+          ],
+        ),
       const SizedBox(height: 24),
     ];
     return children;
@@ -202,9 +228,10 @@ class PointsBreakdownView extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.surfaceCard,
         shape: RaqimRadii.squircle(
-          RaqimRadii.lg,
+          RaqimRadii.r5,
           side: const BorderSide(color: AppColors.borderStructural),
         ),
+        shadows: RaqimShadows.card,
       ),
       child: Row(
         children: [
@@ -259,10 +286,9 @@ class PointsBreakdownView extends StatelessWidget {
         const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(
-            '$value',
-            maxLines: 1,
-            textDirection: TextDirection.ltr,
+          child: RaqimCountUp(
+            value: value,
+            countOnce: true,
             style: RaqimType.styleOf(RaqimType.stat, color: color),
           ),
         ),
@@ -303,7 +329,7 @@ class PointsBreakdownView extends StatelessWidget {
             height: 40,
             decoration: ShapeDecoration(
               color: tileColor,
-              shape: RaqimRadii.squircle(RaqimRadii.sm),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
             child: Icon(style.icon, size: 20, color: hueColor),
           ),
@@ -449,9 +475,10 @@ class _PointTile extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.surfaceCard,
         shape: RaqimRadii.squircle(
-          RaqimRadii.lg,
+          RaqimRadii.r4,
           side: const BorderSide(color: AppColors.borderStructural),
         ),
+        shadows: RaqimShadows.card,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Center(
@@ -467,7 +494,7 @@ class _PointTile extends StatelessWidget {
                     height: 40,
                     decoration: ShapeDecoration(
                       color: background,
-                      shape: RaqimRadii.squircle(RaqimRadii.sm),
+                      shape: RaqimRadii.squircle(RaqimRadii.r1),
                     ),
                     child: Icon(icon, size: 20, color: foreground),
                   ),
@@ -499,7 +526,6 @@ class _PointTile extends StatelessWidget {
   }
 }
 
-
 /// Sliver form of [PointsBreakdownView] for the cover scaffold sheet:
 /// sections are inflated lazily by [SliverList] (exactly like the former
 /// full-page ListView) and the sheet supplies the 16 px gutter.
@@ -510,7 +536,9 @@ class PointsBreakdownSliver extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final children = PointsBreakdownView(bundle: bundle)._buildChildren(context);
+    final children = PointsBreakdownView(
+      bundle: bundle,
+    )._buildChildren(context);
     return SliverList(delegate: SliverChildListDelegate(children));
   }
 }

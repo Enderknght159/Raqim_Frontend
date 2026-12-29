@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -15,8 +16,10 @@ import '../../../../core/widgets/icon_tile.dart';
 import '../../../../core/widgets/info_banner.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
+import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../auth/domain/models/app_role.dart';
@@ -25,10 +28,8 @@ import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../auth/presentation/cubits/auth_state.dart';
 import '../../../../shared/account_details_card.dart';
 import '../../../../shared/account_switcher.dart';
+import '../../../../shared/mode_switcher.dart';
 import '../admin_navigation.dart';
-
-/// Prototype `--green-l` (#E1F5ED): cover avatar fill for non-admin accounts.
-const Color _kCoverGreenLight = Color(0xFFE1F5ED);
 
 /// E18 (prototype `s10-account`) — Admin "حسابي": deep cover (240) with the
 /// staff identity (avatar, name, username + role chips), then the sheet:
@@ -81,14 +82,12 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
     final compact = ResponsiveScope.of(context).isCompact;
 
     return RaqimCoverScaffold(
-      coverHeight: 240,
+      coverHeight: 284,
       backdrop: RaqimBackdropVariant.deep,
       title: 'حسابي',
-      subtitle: [
-        badges.join(' + '),
-        if (mosqueName.isNotEmpty) mosqueName,
-      ].join(' · '),
+      subtitle: mosqueName.isEmpty ? null : mosqueName,
       actions: [
+        const ModeSwitcher(),
         RaqimBarButton(
           iconName: RaqimIcons.bell,
           dot: true,
@@ -100,7 +99,6 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
         letter: initial,
         name: name,
         username: username,
-        badges: badges,
         isAdmin: isGeneralSupervisor,
       ),
       onRefresh: _refresh,
@@ -133,6 +131,8 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
     if (profile == null) return [roleName];
     if (profile.hasNoAccess) return const ['بدون صلاحيات'];
     if (profile.isAdmin) {
+      // The general supervisor carries the supervisor role too, matching the
+      // prototype's «مشرف عام · مشرف» pair.
       return [profile.role.arabicName, AppRole.supervisor.arabicName];
     }
     return [profile.role.arabicName];
@@ -156,99 +156,127 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
             key: ValueKey('no-access-${profile!.id}'),
             iconName: RaqimIcons.lock,
             color: AppColors.teal,
+            margin: EdgeInsets.zero,
             message:
                 'لا توجد صلاحيات مرتبطة بحسابك حاليًا. '
                 'يمكنك تعديل ملفك الشخصي أو تسجيل الخروج.',
           ),
           const SizedBox(height: 10),
         ],
-        AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 2),
-          borderColor: AppColors.line2,
-          child: Column(
-            children: [
-              _MetaRow(
-                iconName: RaqimIcons.mosque,
-                label: 'المسجد',
-                value: mosque.isEmpty ? dash : mosque,
-              ),
-              const _MetaDivider(),
-              _MetaRow(
-                iconName: RaqimIcons.idCard,
-                label: 'رمز المسجد',
-                value: mosqueCode.isEmpty ? dash : mosqueCode,
-                ltr: true,
-              ),
-              const _MetaDivider(),
-              _MetaRow(
-                iconName: RaqimIcons.shieldCheck,
-                label: 'الأدوار',
-                value: badges.join(' · '),
-              ),
-              const _MetaDivider(),
-              _MetaRow(
-                iconName: RaqimIcons.user,
-                label: 'اسم المستخدم',
-                value: username.isEmpty ? dash : username,
-                ltr: true,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        const SectionHeader(
-          iconName: RaqimIcons.idCard,
-          color: AppColors.teal,
-          title: 'بيانات الحساب',
-        ),
-        const SizedBox(height: 8),
-        AccountDetailsCard(showPhone: isGeneralSupervisor),
-        const SizedBox(height: 16),
-        const SectionHeader(
-          iconName: RaqimIcons.shield,
-          color: AppColors.teal,
-          title: 'الأمان والحساب',
-        ),
-        const SizedBox(height: 8),
-        AppCard(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-          borderColor: AppColors.line2,
-          child: Column(
-            children: [
-              if (isGeneralSupervisor) ...[
-                _AccountLinkRow(
-                  iconName: RaqimIcons.lock,
-                  title: 'تغيير كلمة المرور',
-                  onTap: () => _changePassword(context),
+        RaqimReveal(
+          index: 0,
+          child: AppCard(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 2),
+            borderColor: AppColors.line2,
+            child: Column(
+              children: [
+                _MetaRow(
+                  iconName: RaqimIcons.mosque,
+                  label: 'المسجد',
+                  value: mosque.isEmpty ? dash : mosque,
                 ),
                 const _MetaDivider(),
+                _MetaRow(
+                  iconName: RaqimIcons.idCard,
+                  label: 'رمز المسجد',
+                  value: mosqueCode.isEmpty ? dash : mosqueCode,
+                  ltr: true,
+                ),
+                const _MetaDivider(),
+                _MetaRow(
+                  iconName: RaqimIcons.shieldCheck,
+                  label: 'الأدوار',
+                  value: badges.join(' · '),
+                ),
+                const _MetaDivider(),
+                _MetaRow(
+                  iconName: RaqimIcons.user,
+                  label: 'اسم المستخدم',
+                  value: username.isEmpty ? dash : username,
+                  ltr: true,
+                ),
               ],
-              _AccountLinkRow(
-                iconName: RaqimIcons.switchIcon,
-                title: 'تبديل الحساب',
-                subtitle:
-                    'الحسابات محفوظة على الجهاز مع كاش وقاعدة معزولة لكل حساب',
-                onTap: () => _switchAccount(context),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        RaqimReveal(
+          index: 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(
+                iconName: RaqimIcons.idCard,
+                color: AppColors.teal,
+                title: 'بيانات الحساب',
               ),
-              const _MetaDivider(),
-              _AccountLinkRow(
-                iconName: RaqimIcons.bell,
-                title: 'الإشعارات الإدارية',
-                subtitle: 'آخر الكتابات مع إمكانية التراجع',
-                onTap: () => context.push('/admin/notifications'),
+              const SizedBox(height: 8),
+              AccountDetailsCard(showPhone: isGeneralSupervisor),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        RaqimReveal(
+          index: 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SectionHeader(
+                iconName: RaqimIcons.shield,
+                color: AppColors.teal,
+                title: 'الأمان والحساب',
+              ),
+              const SizedBox(height: 8),
+              AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                borderColor: AppColors.line2,
+                child: Column(
+                  children: [
+                    if (isGeneralSupervisor) ...[
+                      _AccountLinkRow(
+                        iconName: RaqimIcons.lock,
+                        title: 'تغيير كلمة المرور',
+                        onTap: () => _changePassword(context),
+                      ),
+                      const _MetaDivider(),
+                    ],
+                    _AccountLinkRow(
+                      iconName: RaqimIcons.switchIcon,
+                      title: 'تبديل الحساب',
+                      subtitle:
+                          'الحسابات محفوظة على الجهاز مع كاش وقاعدة معزولة لكل حساب',
+                      onTap: () => _switchAccount(context),
+                    ),
+                    const _MetaDivider(),
+                    _AccountLinkRow(
+                      iconName: RaqimIcons.bell,
+                      title: 'الإشعارات الإدارية',
+                      subtitle: 'آخر الكتابات مع إمكانية التراجع',
+                      onTap: () => context.push('/admin/notifications'),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
-        AppButton(
-          label: 'خروج',
-          variant: AppButtonVariant.dangerOutline,
-          iconName: RaqimIcons.logout,
-          onPressed: () => _confirmLogout(context),
+        RaqimReveal(
+          index: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppButton(
+                label: 'خروج',
+                variant: AppButtonVariant.dangerOutline,
+                iconName: RaqimIcons.logout,
+                onPressed: () => _confirmLogout(context),
+              ),
+              const SizedBox(height: 8),
+              const _PermissionsNote(),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        const _PermissionsNote(),
         const SizedBox(height: 8),
       ],
     );
@@ -256,7 +284,7 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
 
   /// Confirms before ending the session (admin side).
   Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تسجيل الخروج'),
@@ -387,6 +415,9 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
                           );
                           if (!context.mounted) return;
                           Navigator.of(context).pop();
+                          if (mounted) {
+                            RaqimConfetti.show(this.context, y: 0.5);
+                          }
                           _notice(context, 'تم تغيير كلمة المرور');
                         } catch (e) {
                           if (!context.mounted) return;
@@ -406,32 +437,29 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
 }
 
 /// Cover content for `s10-account`: 68 px avatar (sun/ink for the general
-/// supervisor, green-l/green-d otherwise), name, LTR username and role chips
-/// (first chip is the amber/sun one). No character on this screen.
+/// supervisor, green-l/green-d otherwise), name (h2) and the LTR username as
+/// the single meta line. No character on this screen.
 ///
 /// The content sits in a non-scrollable [SingleChildScrollView] so tall text
-/// scales at 320 px clip instead of overflowing the 240 px cover.
+/// scales at 320 px clip instead of overflowing the 284 px cover.
 class _AccountCover extends StatelessWidget {
   const _AccountCover({
     required this.letter,
     required this.name,
     required this.username,
-    required this.badges,
     required this.isAdmin,
   });
 
   final String letter;
   final String name;
   final String username;
-  final List<String> badges;
   final bool isAdmin;
 
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final avatarBg = isAdmin ? AppColors.sun : _kCoverGreenLight;
+    final avatarBg = isAdmin ? AppColors.sun : AppColors.greenLight;
     final avatarFg = isAdmin ? AppColors.textPrimary : AppColors.greenDeep;
-    final subColor = Colors.white.withValues(alpha: 0.88);
     return Padding(
       padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
       child: SingleChildScrollView(
@@ -447,7 +475,7 @@ class _AccountCover extends StatelessWidget {
                 color: avatarBg,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.5),
+                  color: RaqimSurface.greenDeep.on,
                   width: 3,
                 ),
               ),
@@ -470,34 +498,8 @@ class _AccountCover extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   RaqimCoverTitle(text: name, maxLines: 2),
-                  if (username.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      username,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: RaqimType.styleOf(
-                        RaqimType.bodySm,
-                        color: subColor,
-                      ).copyWith(fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                  if (badges.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (var i = 0; i < badges.length; i++)
-                            if (i == 0)
-                              RaqimCoverBadge(label: badges[i], amber: true)
-                            else
-                              RaqimCoverChip(label: badges[i]),
-                        ],
-                      ),
-                    ),
+                  if (username.isNotEmpty)
+                    RaqimCoverSub(text: username, ltr: true, maxLines: 1),
                 ],
               ),
             ),
@@ -537,7 +539,7 @@ class _MetaRow extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: ShapeDecoration(
                   color: AppColors.soft,
-                  shape: RaqimRadii.squircle(12),
+                  shape: RaqimRadii.squircle(RaqimRadii.r1),
                 ),
                 child: RaqimIcon(iconName, size: 16, color: AppColors.teal),
               ),
@@ -612,7 +614,7 @@ class _AccountLinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: InkWell(
         onTap: onTap,
         child: Padding(

@@ -5,9 +5,6 @@ import '../../../core/icons/raqim_icons.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/raqim_contrast.dart';
-import '../../../core/theme/raqim_motion.dart';
-import '../../../core/theme/raqim_radii.dart';
 import '../../../core/theme/raqim_type.dart';
 import '../../../core/widgets/app_loading.dart';
 import '../../../core/widgets/connectivity_banner.dart';
@@ -15,7 +12,7 @@ import '../../../core/widgets/icon_tile.dart';
 import '../../../core/widgets/raqim_backdrop.dart';
 import '../../../core/widgets/raqim_cover.dart';
 import '../../../core/widgets/raqim_cover_scaffold.dart';
-import '../../../core/widgets/raqim_icon.dart';
+import '../../../core/widgets/raqim_tabs.dart';
 import '../../../shared/permissions.dart';
 import '../data/excel_api_repository.dart';
 import '../data/excel_file_io.dart';
@@ -29,7 +26,7 @@ import 'widgets/excel_import_tab.dart';
 
 /// «مركز الاستيراد والتصدير» — route `/admin/excel` (prototype `s4-excel`).
 ///
-/// Deep-green cover (274) with the flat sheet holding the Export / Import
+/// Deep-green cover (324) with the flat sheet holding the Export / Import
 /// tabs. Export = scope/entity/filters → create → poll → download + history;
 /// import = wizard + history with undo. Tests inject [repository] / [saver] /
 /// [picker].
@@ -56,7 +53,7 @@ class ExcelCenterScreen extends StatefulWidget {
 }
 
 class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
-  static const double _coverHeight = 274;
+  static const double _coverHeight = 324;
 
   late int _tab = widget.initialTab == 1 ? 1 : 0;
   ExcelRepository? _defaultRepository;
@@ -138,10 +135,7 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
       cover: _ExcelCover(allowed: allowed),
       slivers: <Widget>[
         const SliverToBoxAdapter(child: ConnectivityBanner()),
-        if (!allowed)
-          _guardSliver(context)
-        else
-          ..._contentSlivers(context),
+        if (!allowed) _guardSliver(context) else ..._contentSlivers(context),
       ],
     );
   }
@@ -187,9 +181,25 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
   List<Widget> _contentSlivers(BuildContext context) {
     return [
       SliverToBoxAdapter(
-        child: _TabSwitcher(
-          tab: _tab,
-          onChanged: (value) => setState(() => _tab = value),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 12),
+          child: RaqimSlidingTabs(
+            semanticsLabel: 'أقسام الاستيراد والتصدير',
+            selectedIndex: _tab,
+            onChanged: (value) => setState(() => _tab = value),
+            tabs: const [
+              RaqimTabSpec(
+                key: ValueKey('excel-tab-export'),
+                label: 'تصدير',
+                iconName: RaqimIcons.download,
+              ),
+              RaqimTabSpec(
+                key: ValueKey('excel-tab-import'),
+                label: 'استيراد',
+                iconName: RaqimIcons.upload,
+              ),
+            ],
+          ),
         ),
       ),
       ..._bodySlivers(context),
@@ -251,6 +261,7 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
           entities: entities,
           pollInterval: widget.pollInterval,
           pollTimeout: widget.pollTimeout,
+          entranceKey: ValueKey('excel-export-body-$_tab'),
         ),
       ),
       SliverVisibility(
@@ -262,6 +273,7 @@ class _ExcelCenterScreenState extends State<ExcelCenterScreen> {
           saver: _saver,
           picker: _picker,
           entities: entities,
+          entranceKey: ValueKey('excel-import-body-$_tab'),
         ),
       ),
     ];
@@ -286,149 +298,14 @@ class _ExcelCover extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: allowed
-              ? const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.table,
-                    label: 'xlsx · عربي · بلا فقدان بيانات',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(text: 'الاستيراد والتصدير', large: true),
-                  RaqimCoverSub(
-                    text:
-                        'صدّر أي كيان أو نسخة شاملة، واستورد بمعالج يتحقق من كل صف قبل الالتزام.',
-                  ),
-                  RaqimCoverChips(
-                    children: [
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.fileOut,
-                        label: 'تصدير كيان/شامل',
-                      ),
-                      RaqimCoverChip(
-                        iconName: RaqimIcons.fileIn,
-                        label: 'استيراد 5 خطوات',
-                      ),
-                    ],
-                  ),
-                ]
-              : const [
-                  RaqimCoverBadge(
-                    iconName: RaqimIcons.lock,
-                    label: 'صلاحية مطلوبة',
-                  ),
-                  SizedBox(height: 8),
-                  RaqimCoverTitle(text: 'الاستيراد والتصدير', large: true),
-                  RaqimCoverSub(
-                    text:
-                        'تتطلب هذه الأداة صفة المدير أو الصلاحية الخاصة excelImportExport.',
-                  ),
-                ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Prototype `.tabs-slide.sheet-tabs`: soft pill track, CTA indicator.
-class _TabSwitcher extends StatelessWidget {
-  const _TabSwitcher({required this.tab, required this.onChanged});
-
-  final int tab;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: ShapeDecoration(
-          color: AppColors.soft,
-          shape: RaqimRadii.squircle(25.2),
-        ),
-        child: Row(
           children: [
-            Expanded(
-              child: _TabButton(
-                key: const ValueKey('excel-tab-export'),
-                iconName: RaqimIcons.download,
-                label: 'تصدير',
-                selected: tab == 0,
-                onTap: () => onChanged(0),
-              ),
-            ),
-            const SizedBox(width: 2),
-            Expanded(
-              child: _TabButton(
-                key: const ValueKey('excel-tab-import'),
-                iconName: RaqimIcons.upload,
-                label: 'استيراد',
-                selected: tab == 1,
-                onTap: () => onChanged(1),
-              ),
+            const RaqimCoverTitle(text: 'الاستيراد والتصدير', large: true),
+            RaqimCoverSub(
+              text: allowed
+                  ? 'xlsx · عربي · بلا فقدان بيانات'
+                  : 'للمدير أو صلاحية excelImportExport',
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TabButton extends StatelessWidget {
-  const _TabButton({
-    super.key,
-    required this.iconName,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String iconName;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? RaqimSurface.cta.on : AppColors.textSecondary;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: RaqimMotion.duration(
-            context,
-            const Duration(milliseconds: 250),
-          ),
-          curve: Curves.ease,
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-          decoration: ShapeDecoration(
-            color: selected ? RaqimSurface.cta.fill : AppColors.soft,
-            shape: RaqimRadii.squircle(21),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              RaqimIcon(iconName, size: 15, color: fg),
-              const SizedBox(width: 5),
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: RaqimType.styleOf(
-                      RaqimType.bodySm,
-                      color: fg,
-                    ).copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

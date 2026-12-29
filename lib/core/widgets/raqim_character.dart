@@ -35,6 +35,17 @@ enum RaqimPose {
   final String assetName;
 }
 
+/// Default tap phrases of the prototype `TJM.charPop` (`data-say`), in order.
+///
+/// Pass `say: kRaqimCharPhrases` to [RaqimCharacter] (or
+/// `RaqimCoverCharacter`) to make the character tappable with this rotation.
+const List<String> kRaqimCharPhrases = <String>[
+  'بالتوفيق!',
+  'أحسنت!',
+  'استمر، أنت رائع',
+  'رقيم معك دائمًا',
+];
+
 /// Idle loop for [RaqimCharacter] (the prototype `.pa-char` classes).
 ///
 /// - [none] — still image;
@@ -52,10 +63,14 @@ enum RaqimCharacterMotion { none, sway, float, bob }
 ///
 /// With the default [motion] (`none`), an empty [say] and `hopOnAppear: false`
 /// the bare SVG is rendered. [motion] adds the prototype idle loop;
-/// [say] and/or [onTap] make the character tappable — a spring hop and, for
-/// [say], a speech bubble showing the phrases in turn. [hopOnAppear] plays the
-/// same spring hop once on first mount. Loops and effects are skipped when
-/// [RaqimMotion.reduced] is true.
+/// [say] and/or [onTap] make the character tappable — an 820 ms spring hop
+/// ([RaqimMotion.hop]) and, for [say], a speech bubble showing the phrases in
+/// turn (e.g. `say: kRaqimCharPhrases`; pop [RaqimMotion.charPop], holds
+/// [RaqimMotion.sheetDragClose], then hides). [hopOnAppear] plays the same
+/// spring hop once on first mount. Loops and effects are skipped when
+/// [RaqimMotion.reduced] is true, and idle loops also require
+/// [RaqimMotion.ambient] (off under `flutter test` unless opted in via
+/// [RaqimMotion.debugAmbientInTests] or [debugAmbientLoopsInTests]).
 class RaqimCharacter extends StatefulWidget {
   const RaqimCharacter({
     super.key,
@@ -115,11 +130,13 @@ class _RaqimCharacterState extends State<RaqimCharacter>
   static const Duration _swayHalf = Duration(milliseconds: 3250);
   static const Duration _swaySlowHalf = Duration(milliseconds: 4000);
 
-  static const Duration _hopDuration = Duration(milliseconds: 820);
-  static const Duration _bubbleIn = Duration(milliseconds: 420);
+  static const Duration _hopDuration = RaqimMotion.hop;
+  static const Duration _bubbleIn = RaqimMotion.charPop;
+
+  /// Opacity finishes at 180 ms of the [RaqimMotion.charPop] (450 ms) pop.
   static const Duration _bubbleOpacity = Duration(milliseconds: 180);
-  static const Duration _bubbleOut = Duration(milliseconds: 300);
-  static const Duration _bubbleHold = Duration(milliseconds: 1500);
+  static const Duration _bubbleOut = RaqimMotion.backdropIn;
+  static const Duration _bubbleHold = RaqimMotion.sheetDragClose;
 
   AnimationController? _float;
   AnimationController? _sway;
@@ -160,14 +177,16 @@ class _RaqimCharacterState extends State<RaqimCharacter>
   void _sync() {
     _reduced = RaqimMotion.reduced(context);
     final motion = widget.motion;
-    // Infinite ambient loops are skipped under the widget-test binding (unless
-    // explicitly opted in) so `pumpAndSettle` never times out on a screen that
-    // embeds a bobbing cover character. One-shot tap effects still run.
+    // Infinite ambient loops are gated by [RaqimMotion.ambient] (off under
+    // `flutter test` unless `RaqimMotion.debugAmbientInTests` is set, and
+    // always off under reduced motion) so `pumpAndSettle` never times out on a
+    // screen that embeds a bobbing cover character. The legacy
+    // [RaqimCharacter.debugAmbientLoopsInTests] opt-in keeps working too.
+    // One-shot tap effects still run whenever motion is not reduced.
     final ambient =
-        !WidgetsBinding.instance.runtimeType.toString().contains(
-          'TestWidgetsFlutterBinding',
-        ) ||
-        RaqimCharacter.debugAmbientLoopsInTests;
+        !_reduced &&
+        (RaqimMotion.ambient(context) ||
+            RaqimCharacter.debugAmbientLoopsInTests);
 
     final wantFloat =
         !_reduced &&

@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_motion.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
@@ -19,12 +21,15 @@ import '../../../../core/widgets/raqim_grow.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_logo.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_scan_line.dart';
+import '../../../../core/widgets/raqim_tabs.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
+import 'kiosk_palette.dart';
 
 /// E16 — Sync + kiosk (prototype `s7-sync` + `s8-kiosk`).
 ///
-/// `s7-sync`: deep-green cover (coverH 242, no character), offline/online
+/// `s7-sync`: deep-green cover (coverH 286, no character), offline/online
 /// status card, local change queue (accepted · pending · rejected with a
 /// reason), «زامن الآن» with growth bar, and the kiosk setup card
 /// (attendance / points).
@@ -130,7 +135,7 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
       );
     }
     return RaqimCoverScaffold(
-      coverHeight: 242,
+      coverHeight: 286,
       backdrop: RaqimBackdropVariant.deep,
       title: 'المزامنة والكشك',
       subtitle: 'العمل دون اتصال + القفل على شاشة واحدة',
@@ -167,8 +172,8 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
         child: RaqimReveal(
           index: 0,
           child: _PaCard(
-            color: _online ? _greenL : AppColors.amberTint,
-            borderColor: Colors.transparent,
+            color: _online ? AppColors.greenTint : AppColors.amberTint,
+            borderless: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -182,10 +187,10 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
                           ? AppColors.brand
                           : AppColors.amberTint,
                       foreground: _online
-                          ? Colors.white
+                          ? RaqimSurface.green.on
                           : AppColors.rewardText,
                       size: 44,
-                      radius: 16,
+                      radius: RaqimRadii.r1,
                       iconSize: 22,
                     ),
                     const SizedBox(width: 10),
@@ -211,7 +216,7 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: RaqimType.styleOf(
                               RaqimType.caption,
-                              color: AppColors.textMuted,
+                              color: AppColors.textSecondary,
                             ).copyWith(
                               fontWeight: FontWeight.w600,
                               height: 1.55,
@@ -344,12 +349,6 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
   }
 }
 
-/// Prototype-only palette values (s7-sync / s8-kiosk CSS literals).
-const Color _greenL = Color(0xFFE1F5ED);
-const Color _switchOff = Color(0xFFC9DAD5);
-const Color _growTrack = Color(0xFFE3F0EB);
-const Color _scanFlash = Color(0xFF7FE3BE);
-
 /// Trial supervisor PIN (prototype `D.sync.pin`).
 const String _kioskPin = '4821';
 const String _mosqueName = 'جامع الفرقان';
@@ -371,20 +370,14 @@ class _SyncCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.syncIcon,
-              label: 'LWW لكل حقل · طابور محلي',
-            ),
-            SizedBox(height: 8),
             RaqimCoverTitle(
               text: 'المزامنة والكشك',
               large: true,
               maxLines: 2,
             ),
             RaqimCoverSub(
-              text:
-                  'اعمل بلا إنترنت ثم زامن عند العودة — والكشك يقفل الجهاز على شاشة واحدة حتى PIN.',
-              maxLines: 3,
+              text: 'اعمل بلا إنترنت ثم زامن عند العودة',
+              maxLines: 2,
             ),
           ],
         ),
@@ -395,13 +388,14 @@ class _SyncCover extends StatelessWidget {
 
 // ── Shared sheet pieces ──────────────────────────────────────────────────────
 
-/// `.pa-card`: paper surface, 1.5 hairline, squircle 33.6, padding 13/13/14.
+/// `.pa-card`: paper surface, 1.5 hairline, squircle r5, padding 13/13/14,
+/// carrying the identity card shadow ([RaqimShadows.card]).
 class _PaCard extends StatelessWidget {
-  const _PaCard({required this.child, this.color, this.borderColor});
+  const _PaCard({required this.child, this.color, this.borderless = false});
 
   final Widget child;
   final Color? color;
-  final Color? borderColor;
+  final bool borderless;
 
   @override
   Widget build(BuildContext context) {
@@ -410,12 +404,15 @@ class _PaCard extends StatelessWidget {
       decoration: ShapeDecoration(
         color: color ?? AppColors.paper,
         shape: RaqimRadii.squircle(
-          33.6,
-          side: BorderSide(
-            color: borderColor ?? AppColors.borderStructural,
-            width: 1.5,
-          ),
+          RaqimRadii.r5,
+          side: borderless
+              ? BorderSide.none
+              : const BorderSide(
+                  color: AppColors.borderStructural,
+                  width: 1.5,
+                ),
         ),
+        shadows: RaqimShadows.card,
       ),
       child: child,
     );
@@ -429,7 +426,7 @@ class _GlyphTile extends StatelessWidget {
     required this.background,
     required this.foreground,
     this.size = 44,
-    this.radius = 16,
+    this.radius = RaqimRadii.r1,
     this.iconSize = 22,
   });
 
@@ -557,10 +554,7 @@ class _OnlineSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final duration = RaqimMotion.duration(
-      context,
-      const Duration(milliseconds: 180),
-    );
+    final duration = RaqimMotion.duration(context, RaqimMotion.t2);
     return Semantics(
       label: 'حالة الاتصال',
       button: true,
@@ -569,7 +563,7 @@ class _OnlineSwitch extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => onChanged(!value),
         child: TweenAnimationBuilder<Color?>(
-          tween: ColorTween(end: value ? AppColors.brand : _switchOff),
+          tween: ColorTween(end: value ? AppColors.brand : AppColors.line3),
           duration: duration,
           builder: (context, color, child) {
             return Container(
@@ -577,7 +571,7 @@ class _OnlineSwitch extends StatelessWidget {
               height: 32,
               padding: const EdgeInsets.all(3),
               decoration: ShapeDecoration(
-                color: color ?? _switchOff,
+                color: color ?? AppColors.line3,
                 shape: RaqimRadii.squircle(RaqimRadii.pill),
               ),
               child: child,
@@ -587,17 +581,14 @@ class _OnlineSwitch extends StatelessWidget {
             alignment: value
                 ? AlignmentDirectional.centerEnd
                 : AlignmentDirectional.centerStart,
-            duration: RaqimMotion.duration(
-              context,
-              const Duration(milliseconds: 460),
-            ),
+            duration: RaqimMotion.duration(context, RaqimMotion.t4),
             curve: RaqimMotion.spring,
             child: const SizedBox(
               width: 26,
               height: 26,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.surfaceCard,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -633,11 +624,11 @@ class _SyncNowButtonState extends State<_SyncNowButton>
     with TickerProviderStateMixin {
   late final AnimationController _spin = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 800),
+    duration: RaqimMotion.hop,
   );
   late final AnimationController _pulseCtl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 420),
+    duration: RaqimMotion.shake,
   );
   late final Animation<double> _pulseScale = TweenSequence<double>([
     TweenSequenceItem(
@@ -706,7 +697,7 @@ class _SyncNowButtonState extends State<_SyncNowButton>
             alignment: Alignment.center,
             decoration: ShapeDecoration(
               color: AppColors.cta,
-              shape: RaqimRadii.squircle(28),
+              shape: RaqimRadii.squircle(RaqimRadii.r4),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -714,10 +705,10 @@ class _SyncNowButtonState extends State<_SyncNowButton>
               children: [
                 RotationTransition(
                   turns: _spin,
-                  child: const RaqimIcon(
+                  child: RaqimIcon(
                     RaqimIcons.syncIcon,
                     size: 19,
-                    color: Colors.white,
+                    color: RaqimSurface.cta.on,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -729,7 +720,7 @@ class _SyncNowButtonState extends State<_SyncNowButton>
                       maxLines: 1,
                       style: RaqimType.styleOf(
                         RaqimType.title,
-                        color: Colors.white,
+                        color: RaqimSurface.cta.on,
                       ),
                     ),
                   ),
@@ -750,19 +741,19 @@ class _SyncProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(RaqimRadii.pill),
       child: SizedBox(
         height: 9,
         child: ColoredBox(
-          color: _growTrack,
+          color: AppColors.soft,
           child: RaqimGrow(
             value: 0.64,
             child: Container(
               height: 9,
               width: double.infinity,
-              decoration: BoxDecoration(
+              decoration: ShapeDecoration(
                 color: AppColors.tealLight,
-                borderRadius: BorderRadius.circular(999),
+                shape: RaqimRadii.squircle(RaqimRadii.pill),
               ),
             ),
           ),
@@ -837,7 +828,7 @@ class _QueueRow extends StatelessWidget {
     final (tileBg, tileFg, icon, tone, badgeLabel, badgeIcon) =
         switch (item.state) {
           _SyncItemState.accepted => (
-            _greenL,
+            AppColors.greenTint,
             AppColors.greenDeep,
             RaqimIcons.check,
             StatusBadgeTone.green,
@@ -868,12 +859,13 @@ class _QueueRow extends StatelessWidget {
       decoration: ShapeDecoration(
         color: AppColors.paper,
         shape: RaqimRadii.squircle(
-          33.6,
+          RaqimRadii.r5,
           side: const BorderSide(
             color: AppColors.borderStructural,
             width: 1.5,
           ),
         ),
+        shadows: RaqimShadows.card,
       ),
       child: Row(
         children: [
@@ -882,7 +874,7 @@ class _QueueRow extends StatelessWidget {
             background: tileBg,
             foreground: tileFg,
             size: 40,
-            radius: 15,
+            radius: RaqimRadii.r1,
             iconSize: 18,
           ),
           const SizedBox(width: 10),
@@ -936,120 +928,22 @@ class _KioskModeTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final points = value == 'points';
-    final reduce = RaqimMotion.reduced(context);
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: ShapeDecoration(
-        color: AppColors.soft,
-        shape: RaqimRadii.squircle(25.2),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final buttonWidth = ((constraints.maxWidth - 2) / 2).clamp(
-            0.0,
-            double.infinity,
-          );
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: AnimatedAlign(
-                  alignment: points
-                      ? AlignmentDirectional.centerEnd
-                      : AlignmentDirectional.centerStart,
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 460),
-                  curve: RaqimMotion.spring,
-                  child: SizedBox(
-                    width: buttonWidth,
-                    height: 38,
-                    child: DecoratedBox(
-                      decoration: ShapeDecoration(
-                        color: AppColors.cta,
-                        shape: RaqimRadii.squircle(21),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: _KioskTabButton(
-                      key: const Key('admin-kiosk-mode-attendance'),
-                      label: 'تسجيل الحضور',
-                      iconName: RaqimIcons.checkCircle,
-                      selected: !points,
-                      onTap: () => onChanged('attendance'),
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Expanded(
-                    child: _KioskTabButton(
-                      key: const Key('admin-kiosk-mode-points'),
-                      label: 'كشف النقاط',
-                      iconName: RaqimIcons.star,
-                      selected: points,
-                      onTap: () => onChanged('points'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _KioskTabButton extends StatelessWidget {
-  const _KioskTabButton({
-    super.key,
-    required this.label,
-    required this.iconName,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final String iconName;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = selected ? Colors.white : AppColors.textSecondary;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: 38,
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  RaqimIcon(iconName, size: 15, color: fg),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: RaqimType.styleOf(
-                      RaqimType.buttonSm,
-                      color: fg,
-                    ).copyWith(fontWeight: FontWeight.w800),
-                  ),
-                ],
-              ),
-            ),
-          ),
+    return RaqimSlidingTabs(
+      semanticsLabel: 'وضع الكشك',
+      selectedIndex: points ? 1 : 0,
+      onChanged: (index) => onChanged(index == 1 ? 'points' : 'attendance'),
+      tabs: const [
+        RaqimTabSpec(
+          key: Key('admin-kiosk-mode-attendance'),
+          label: 'تسجيل الحضور',
+          iconName: RaqimIcons.checkCircle,
         ),
-      ),
+        RaqimTabSpec(
+          key: Key('admin-kiosk-mode-points'),
+          label: 'كشف النقاط',
+          iconName: RaqimIcons.star,
+        ),
+      ],
     );
   }
 }
@@ -1463,7 +1357,6 @@ class _KioskViewState extends State<_KioskView> {
   @override
   Widget build(BuildContext context) {
     final recent = _recent.take(3).toList(growable: false);
-    const white = Colors.white;
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -1481,10 +1374,10 @@ class _KioskViewState extends State<_KioskView> {
                       // `.pa-status`
                       Row(
                         children: [
-                          const RaqimIcon(
+                          RaqimIcon(
                             RaqimIcons.lock,
                             size: 13,
-                            color: white,
+                            color: RaqimSurface.teal.on,
                           ),
                           const SizedBox(width: 5),
                           Text(
@@ -1492,7 +1385,7 @@ class _KioskViewState extends State<_KioskView> {
                             maxLines: 1,
                             style: RaqimType.styleOf(
                               RaqimType.label,
-                              color: white,
+                              color: RaqimSurface.teal.on,
                             ).copyWith(fontWeight: FontWeight.w800),
                           ),
                           const SizedBox(width: 10),
@@ -1504,7 +1397,7 @@ class _KioskViewState extends State<_KioskView> {
                               overflow: TextOverflow.ellipsis,
                               style: RaqimType.styleOf(
                                 RaqimType.label,
-                                color: white,
+                                color: RaqimSurface.teal.on,
                               ).copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
@@ -1536,7 +1429,7 @@ class _KioskViewState extends State<_KioskView> {
                             maxLines: 1,
                             style: RaqimType.styleOf(
                               RaqimType.display,
-                              color: white,
+                              color: RaqimSurface.teal.on,
                             ).copyWith(
                               fontWeight: FontWeight.w800,
                               fontFeatures: RaqimType.tabularFigures,
@@ -1550,7 +1443,7 @@ class _KioskViewState extends State<_KioskView> {
                             overflow: TextOverflow.ellipsis,
                             style: RaqimType.styleOf(
                               RaqimType.label,
-                              color: white.withValues(alpha: 0.78),
+                              color: KioskPalette.textOnTealSoft,
                             ).copyWith(fontWeight: FontWeight.w700),
                           ),
                         ],
@@ -1573,7 +1466,7 @@ class _KioskViewState extends State<_KioskView> {
                           RaqimIcon(
                             _pointsMode ? RaqimIcons.star : RaqimIcons.users,
                             size: 17,
-                            color: white,
+                            color: RaqimSurface.teal.on,
                           ),
                           const SizedBox(width: 5),
                           Expanded(
@@ -1585,7 +1478,7 @@ class _KioskViewState extends State<_KioskView> {
                               overflow: TextOverflow.ellipsis,
                               style: RaqimType.styleOf(
                                 RaqimType.bodySm,
-                                color: white,
+                                color: RaqimSurface.teal.on,
                               ).copyWith(fontWeight: FontWeight.w800),
                             ),
                           ),
@@ -1594,11 +1487,11 @@ class _KioskViewState extends State<_KioskView> {
                             height: 28,
                             padding: const EdgeInsets.fromLTRB(10, 0, 10, 1),
                             decoration: ShapeDecoration(
-                              color: white.withValues(alpha: 0.16),
+                              color: KioskPalette.pillFill,
                               shape: RaqimRadii.squircle(
                                 RaqimRadii.pill,
                                 side: BorderSide(
-                                  color: white.withValues(alpha: 0.25),
+                                  color: KioskPalette.pillBorder,
                                   width: 1.5,
                                 ),
                               ),
@@ -1606,10 +1499,10 @@ class _KioskViewState extends State<_KioskView> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const RaqimIcon(
+                                RaqimIcon(
                                   RaqimIcons.users,
                                   size: 13,
-                                  color: white,
+                                  color: RaqimSurface.teal.on,
                                 ),
                                 const SizedBox(width: 5),
                                 Text(
@@ -1618,7 +1511,7 @@ class _KioskViewState extends State<_KioskView> {
                                   textDirection: TextDirection.ltr,
                                   style: RaqimType.styleOf(
                                     RaqimType.caption,
-                                    color: white,
+                                    color: RaqimSurface.teal.on,
                                   ).copyWith(
                                     fontWeight: FontWeight.w800,
                                     fontFeatures: RaqimType.tabularFigures,
@@ -1630,7 +1523,7 @@ class _KioskViewState extends State<_KioskView> {
                                   maxLines: 1,
                                   style: RaqimType.styleOf(
                                     RaqimType.caption,
-                                    color: white,
+                                    color: RaqimSurface.teal.on,
                                   ).copyWith(fontWeight: FontWeight.w800),
                                 ),
                               ],
@@ -1641,7 +1534,10 @@ class _KioskViewState extends State<_KioskView> {
                       const SizedBox(height: 8),
                       for (var i = 0; i < recent.length; i++) ...[
                         if (i > 0) const SizedBox(height: 6),
-                        _RecentTile(item: recent[i]),
+                        _KioskEnter(
+                          key: ObjectKey(recent[i]),
+                          child: _RecentTile(item: recent[i]),
+                        ),
                       ],
                       if (recent.isEmpty) const _RecentPlaceholder(),
                       const SizedBox(height: 10),
@@ -1674,7 +1570,7 @@ class _KioskViewState extends State<_KioskView> {
                           RaqimIcon(
                             RaqimIcons.info,
                             size: 12,
-                            color: white.withValues(alpha: 0.7),
+                            color: KioskPalette.textOnTealMuted,
                           ),
                           const SizedBox(width: 4),
                           Flexible(
@@ -1685,7 +1581,7 @@ class _KioskViewState extends State<_KioskView> {
                               overflow: TextOverflow.ellipsis,
                               style: RaqimType.styleOf(
                                 RaqimType.micro,
-                                color: white.withValues(alpha: 0.7),
+                                color: KioskPalette.textOnTealMuted,
                               ).copyWith(fontWeight: FontWeight.w600),
                             ),
                           ),
@@ -1724,7 +1620,7 @@ class _KioskBackdrop extends StatelessWidget {
                   height: 220,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.07),
+                      color: KioskPalette.backdropLightCircle,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1736,7 +1632,7 @@ class _KioskBackdrop extends StatelessWidget {
                   height: 130,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.sun.withValues(alpha: 0.22),
+                      color: KioskPalette.backdropSunCircle,
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1764,21 +1660,20 @@ class _KioskStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = flashing ? _scanFlash : AppColors.sun;
-    final reduce = RaqimMotion.reduced(context);
+    final accent = flashing ? KioskPalette.scanFlash : AppColors.sun;
     final success = this.success;
     return Container(
       height: 250,
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
       decoration: ShapeDecoration(
-        color: const Color(0x38000000),
+        color: KioskPalette.stageFill,
         shape: RaqimRadii.squircle(
-          33.6,
+          RaqimRadii.r5,
           side: BorderSide(
             color: flashing
-                ? _scanFlash.withValues(alpha: 0.45)
-                : Colors.white.withValues(alpha: 0.14),
+                ? KioskPalette.stageBorderFlash
+                : KioskPalette.stageBorder,
             width: 1.5,
           ),
         ),
@@ -1805,19 +1700,11 @@ class _KioskStage extends StatelessWidget {
               left: 10,
               right: 10,
               child: IgnorePointer(
-                child: AnimatedSlide(
-                  offset: successVisible
-                      ? Offset.zero
-                      : const Offset(0, -0.25),
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 450),
-                  curve: RaqimMotion.spring,
-                  child: AnimatedOpacity(
-                    opacity: successVisible ? 1 : 0,
-                    duration: reduce
-                        ? Duration.zero
-                        : const Duration(milliseconds: 200),
+                child: AnimatedOpacity(
+                  opacity: successVisible ? 1 : 0,
+                  duration: RaqimMotion.duration(context, RaqimMotion.t2),
+                  child: _KioskEnter(
+                    key: ObjectKey(success),
                     child: _KioskSuccessCard(data: success),
                   ),
                 ),
@@ -1829,6 +1716,64 @@ class _KioskStage extends StatelessWidget {
   }
 }
 
+/// `.kk-in`: success card / newly registered row enters 14 px down → 0 and
+/// scales .95 → 1 over 500 ms [RaqimMotion.soft]; instant when reduced.
+class _KioskEnter extends StatefulWidget {
+  const _KioskEnter({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KioskEnter> createState() => _KioskEnterState();
+}
+
+class _KioskEnterState extends State<_KioskEnter>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: RaqimMotion.page,
+  );
+  late final CurvedAnimation _curve = CurvedAnimation(
+    parent: _controller,
+    curve: RaqimMotion.soft,
+  );
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (RaqimMotion.reduced(context)) {
+      _controller.value = 1;
+    } else if (!_started) {
+      _started = true;
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (RaqimMotion.reduced(context)) return widget.child;
+    return AnimatedBuilder(
+      animation: _curve,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _curve.value;
+        return Transform.translate(
+          offset: Offset(0, -14 * (1 - t)),
+          child: Transform.scale(scale: 0.95 + 0.05 * t, child: child),
+        );
+      },
+    );
+  }
+}
+
 /// `.sc-grid`: 28px white 7% grid painted behind the scan frame.
 class _KioskGridPainter extends CustomPainter {
   const _KioskGridPainter();
@@ -1836,7 +1781,7 @@ class _KioskGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.07)
+      ..color = KioskPalette.stageGrid
       ..strokeWidth = 1;
     for (double x = 28; x < size.width; x += 28) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
@@ -1867,23 +1812,30 @@ class _ScanFrame extends StatelessWidget {
           Positioned.fill(
             child: DecoratedBox(
               decoration: ShapeDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
+                color: KioskPalette.scanFrameFill,
                 shape: RaqimRadii.squircle(
-                  28,
+                  RaqimRadii.r4,
                   side: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.33),
+                    color: KioskPalette.scanFrameBorder,
                     width: 2,
                   ),
                 ),
               ),
             ),
           ),
-          RaqimIcon(
+          const RaqimIcon(
             RaqimIcons.qr,
             size: 74,
-            color: Colors.white.withValues(alpha: 0.85),
+            color: KioskPalette.scanGlyph,
           ),
-          _ScanLine(color: accent),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: RaqimScanLine(color: accent, lineHeight: 4),
+              ),
+            ),
+          ),
           Positioned(
             top: -4,
             right: -4,
@@ -1900,64 +1852,6 @@ class _ScanFrame extends StatelessWidget {
   }
 }
 
-/// `.scan-line`: 4 high sun pill sweeping top 12 → 130 (alternate, 2.2s).
-class _ScanLine extends StatefulWidget {
-  const _ScanLine({required this.color});
-
-  final Color color;
-
-  @override
-  State<_ScanLine> createState() => _ScanLineState();
-}
-
-class _ScanLineState extends State<_ScanLine>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2200),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (RaqimMotion.reduced(context)) {
-      _controller.stop();
-      _controller.value = 0.5;
-    } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        return Positioned(
-          top: 12 + 118 * _controller.value,
-          left: 12,
-          right: 12,
-          child: SizedBox(
-            height: 4,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: widget.color,
-                shape: RaqimRadii.squircle(RaqimRadii.pill),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// `.scan-frame::before/::after`: 32×32, 4px accent corner brackets.
 class _CornerBracket extends StatelessWidget {
   const _CornerBracket({required this.color, required this.topRight});
@@ -1969,7 +1863,7 @@ class _CornerBracket extends StatelessWidget {
   Widget build(BuildContext context) {
     final bar = BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: BorderRadius.circular(RaqimRadii.pill),
     );
     return SizedBox(
       width: 32,
@@ -2027,7 +1921,7 @@ class _ScanHint extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: RaqimType.styleOf(
           RaqimType.label,
-          color: Colors.white.withValues(alpha: 0.76),
+          color: KioskPalette.scanHint,
         ).copyWith(fontWeight: FontWeight.w700),
       ),
     );
@@ -2046,7 +1940,7 @@ class _KioskSuccessCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
       decoration: ShapeDecoration(
         color: AppColors.paper,
-        shape: RaqimRadii.squircle(22.4),
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Row(
         children: [
@@ -2096,8 +1990,8 @@ class _RecentTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
       decoration: ShapeDecoration(
-        color: Colors.white.withValues(alpha: 0.10),
-        shape: RaqimRadii.squircle(22.4),
+        color: KioskPalette.tileFill,
+        shape: RaqimRadii.squircle(RaqimRadii.r2),
       ),
       child: Row(
         children: [
@@ -2114,7 +2008,7 @@ class _RecentTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: RaqimType.styleOf(
                     RaqimType.bodySm,
-                    color: Colors.white,
+                    color: RaqimSurface.teal.on,
                   ).copyWith(fontWeight: FontWeight.w800),
                 ),
                 Text(
@@ -2123,7 +2017,7 @@ class _RecentTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: RaqimType.styleOf(
                     RaqimType.caption,
-                    color: Colors.white.withValues(alpha: 0.72),
+                    color: KioskPalette.textOnTileSoft,
                   ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -2147,12 +2041,12 @@ class _RecentPlaceholder extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
         decoration: ShapeDecoration(
-          color: Colors.white.withValues(alpha: 0.10),
-          shape: RaqimRadii.squircle(22.4),
+          color: KioskPalette.tileFill,
+          shape: RaqimRadii.squircle(RaqimRadii.r2),
         ),
         child: Row(
           children: [
-            const RaqimIcon(RaqimIcons.hourglass, size: 18, color: Colors.white),
+            RaqimIcon(RaqimIcons.hourglass, size: 18, color: RaqimSurface.teal.on),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
@@ -2161,7 +2055,7 @@ class _RecentPlaceholder extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: RaqimType.styleOf(
                   RaqimType.label,
-                  color: Colors.white,
+                  color: RaqimSurface.teal.on,
                 ).copyWith(fontWeight: FontWeight.w700),
               ),
             ),
@@ -2182,7 +2076,7 @@ class _KioskAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = switch (tone % 4) {
-      1 => (_greenL, AppColors.greenDeep),
+      1 => (AppColors.greenTint, AppColors.greenDeep),
       2 => (AppColors.tealTint, AppColors.teal),
       3 => (AppColors.amberTint, AppColors.rewardText),
       _ => (AppColors.soft, AppColors.textSecondary),
@@ -2231,7 +2125,7 @@ class _KioskBadge extends StatelessWidget {
         textDirection: TextDirection.ltr,
         style: RaqimType.styleOf(
           RaqimType.caption,
-          color: green ? Colors.white : AppColors.teal,
+          color: green ? RaqimSurface.greenDeep.on : AppColors.teal,
         ).copyWith(fontWeight: FontWeight.w800),
       ),
     );
@@ -2256,17 +2150,15 @@ class _KioskButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RaqimRadii.squircle(
-      22.4,
+      RaqimRadii.r2,
       side: filled
           ? BorderSide.none
-          : BorderSide(color: Colors.white.withValues(alpha: 0.28), width: 2),
+          : const BorderSide(color: KioskPalette.ghostBorder, width: 2),
     );
     return Semantics(
       button: true,
       child: Material(
-        color: filled
-            ? AppColors.greenDeep
-            : Colors.white.withValues(alpha: 0.12),
+        color: filled ? AppColors.greenDeep : KioskPalette.ghostFill,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -2280,7 +2172,13 @@ class _KioskButton extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  RaqimIcon(iconName, size: 16, color: Colors.white),
+                  RaqimIcon(
+                    iconName,
+                    size: 16,
+                    color: filled
+                        ? RaqimSurface.greenDeep.on
+                        : RaqimSurface.teal.on,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: FittedBox(
@@ -2290,7 +2188,9 @@ class _KioskButton extends StatelessWidget {
                         maxLines: 1,
                         style: RaqimType.styleOf(
                           RaqimType.buttonSm,
-                          color: Colors.white,
+                          color: filled
+                              ? RaqimSurface.greenDeep.on
+                              : RaqimSurface.teal.on,
                         ),
                       ),
                     ),
@@ -2370,17 +2270,17 @@ class _KioskUnlockSheetState extends State<_KioskUnlockSheet> {
             Container(
               padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
               decoration: ShapeDecoration(
-                color: _greenL,
-                shape: RaqimRadii.squircle(33.6),
+                color: AppColors.greenTint,
+                shape: RaqimRadii.squircle(RaqimRadii.r5),
               ),
               child: Column(
                 children: [
-                  const _GlyphTile(
+                  _GlyphTile(
                     iconName: RaqimIcons.lock,
                     background: AppColors.brand,
-                    foreground: Colors.white,
+                    foreground: RaqimSurface.green.on,
                     size: 52,
-                    radius: 20,
+                    radius: RaqimRadii.r2,
                     iconSize: 25,
                   ),
                   const SizedBox(height: 8),
@@ -2419,10 +2319,16 @@ class _KioskUnlockSheetState extends State<_KioskUnlockSheet> {
             ),
             const SizedBox(height: 12),
             Text.rich(
-              const TextSpan(
+              TextSpan(
                 children: [
-                  TextSpan(text: 'رمز PIN '),
-                  TextSpan(text: '*', style: TextStyle(color: AppColors.danger)),
+                  const TextSpan(text: 'رمز PIN '),
+                  TextSpan(
+                    text: '*',
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
+                      color: AppColors.danger,
+                    ),
+                  ),
                 ],
               ),
               style: RaqimType.styleOf(
@@ -2467,7 +2373,7 @@ class _KioskUnlockSheetState extends State<_KioskUnlockSheet> {
                 padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
                 decoration: ShapeDecoration(
                   color: AppColors.dangerTint,
-                  shape: RaqimRadii.squircle(16.8),
+                  shape: RaqimRadii.squircle(RaqimRadii.r1),
                 ),
                 child: Row(
                   children: [

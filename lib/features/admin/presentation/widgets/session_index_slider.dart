@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 
@@ -93,10 +94,12 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                     ),
                     onTapCancel: _clear,
                     child: Container(
-                      decoration: BoxDecoration(
-                        color: tokens.surfaceCard.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(color: tokens.borderStructural),
+                      decoration: ShapeDecoration(
+                        color: tokens.surfaceCard,
+                        shape: RaqimRadii.squircle(
+                          RaqimRadii.r1,
+                          side: BorderSide(color: tokens.borderStructural),
+                        ),
                       ),
                       child: LayoutBuilder(
                         builder: (context, rail) {
@@ -119,9 +122,7 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                                     width: 3,
                                     height: 3,
                                     decoration: BoxDecoration(
-                                      color: tokens.brandText.withValues(
-                                        alpha: 0.6,
-                                      ),
+                                      color: tokens.brandText,
                                       shape: BoxShape.circle,
                                     ),
                                   ),
@@ -167,7 +168,7 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                       alignment: Alignment.center,
                       decoration: ShapeDecoration(
                         color: tokens.brand,
-                        shape: RaqimRadii.squircle(16.8),
+                        shape: RaqimRadii.squircle(RaqimRadii.r1),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -179,7 +180,7 @@ class _SessionIndexSliderState extends State<SessionIndexSlider> {
                             textDirection: TextDirection.ltr,
                             style: RaqimType.styleOf(
                               RaqimType.h2,
-                              color: Colors.white,
+                              color: RaqimSurface.green.on,
                             ).copyWith(fontWeight: FontWeight.w800, height: 1),
                           ),
                         ),

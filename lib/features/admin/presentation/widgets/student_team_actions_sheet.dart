@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../data/admin_repository.dart';
@@ -174,9 +175,7 @@ class _StudentTeamActionsSheetState extends State<_StudentTeamActionsSheet> {
                   final pending = _pendingTeamId == team.id;
                   return ListTile(
                     key: Key('student-team-option-${team.id}'),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                    ),
+                    shape: RaqimRadii.squircle(RaqimRadii.r5),
                     leading: Icon(
                       Icons.groups_outlined,
                       size: 20,
@@ -185,7 +184,9 @@ class _StudentTeamActionsSheetState extends State<_StudentTeamActionsSheet> {
                     title: Text(team.name),
                     subtitle: Text(
                       '${team.typeName} · ${team.studentsCount} طالب',
-                      style: TextStyle(color: tokens.textMuted),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: tokens.textMuted,
+                      ),
                     ),
                     trailing: pending
                         ? const SizedBox(
@@ -195,10 +196,13 @@ class _StudentTeamActionsSheetState extends State<_StudentTeamActionsSheet> {
                           )
                         : Text(
                             widget.actionLabel,
-                            style: TextStyle(
-                              color: busy ? tokens.textMuted : tokens.brandText,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  color: busy
+                                      ? tokens.textMuted
+                                      : tokens.brandText,
+                                  fontWeight: FontWeight.w700,
+                                ),
                           ),
                     enabled: !busy,
                     onTap: () => _apply(team),

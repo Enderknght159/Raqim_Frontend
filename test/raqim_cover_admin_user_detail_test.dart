@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/features/admin/data/admin_local_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
@@ -80,7 +81,7 @@ void _wideSurface(WidgetTester tester) {
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  testWidgets('user detail uses the s3-user cover (236/deep), back bar and '
+  testWidgets('user detail uses the s3-user cover (280/deep), back bar and '
       'keeps the access sections', (tester) async {
     _wideSurface(tester);
     final repo = await _repo();
@@ -102,7 +103,7 @@ void main() {
     final frame = tester.widget<RaqimCoverScaffold>(
       find.byType(RaqimCoverScaffold),
     );
-    expect(frame.coverHeight, 236);
+    expect(frame.coverHeight, 280);
     expect(frame.backdrop, RaqimBackdropVariant.deep);
     expect(frame.showBack, isTrue);
     expect(frame.title, 'أ. أحمد');
@@ -112,8 +113,10 @@ void main() {
 
     expect(find.byType(BackButton), findsNothing);
     expect(find.byTooltip('رجوع'), findsOneWidget);
-    // Cover: status chip + role pill + username in the subtitle.
-    expect(find.text('نشط'), findsOneWidget);
+    // Cover: title + one `username · badges` meta line, no status/role chips.
+    expect(find.text('نشط'), findsNothing);
+    expect(find.byType(RaqimCoverChip), findsNothing);
+    expect(find.byType(RaqimCoverBadge), findsNothing);
     expect(find.text('مستخدم'), findsOneWidget);
     expect(find.textContaining('ahmad'), findsWidgets);
     expect(find.text('صلاحيات الإشراف'), findsOneWidget);
@@ -152,7 +155,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('admin cover shows the مدير عام pill and the suspended chip', (
+  testWidgets('admin cover shows the مدير عام pill and the meta line', (
     tester,
   ) async {
     _wideSurface(tester);
@@ -175,8 +178,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('مدير عام'), findsOneWidget);
-    expect(find.text('حساب موقوف'), findsOneWidget);
-    expect(find.textContaining('أدمن + معلم'), findsOneWidget);
+    expect(find.text('حساب موقوف'), findsNothing);
+    expect(find.byType(RaqimCoverChip), findsNothing);
+    expect(find.textContaining('أدمن · معلم'), findsOneWidget);
     expect(find.text('إلغاء تفعيل الحساب'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

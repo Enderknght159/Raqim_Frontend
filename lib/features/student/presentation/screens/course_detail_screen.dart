@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/utils/date_time_utils.dart';
-import '../../../../core/utils/numeral_utils.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_character.dart';
@@ -70,7 +69,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     final repo = StudentRepositoryScope.of(context);
     final course = _course;
     return RaqimCoverScaffold(
-      coverHeight: 270,
+      coverHeight: 320,
       backdrop: RaqimBackdropVariant.deep,
       title: course?.name ?? 'تفاصيل الدورة',
       subtitle: course == null
@@ -90,22 +89,19 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         SliverToBoxAdapter(
-          child: RaqimReveal(
-            index: 0,
-            child: AsyncSection<StudentCourseBundle>(
-              cacheKey: 'student-course-${widget.courseId}',
-              cacheTtl: const Duration(seconds: 15),
-              revision: _revision,
-              load: () => repo.courseBundle(widget.courseId),
-              skeleton: const _BundleSkeleton(),
-              builder: (context, bundle) => CourseAchievementView(
-                bundle: bundle,
-                leaderboard: const [],
-                showLeaderboard: false,
-                scrollable: false,
-                onPointsTap: () => context.push(
-                  '/my-progress/courses/${widget.courseId}/points',
-                ),
+          child: AsyncSection<StudentCourseBundle>(
+            cacheKey: 'student-course-${widget.courseId}',
+            cacheTtl: const Duration(seconds: 15),
+            revision: _revision,
+            load: () => repo.courseBundle(widget.courseId),
+            skeleton: const _BundleSkeleton(),
+            builder: (context, bundle) => CourseAchievementView(
+              bundle: bundle,
+              leaderboard: const [],
+              showLeaderboard: false,
+              scrollable: false,
+              onPointsTap: () => context.push(
+                '/my-progress/courses/${widget.courseId}/points',
               ),
             ),
           ),
@@ -113,7 +109,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         const SliverToBoxAdapter(child: SizedBox(height: 12)),
         SliverToBoxAdapter(
           child: RaqimReveal(
-            index: 1,
+            index: 5,
             child: AsyncSection<List<StudentLeaderboardEntry>>(
               cacheKey: 'student-course-lb-${widget.courseId}',
               cacheTtl: const Duration(seconds: 15),
@@ -132,11 +128,14 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 }
 
-/// Cover content (`.pa-cover`) for `b2-course`, filled from the real bundle.
+/// Cover content (`.pa-cover`) for `b2-course`: course name (h1) + one date
+/// meta line, filled from the real bundle, with the `point` character.
 class _CourseCover extends StatelessWidget {
   const _CourseCover({required this.future});
 
   final Future<StudentCourseBundle> future;
+
+  static const double _charWidth = 116;
 
   @override
   Widget build(BuildContext context) {
@@ -154,50 +153,29 @@ class _CourseCover extends StatelessWidget {
             child: FutureBuilder<StudentCourseBundle>(
               future: future,
               builder: (context, snapshot) {
-                final bundle = snapshot.data;
-                final course = bundle?.course;
-                final active = course?.isActive ?? true;
+                final course = snapshot.data?.course;
                 return SingleChildScrollView(
                   physics: const NeverScrollableScrollPhysics(),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (bundle != null) ...[
-                        RaqimCoverBadge(
-                          iconName: active ? RaqimIcons.play : RaqimIcons.flag,
-                          label:
-                              '${active ? 'نشطة' : 'منتهية'} · ${formatNumber(bundle.sessions.length)} جلسة',
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: _charWidth),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RaqimCoverTitle(
+                          text: course?.name ?? 'تفاصيل الدورة',
+                          large: true,
+                          maxLines: 2,
                         ),
-                        const SizedBox(height: 8),
+                        if (course != null)
+                          RaqimCoverSub(
+                            text:
+                                '${formatDate(course.startDate)} ← ${formatDate(course.endDate)}',
+                            ltr: true,
+                            maxLines: 1,
+                          ),
                       ],
-                      RaqimCoverTitle(
-                        text: course?.name ?? 'تفاصيل الدورة',
-                        large: true,
-                        maxLines: 2,
-                      ),
-                      if (course != null) ...[
-                        const SizedBox(height: 3),
-                        RaqimCoverSub(
-                          text:
-                              '${formatDate(course.startDate)} ← ${formatDate(course.endDate)}',
-                          ltr: true,
-                          maxLines: 1,
-                        ),
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            RaqimCoverChip(
-                              iconName: RaqimIcons.star,
-                              label:
-                                  '${formatNumber(bundle!.breakdown.total)} نقطة',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 );
               },
@@ -206,7 +184,9 @@ class _CourseCover extends StatelessWidget {
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.point,
-          size: RaqimCoverCharSize.xs,
+          width: _charWidth,
+          bottom: 34,
+          slow: true,
           motion: RaqimCharacterMotion.bob,
         ),
       ],

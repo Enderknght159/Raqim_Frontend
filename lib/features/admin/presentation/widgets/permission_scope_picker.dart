@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_loading.dart';
@@ -146,7 +147,8 @@ class _ScopePickerSheetState<T> extends State<_ScopePickerSheet<T>> {
                         padding: const EdgeInsets.symmetric(vertical: 24),
                         child: Text(
                           'تعذر تحميل الدورات والحلقات.',
-                          style: TextStyle(color: tokens.dangerText),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: tokens.dangerText),
                         ),
                       );
                     }
@@ -190,9 +192,7 @@ class _ScopePickerSheetState<T> extends State<_ScopePickerSheet<T>> {
               child: FilledButton(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(48),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(tokens.radiusSmall),
-                  ),
+                  shape: RaqimRadii.squircle(RaqimRadii.r3),
                 ),
                 onPressed: () =>
                     Navigator.of(context).pop(widget.resultBuilder(_scope())),

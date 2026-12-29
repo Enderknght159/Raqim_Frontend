@@ -2,165 +2,193 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/router/route_guards.dart';
-import '../core/theme/app_theme.dart';
+import '../core/theme/app_colors.dart';
+import '../core/theme/raqim_radii.dart';
 import '../core/theme/raqim_type.dart';
+import '../core/widgets/raqim_cover_scaffold.dart';
+import '../features/auth/domain/models/app_mode.dart';
 import '../features/auth/domain/models/user_profile.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
 import '../features/auth/presentation/cubits/auth_state.dart';
 
-enum _Mode { student, supervisor, teacher }
-
-class _ModeDef {
-  const _ModeDef({
-    required this.mode,
-    required this.icon,
-    required this.selectedIcon,
-    required this.label,
-    required this.color,
-  });
-
-  final _Mode mode;
-  final IconData icon;
-  final IconData selectedIcon;
-  final String label;
-  final Color color;
-}
-
-/// One-tap mode switcher: a compact colored pill with 2–3 icons + the label of
-/// the selected mode. No dropdown, no extra tap.
+/// Active-surface switcher mounted on every root screen's app bar.
+///
+/// Reads the available modes and the active mode from [AuthCubit], renders a
+/// compact segmented pill with the masculine labels «الطالب» / «المشرف» /
+/// «المدرس», and on tap switches the real client-side mode through
+/// [AuthCubit.switchMode] before routing to that mode's landing path.
+///
+/// Hidden when the account supports one surface or fewer. Inside a
+/// [RaqimCoverScaffold] app bar it follows the cover ↔ solid flip (same
+/// `solid` factor as [RaqimBarPill]); outside one it renders the solid style.
+///
+/// Usage: `const ModeSwitcher()` inside `RaqimCoverScaffold.actions`.
 class ModeSwitcher extends StatelessWidget {
   const ModeSwitcher({super.key});
 
+  // Prototype `.ab-pill` cover colours: white 16% fill, white 28% border.
+  static const Color _coverFill = Color(0x29FFFFFF);
+  static const Color _coverBorder = Color(0x47FFFFFF);
+
   @override
   Widget build(BuildContext context) {
-    AuthState? auth;
+    AuthCubit? cubit;
     try {
-      auth = context.watch<AuthCubit>().state;
+      cubit = context.watch<AuthCubit>();
     } catch (_) {
+      // Standalone widget tests may mount the switcher without an AuthCubit.
       return const SizedBox.shrink();
     }
-    final profile = auth is AuthAuthenticated ? auth.profile : null;
-    if (profile == null) return const SizedBox.shrink();
-
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    final modes = <_ModeDef>[
-      if (profile.hasStudentSection || profile.isStudent || profile.isDemo)
-        _ModeDef(
-          mode: _Mode.student,
-          icon: Icons.auto_stories_outlined,
-          selectedIcon: Icons.auto_stories,
-          label: 'المتابعة',
-          color: tokens.brand,
-        ),
-      if (profile.hasAdminSection)
-        _ModeDef(
-          mode: _Mode.supervisor,
-          icon: Icons.admin_panel_settings_outlined,
-          selectedIcon: Icons.admin_panel_settings,
-          label: 'الإشراف',
-          color: tokens.info,
-        ),
-      if (profile.hasTeacherSection)
-        _ModeDef(
-          mode: _Mode.teacher,
-          icon: Icons.school_outlined,
-          selectedIcon: Icons.school,
-          label: 'التدريس',
-          color: tokens.accentMatn,
-        ),
-    ];
+    final auth = cubit.state;
+    if (auth is! AuthAuthenticated) return const SizedBox.shrink();
+    final profile = auth.profile;
+    final modes = profile.availableModes;
     if (modes.length <= 1) return const SizedBox.shrink();
 
-    final path = GoRouterState.of(context).uri.path;
-    final selected = path.startsWith('/admin')
-        ? _Mode.supervisor
-        : path.startsWith('/teacher')
-        ? _Mode.teacher
-        : _Mode.student;
-    final current =
-        modes.where((m) => m.mode == selected).firstOrNull ?? modes.first;
+    final active = auth.activeMode;
+    final surface = _surfaceModeOf(context);
+    final selected = surface != null && modes.contains(surface)
+        ? surface
+        : active;
 
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 2, end: 2),
+    // 0 = floating over the green cover, 1 = solid page bar. Outside a
+    // RaqimCoverScaffold the switcher renders the solid page style.
+    final solid = (RaqimCoverBarState.maybeOf(context)?.solid ?? 1.0).clamp(
+      0.0,
+      1.0,
+    );
+    final track = Color.lerp(_coverFill, AppColors.soft, solid)!;
+    final border = Color.lerp(_coverBorder, AppColors.line2, solid)!;
+    final idleText = Color.lerp(Colors.white, AppColors.textSecondary, solid)!;
+    final selectedFill = Color.lerp(Colors.white, AppColors.greenDeep, solid)!;
+    final selectedText = Color.lerp(AppColors.greenDeep, Colors.white, solid)!;
+
+    final maxWidth = (MediaQuery.sizeOf(context).width * 0.40).clamp(
+      120.0,
+      200.0,
+    );
+
+    final pill = Container(
+      height: 34,
+      padding: const EdgeInsets.all(3),
+      decoration: ShapeDecoration(
+        color: track,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.pill,
+          side: BorderSide(color: border, width: 1.5),
+        ),
+      ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: tokens.surfaceSubtle,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: tokens.borderStructural),
+          for (var i = 0; i < modes.length; i++) ...[
+            if (i > 0) const SizedBox(width: 2),
+            _ModeSegment(
+              mode: modes[i],
+              selected: modes[i] == selected,
+              selectedFill: selectedFill,
+              selectedText: selectedText,
+              idleText: idleText,
+              onTap: (modes[i] == selected && modes[i] == active)
+                  ? null
+                  : () => _select(context, cubit!, profile, modes[i], selected),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final mode in modes)
-                  _ModeButton(
-                    def: mode,
-                    selected: mode.mode == selected,
-                    onTap: mode.mode == selected
-                        ? null
-                        : () => _go(context, profile, mode.mode),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            current.label,
-            style: RaqimType.styleOf(
-              RaqimType.label,
-              color: current.color,
-            ).copyWith(fontWeight: FontWeight.w900),
-          ),
+          ],
         ],
+      ),
+    );
+
+    // Never overflow the app bar at 320 px / text scale 1.3: cap the width and
+    // scale the pill down uniformly when the labels need more room.
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.center,
+        child: pill,
       ),
     );
   }
 
-  void _go(BuildContext context, UserProfile profile, _Mode mode) {
-    switch (mode) {
-      case _Mode.student:
-        context.go('/my-progress');
-      case _Mode.supervisor:
-        context.go(adminLandingPath(profile));
-      case _Mode.teacher:
-        context.go('/teacher/today');
+  void _select(
+    BuildContext context,
+    AuthCubit cubit,
+    UserProfile profile,
+    AppMode mode,
+    AppMode selected,
+  ) {
+    final current = cubit.state;
+    if (current is! AuthAuthenticated) return;
+    if (!current.profile.supportsMode(mode)) return;
+    // Navigate first, then select the mode: the router refresh triggered by
+    // `switchMode` must re-evaluate the *new* location, never the old one
+    // (its surface guard would otherwise sync the mode back).
+    if (mode != selected) {
+      // Standalone widget tests may mount the switcher without a GoRouter.
+      GoRouter.maybeOf(context)?.go(profile.landingPathForMode(mode));
+    }
+    if (current.activeMode != mode) {
+      cubit.switchMode(mode);
+    }
+  }
+
+  AppMode? _surfaceModeOf(BuildContext context) {
+    try {
+      return AppMode.modeForPath(GoRouterState.of(context).uri.path);
+    } catch (_) {
+      return null;
     }
   }
 }
 
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({
-    required this.def,
+class _ModeSegment extends StatelessWidget {
+  const _ModeSegment({
+    required this.mode,
     required this.selected,
+    required this.selectedFill,
+    required this.selectedText,
+    required this.idleText,
     required this.onTap,
   });
 
-  final _ModeDef def;
+  final AppMode mode;
   final bool selected;
+  final Color selectedFill;
+  final Color selectedText;
+  final Color idleText;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<AppTokens>()!;
-    return Tooltip(
-      message: def.label,
-      child: Material(
-        color: selected ? def.color : Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
+    final foreground = selected ? selectedText : idleText;
+    final semanticLabel = selected
+        ? '${mode.label} — الوضع الحالي'
+        : 'التبديل إلى وضع ${mode.label}';
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: semanticLabel,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: SizedBox(
-            width: 30,
-            height: 30,
-            child: Icon(
-              selected ? def.selectedIcon : def.icon,
-              size: 17,
-              color: selected ? Colors.white : tokens.textMuted,
+          child: Container(
+            height: 28,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: ShapeDecoration(
+              color: selected ? selectedFill : Colors.transparent,
+              shape: RaqimRadii.squircle(RaqimRadii.pill),
+            ),
+            child: Text(
+              mode.label,
+              maxLines: 1,
+              softWrap: false,
+              style: RaqimType.caption
+                  .style(color: foreground)
+                  .copyWith(fontWeight: FontWeight.w800),
             ),
           ),
         ),

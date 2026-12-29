@@ -5,8 +5,10 @@ import '../theme/raqim_radii.dart';
 import 'raqim_icon.dart';
 
 /// Rounded squircle icon container with a tinted fill and dark-hue glyph
-/// (no border, no alpha). Uses a Raqim identity glyph when [iconName] is
-/// given, otherwise the Material [icon].
+/// (no border, no alpha, no shadow). Defaults to the identity inner-icon
+/// radius [RaqimRadii.r1] (16.8); callers may pass a smaller override.
+/// Uses a Raqim identity glyph when [iconName] is given, otherwise the
+/// Material [icon].
 class IconTile extends StatelessWidget {
   const IconTile({
     super.key,
@@ -15,7 +17,7 @@ class IconTile extends StatelessWidget {
     this.color,
     this.size = 40,
     this.iconSize = 20,
-    this.borderRadius = 14,
+    this.borderRadius = RaqimRadii.r1,
   });
 
   final IconData? icon;

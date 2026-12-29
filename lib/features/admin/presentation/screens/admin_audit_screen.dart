@@ -21,7 +21,7 @@ import '../../../../core/widgets/raqim_reveal.dart';
 import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
-/// E13 — Audit log (prototype `s5-audit`): 242 px deep-green cover, floating
+/// E13 — Audit log (prototype `s5-audit`): 286 px deep-green cover, floating
 /// back bar with the staff actions, then the rounded sheet with search, model
 /// filter chips and day-grouped write rows.
 ///
@@ -73,7 +73,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
     final profile = adminProfileOf(context);
     final staffLetter = profile != null && profile.isAdmin ? 'ع' : 'س';
     return RaqimCoverScaffold(
-      coverHeight: 242,
+      coverHeight: 286,
       backdrop: RaqimBackdropVariant.deep,
       title: 'سجل التدقيق',
       subtitle: 'كل كتابة مُسجّلة — بلا استثناء',
@@ -250,7 +250,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
             height: 14,
             decoration: ShapeDecoration(
               color: AppColors.greenDeep,
-              shape: RaqimRadii.squircle(2),
+              shape: RaqimRadii.squircle(RaqimRadii.r1),
             ),
           ),
           const SizedBox(width: 6),
@@ -274,7 +274,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: AppCard(
-        radius: 16,
+        radius: RaqimRadii.r5,
         borderColor: AppColors.borderStructural,
         padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 4, 10),
         child: Row(
@@ -344,7 +344,7 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: ShapeDecoration(
         color: AppColors.soft,
-        shape: RaqimRadii.squircle(8),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: Text(
         '#$id',
@@ -362,8 +362,8 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
   String _modelLabel(String model) => adminAuditModelLabel(model);
 }
 
-/// Cover content for `s5-audit`: audit badge, title and the «before ← after»
-/// explanation. No character on this screen.
+/// Cover content for `s5-audit`: title (h1) and the single immutable /
+/// «before ← after» meta line. No character on this screen.
 class _AuditCover extends StatelessWidget {
   const _AuditCover();
 
@@ -378,17 +378,10 @@ class _AuditCover extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: const [
-            RaqimCoverBadge(
-              iconName: RaqimIcons.audit,
-              label: 'BR-705 · غير قابل للتعديل',
-            ),
-            SizedBox(height: 8),
             RaqimCoverTitle(text: 'من غيّر ماذا؟', large: true, maxLines: 2),
-            SizedBox(height: 3),
             RaqimCoverSub(
-              text:
-                  'كل إنشاء وتعديل وحذف يُسجَّل بالقيم قبل ← بعد، ويمكن استرجاعه ككتابة جديدة مُدقّقة.',
-              maxLines: 3,
+              text: 'غير قابل للتعديل · يُحفظ بقيمه قبل ← بعد',
+              maxLines: 2,
             ),
           ],
         ),
@@ -418,7 +411,7 @@ class _ActionTile extends StatelessWidget {
       alignment: Alignment.center,
       decoration: ShapeDecoration(
         color: bg,
-        shape: RaqimRadii.squircle(12),
+        shape: RaqimRadii.squircle(RaqimRadii.r1),
       ),
       child: RaqimIcon(icon, size: 18, color: fg),
     );

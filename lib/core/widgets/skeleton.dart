@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/raqim_motion.dart';
+import '../theme/raqim_radii.dart';
 
 /// Flat skeleton placeholder (loading): soft base with a gentle opacity pulse
 /// between [AppColors.soft] and [AppColors.line2] — no gradient shimmer.
@@ -51,9 +52,9 @@ class _SkeletonState extends State<Skeleton>
           child: Container(
             width: widget.width,
             height: widget.height,
-            decoration: BoxDecoration(
+            decoration: ShapeDecoration(
               color: Color.lerp(AppColors.soft, AppColors.line2, t),
-              borderRadius: BorderRadius.circular(widget.radius ?? 8),
+              shape: RaqimRadii.squircle(widget.radius ?? RaqimRadii.r1),
             ),
           ),
         );

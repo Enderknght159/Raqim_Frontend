@@ -5,6 +5,7 @@ import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/state/section_loader.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/raqim_radii.dart';
+import '../../../../core/theme/raqim_shadows.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/connectivity_banner.dart';
 import '../../../../core/widgets/empty_state.dart';
@@ -122,7 +123,7 @@ class _QuranScreenState extends State<QuranScreen> {
     final repo = StudentRepositoryScope.of(context);
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 260,
+      coverHeight: 308,
       backdrop: RaqimBackdropVariant.green,
       title: 'القرآن',
       actions: [
@@ -253,8 +254,7 @@ class _QuranScreenState extends State<QuranScreen> {
                     delay: const Duration(milliseconds: 140),
                     load: () => _memorizations!(_revision),
                     skeleton: const SectionSkeleton(height: 60, lines: 1),
-                    builder: (context, mems) =>
-                        _TasmiCard(memorizations: mems),
+                    builder: (context, mems) => _TasmiCard(memorizations: mems),
                   ),
                 ],
               ),
@@ -272,17 +272,13 @@ class _QuranScreenState extends State<QuranScreen> {
 // ── Cover (prototype b4-quran) ────────────────────────────────────────────
 
 typedef _QuranCoverData = ({int pages, int testedJuz});
-typedef _CoverChipData = ({String label, String icon});
 
 const String _coverTitle = 'القرآن الكريم';
 const String _coverHighlight = 'الكريم';
-const String _coverKicker = 'رحلتك مع كتاب الله';
-const String _coverSubtitle = 'كل صفحة تُسمّعها تقرّبك من الختم — تابع خريطتك.';
+const double _coverCharWidth = 146;
 
-enum _CoverTier { full, medium, compact }
-
-/// Cover stack: greeting + chips inside [RaqimCoverBody], with the reading
-/// character anchored at the bottom-start (`.cv-char`).
+/// Cover stack: greeting (title + one meta line) inside [RaqimCoverHello],
+/// with the large reading character anchored at the bottom-start.
 class _QuranCover extends StatelessWidget {
   const _QuranCover({required this.data});
 
@@ -293,180 +289,40 @@ class _QuranCover extends StatelessWidget {
     final topInset = MediaQuery.paddingOf(context).top;
     return Stack(
       children: [
-        // Same padding as RaqimCoverBody (18, topInset + 74, 18, 30) but
-        // stretched to the whole cover so LayoutBuilder gets a bounded box.
-        // The inner view never scrolls; it only clips if the system text
-        // scale outgrows every tier.
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                physics: const NeverScrollableScrollPhysics(),
-                child: FutureBuilder<_QuranCoverData>(
-                  future: data,
-                  builder: (context, snapshot) {
-                    final chips = _coverChips(snapshot.data);
-                    final tier = _coverTier(context, constraints, chips);
-                    return _QuranCoverContent(tier: tier, chips: chips);
-                  },
-                ),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
+            child: SingleChildScrollView(
+              physics: const NeverScrollableScrollPhysics(),
+              child: FutureBuilder<_QuranCoverData>(
+                future: data,
+                builder: (context, snapshot) {
+                  final tested = snapshot.data?.testedJuz;
+                  return RaqimCoverHello(
+                    title: _coverTitle,
+                    highlight: _coverHighlight,
+                    subtitle: tested == null
+                        ? null
+                        : 'أجزاء مختبرة: $tested من 30',
+                    endReserve: _coverCharWidth,
+                  );
+                },
               ),
             ),
           ),
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.readStand,
+          width: _coverCharWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم تقرأ',
         ),
-      ],
-    );
-  }
-}
-
-List<_CoverChipData> _coverChips(_QuranCoverData? data) {
-  if (data == null) return const <_CoverChipData>[];
-  return <_CoverChipData>[
-    (
-      label: 'أجزاء مختبرة: ${data.testedJuz} من 30',
-      icon: RaqimIcons.checkCircle,
-    ),
-    (label: '${data.pages} صفحة محفوظة', icon: RaqimIcons.page),
-  ];
-}
-
-Size _measureText(
-  BuildContext context,
-  String text,
-  TextStyle style, {
-  double maxWidth = double.infinity,
-  int maxLines = 1,
-}) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.rtl,
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: maxLines,
-  )..layout(maxWidth: maxWidth);
-  final size = Size(painter.width, painter.height);
-  painter.dispose();
-  return size;
-}
-
-/// Picks how much of the prototype cover fits in the height left below the
-/// top inset: full (kicker + title + subtitle + chips), medium (no subtitle)
-/// or compact (one title line + one chip).
-_CoverTier _coverTier(
-  BuildContext context,
-  BoxConstraints constraints,
-  List<_CoverChipData> chips,
-) {
-  final width = constraints.maxWidth;
-  final height = constraints.maxHeight;
-  final scaler = MediaQuery.textScalerOf(context);
-  final narrow =
-      MediaQuery.sizeOf(context).width < 360 || scaler.scale(10) > 11.5;
-  if (narrow) return _CoverTier.compact;
-
-  final kicker = _measureText(
-    context,
-    _coverKicker,
-    RaqimType.styleOf(RaqimType.label, color: Colors.white),
-  );
-  final title = _measureText(
-    context,
-    _coverTitle,
-    RaqimType.styleOf(
-      RaqimType.h1,
-      color: Colors.white,
-    ).copyWith(fontWeight: FontWeight.w800),
-  );
-  // The hello title has no maxLines; switch to the FittedBox title instead of
-  // letting it wrap under the chips.
-  if (title.width > width) return _CoverTier.compact;
-
-  final subtitle = _measureText(
-    context,
-    _coverSubtitle,
-    RaqimType.styleOf(
-      RaqimType.bodySm,
-      color: Colors.white,
-    ).copyWith(fontWeight: FontWeight.w500),
-    maxWidth: 220,
-    maxLines: 2,
-  );
-  final chipStyle = RaqimType.styleOf(
-    RaqimType.caption,
-    color: Colors.white,
-  ).copyWith(fontWeight: FontWeight.w800);
-  var rows = 1;
-  var used = 0.0;
-  for (final c in chips) {
-    // Padding 20 + icon 13 + gap 5, as in RaqimCoverChip.
-    final chipWidth = _measureText(context, c.label, chipStyle).width + 38;
-    if (used > 0 && used + 6 + chipWidth > width) {
-      rows++;
-      used = chipWidth;
-    } else {
-      used += (used > 0 ? 6 : 0) + chipWidth;
-    }
-  }
-  final chipsHeight = chips.isEmpty ? 0.0 : 10 + rows * 30 + (rows - 1) * 6;
-  final fullHeight = kicker.height + 2 + title.height + 3 + subtitle.height;
-  final mediumHeight = kicker.height + 2 + title.height;
-  const slack = 10.0;
-
-  if (height >= fullHeight + chipsHeight + slack) return _CoverTier.full;
-  if (height >= mediumHeight + chipsHeight + slack) return _CoverTier.medium;
-  return _CoverTier.compact;
-}
-
-class _QuranCoverContent extends StatelessWidget {
-  const _QuranCoverContent({required this.tier, required this.chips});
-
-  final _CoverTier tier;
-  final List<_CoverChipData> chips;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip(_CoverChipData c) =>
-        RaqimCoverChip(label: c.label, iconName: c.icon);
-
-    if (tier == _CoverTier.compact) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: const RaqimCoverHello(
-              title: _coverTitle,
-              highlight: _coverHighlight,
-            ),
-          ),
-          if (chips.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: chip(chips.first),
-            ),
-        ],
-      );
-    }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        RaqimCoverHello(
-          title: _coverTitle,
-          highlight: _coverHighlight,
-          kicker: _coverKicker,
-          kickerIcon: RaqimIcons.book,
-          subtitle: tier == _CoverTier.full ? _coverSubtitle : null,
-        ),
-        if (chips.isNotEmpty)
-          RaqimCoverChips(children: [for (final c in chips) chip(c)]),
       ],
     );
   }
@@ -479,9 +335,10 @@ Widget _paperCard({required Widget child, double padding = 16}) {
     decoration: ShapeDecoration(
       color: AppColors.surfaceCard,
       shape: RaqimRadii.squircle(
-        20,
+        RaqimRadii.r5,
         side: const BorderSide(color: AppColors.borderStructural),
       ),
+      shadows: RaqimShadows.card,
     ),
     child: Padding(padding: EdgeInsets.all(padding), child: child),
   );
@@ -494,7 +351,7 @@ Widget _iconTile(IconData icon, Color foreground, Color background) {
     alignment: Alignment.center,
     decoration: ShapeDecoration(
       color: background,
-      shape: RaqimRadii.squircle(12),
+      shape: RaqimRadii.squircle(RaqimRadii.r1),
     ),
     child: Icon(icon, size: 18, color: foreground),
   );
@@ -563,6 +420,7 @@ class _StatsSection extends StatelessWidget {
                 value: stats.percent / 100,
                 color: AppColors.greenDeep,
                 height: 10,
+                index: 1,
               ),
               const SizedBox(height: 8),
               Text(
@@ -623,7 +481,11 @@ class _StatsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _iconTile(Icons.trending_up, AppColors.greenDeep, AppColors.greenTint),
+          _iconTile(
+            Icons.trending_up,
+            AppColors.greenDeep,
+            AppColors.greenTint,
+          ),
           const SizedBox(height: 8),
           Text(
             'معدل الحفظ',
@@ -886,9 +748,7 @@ class _TasmiCard extends StatelessWidget {
           if (rows.length > 3)
             TextButton(
               onPressed: () => showTasmiLogSheet(context, mems),
-              style: TextButton.styleFrom(
-                foregroundColor: AppColors.greenDeep,
-              ),
+              style: TextButton.styleFrom(foregroundColor: AppColors.greenDeep),
               child: Text(
                 'عرض المزيد (${rows.length})',
                 style: RaqimType.styleOf(

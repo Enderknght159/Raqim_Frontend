@@ -69,7 +69,7 @@ class _MyTeamsScreenState extends State<MyTeamsScreen> {
   Widget _frame({required Widget sheet, bool sheetIsSliver = false}) {
     final compact = ResponsiveScope.of(context).isCompact;
     return RaqimCoverScaffold(
-      coverHeight: 258,
+      coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
       title: 'حلقاتي',
       actions: [
@@ -151,18 +151,18 @@ class _MyTeamsScreenState extends State<MyTeamsScreen> {
   }
 }
 
-/// Cover content for `b6-teams`: team kicker, title, the unique team types as
-/// chips (falling back to the prototype pair before data arrives) and the
-/// waving `wave` character.
+/// Cover content for `b6-teams`: title, one meta line (unique team types) and
+/// the waving `wave` character.
 class _TeamsCover extends StatelessWidget {
   const _TeamsCover({required this.teams});
 
   final Future<List<Team>> teams;
 
+  static const double _charWidth = 142;
+
   @override
   Widget build(BuildContext context) {
     final topInset = MediaQuery.paddingOf(context).top;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
     return Stack(
       children: [
         Positioned.fill(
@@ -188,38 +188,12 @@ class _TeamsCover extends StatelessWidget {
                       }
                     }
                   }
-                  final chips = list == null
-                      ? const <String>['القرآن الكريم', 'العلوم الشرعية']
-                      : types;
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RaqimCoverHello(
-                        kicker: 'حلقاتك ومعلموك',
-                        kickerIcon: RaqimIcons.team,
-                        title: 'حلقاتي',
-                        subtitle: narrow
-                            ? null
-                            : 'حلقاتك مع معلميك وأقرانك — ولكل نوع حلقة واحدة على الأكثر.',
-                      ),
-                      if (chips.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (var i = 0; i < chips.length && i < 2; i++)
-                              RaqimCoverChip(
-                                iconName: i == 0
-                                    ? RaqimIcons.book
-                                    : RaqimIcons.scroll,
-                                label: chips[i],
-                              ),
-                          ],
-                        ),
-                      ],
-                    ],
+                  return RaqimCoverHello(
+                    title: 'حلقاتي',
+                    subtitle: types.isEmpty
+                        ? null
+                        : 'أنواع الحلقات: ${types.join(' · ')}',
+                    endReserve: _charWidth,
                   );
                 },
               ),
@@ -228,6 +202,8 @@ class _TeamsCover extends StatelessWidget {
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.wave,
+          width: _charWidth,
+          bottom: 30,
           motion: RaqimCharacterMotion.bob,
           semanticLabel: 'شخصية رقيم',
         ),
@@ -385,7 +361,8 @@ class _TeamCardState extends State<_TeamCard> {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          for (var i = 0; i < shown; i++)
+          // Paint the first avatar last so it sits on top of the stack.
+          for (var i = shown - 1; i >= 0; i--)
             Positioned(
               left: i * overlap,
               child: _PeerAvatar(

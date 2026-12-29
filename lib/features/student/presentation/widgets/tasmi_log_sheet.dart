@@ -67,7 +67,7 @@ void showTasmiLogSheet(BuildContext context, List<Memorization> mems) {
               decoration: ShapeDecoration(
                 color: AppColors.soft,
                 shape: RaqimRadii.squircle(
-                  16,
+                  RaqimRadii.r1,
                   side: const BorderSide(color: AppColors.borderStructural),
                 ),
               ),
@@ -85,7 +85,7 @@ void showTasmiLogSheet(BuildContext context, List<Memorization> mems) {
                         color: mastered
                             ? AppColors.greenTint
                             : AppColors.amberTint,
-                        shape: RaqimRadii.squircle(12),
+                        shape: RaqimRadii.squircle(RaqimRadii.r1),
                       ),
                       child: Center(
                         child: RaqimIcon(

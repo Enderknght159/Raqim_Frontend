@@ -10,6 +10,7 @@ import 'package:raqim/core/storage/secure_storage.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/app_loading.dart';
 import 'package:raqim/core/widgets/raqim_backdrop.dart';
+import 'package:raqim/core/widgets/raqim_cover.dart';
 import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/features/admin/presentation/admin_navigation.dart';
@@ -20,6 +21,7 @@ import 'package:raqim/features/auth/domain/auth_session.dart';
 import 'package:raqim/features/auth/domain/models/app_role.dart';
 import 'package:raqim/features/auth/domain/models/user_profile.dart';
 import 'package:raqim/features/auth/presentation/cubits/auth_cubit.dart';
+import 'package:raqim/shared/mode_switcher.dart';
 
 class _FakeAuthRepository extends AuthRepository {
   _FakeAuthRepository(this.profile)
@@ -110,12 +112,13 @@ void main() {
       final scaffold = tester.widget<RaqimCoverScaffold>(
         find.byType(RaqimCoverScaffold),
       );
-      expect(scaffold.coverHeight, 240);
+      expect(scaffold.coverHeight, 284);
       expect(scaffold.backdrop, RaqimBackdropVariant.deep);
       expect(scaffold.title, 'حسابي');
-      expect(scaffold.subtitle, 'مشرف عام + مشرف · جامع الفرقان');
-      expect(scaffold.actions.length, 1);
-      final bell = scaffold.actions.single as RaqimBarButton;
+      expect(scaffold.subtitle, 'جامع الفرقان');
+      expect(scaffold.actions.length, 2);
+      expect(scaffold.actions.first, isA<ModeSwitcher>());
+      final bell = scaffold.actions[1] as RaqimBarButton;
       expect(bell.iconName, RaqimIcons.bell);
       expect(bell.dot, isTrue);
 
@@ -125,11 +128,12 @@ void main() {
       // No character on the account cover.
       expect(find.byType(RaqimCoverCharacter), findsNothing);
 
-      // Cover identity: name, username and role chips (general supervisor).
+      // Cover identity: name (h2) and LTR username as the only meta line.
       expect(find.text('عبد الله الحرباوي'), findsWidgets);
       expect(find.text('frq-admin'), findsWidgets);
-      expect(find.text('مشرف عام'), findsOneWidget);
-      expect(find.text('مشرف'), findsOneWidget);
+      expect(find.byType(RaqimCoverBadge), findsNothing);
+      expect(find.byType(RaqimCoverChip), findsNothing);
+      expect(find.text('مشرف عام · مشرف'), findsOneWidget);
 
       // Identity meta card.
       expect(find.text('المسجد'), findsOneWidget);

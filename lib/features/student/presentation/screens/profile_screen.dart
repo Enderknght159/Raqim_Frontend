@@ -6,6 +6,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/icons/raqim_icons.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/raqim_contrast.dart';
+import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_card.dart';
@@ -20,6 +22,8 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_feedback.dart';
+import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -92,7 +96,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _frame({
     required StudentProfileModel? profile,
-    required String? mosqueName,
     bool sheetIsSliver = false,
     Widget? sheet,
     List<Widget> slivers = const <Widget>[],
@@ -101,7 +104,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final name = profile?.name.trim() ?? '';
     final letter = name.isEmpty ? 'ع' : name.characters.first;
     return RaqimCoverScaffold(
-      coverHeight: 252,
+      coverHeight: 298,
       backdrop: RaqimBackdropVariant.deep,
       title: 'الملف',
       actions: [
@@ -118,7 +121,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: () => context.go('/my-progress/profile'),
         ),
       ],
-      cover: _ProfileCover(profile: profile, mosqueName: mosqueName),
+      cover: _ProfileCover(profile: profile),
       onRefresh: _refresh,
       bottomBar: compact ? const StudentDock(selectedIndex: 4) : null,
       slivers: [
@@ -143,170 +146,205 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       frame: (context, child) => _frame(
         profile: null,
-        mosqueName: null,
         sheet: Padding(padding: const EdgeInsets.all(24), child: child),
       ),
       builder: (context, data) {
         final profile = data.profile;
         return _frame(
           profile: profile,
-          mosqueName: data.mosqueName,
           sheetIsSliver: true,
           sheet: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 16),
-                _barcodeCard(context, profile),
-                const SizedBox(height: 16),
-                const SectionHeader(
-                  icon: Icons.person_outline,
-                  title: 'البيانات',
-                ),
-                const SizedBox(height: 8),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
+                RaqimReveal(
+                  index: 0,
+                  child: RaqimFadePop(
+                    key: ValueKey('profile-qr-${profile.barcode}'),
+                    child: _barcodeCard(context, profile),
                   ),
+                ),
+                const SizedBox(height: 16),
+                RaqimReveal(
+                  index: 1,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _infoRow(
-                        context,
+                      const SectionHeader(
                         icon: Icons.person_outline,
-                        tone: AppColors.greenDeep,
-                        label: 'الاسم',
-                        value: profile.name,
-                        onEdit: () => _requestEdit(
-                          context,
-                          label: 'الاسم',
-                          currentValue: profile.name,
-                          kind: EditKind.text,
-                          field: 'name',
-                        ),
+                        title: 'البيانات',
                       ),
-                      _divider(),
-                      _infoRow(
-                        context,
-                        icon: Icons.family_restroom,
-                        tone: AppColors.teal,
-                        label: 'اسم الأب',
-                        value: profile.fatherName ?? '—',
-                        onEdit: () => _requestEdit(
-                          context,
-                          label: 'اسم الأب',
-                          currentValue: profile.fatherName ?? '',
-                          kind: EditKind.text,
-                          field: 'fatherName',
+                      const SizedBox(height: 8),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
                         ),
-                      ),
-                      _divider(),
-                      _infoRow(
-                        context,
-                        icon: Icons.cake_outlined,
-                        tone: AppColors.rewardText,
-                        label: 'سنة الميلاد',
-                        value: profile.yearOfBirth?.toString() ?? '—',
-                        onEdit: () => _requestEdit(
-                          context,
-                          label: 'سنة الميلاد',
-                          currentValue: profile.yearOfBirth?.toString() ?? '',
-                          kind: EditKind.year,
-                          field: 'yearOfBirth',
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SectionHeader(
-                  icon: Icons.phone_outlined,
-                  title: 'أرقام الهاتف',
-                  trailing: _iconAction(
-                    tooltip: 'إضافة رقم',
-                    icon: Icons.add,
-                    onPressed: () => _addOrEditPhone(context),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 4,
-                  ),
-                  child: Column(
-                    children: [
-                      if (profile.phones.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Text(
-                            'لا أرقام مسجلة',
-                            style: RaqimType.styleOf(
-                              RaqimType.bodySm,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        )
-                      else
-                        for (var i = 0; i < profile.phones.length; i++) ...[
-                          if (i > 0) _divider(),
-                          _phoneRow(
-                            context,
-                            profile.phones[i],
-                            onEdit: () => _addOrEditPhone(
+                        child: Column(
+                          children: [
+                            _infoRow(
                               context,
-                              editing: profile.phones[i],
+                              icon: Icons.person_outline,
+                              tone: AppColors.greenDeep,
+                              label: 'الاسم',
+                              value: profile.name,
+                              onEdit: () => _requestEdit(
+                                context,
+                                label: 'الاسم',
+                                currentValue: profile.name,
+                                kind: EditKind.text,
+                                field: 'name',
+                              ),
                             ),
-                          ),
-                        ],
+                            _divider(),
+                            _infoRow(
+                              context,
+                              icon: Icons.family_restroom,
+                              tone: AppColors.teal,
+                              label: 'اسم الأب',
+                              value: profile.fatherName ?? '—',
+                              onEdit: () => _requestEdit(
+                                context,
+                                label: 'اسم الأب',
+                                currentValue: profile.fatherName ?? '',
+                                kind: EditKind.text,
+                                field: 'fatherName',
+                              ),
+                            ),
+                            _divider(),
+                            _infoRow(
+                              context,
+                              icon: Icons.cake_outlined,
+                              tone: AppColors.rewardText,
+                              label: 'سنة الميلاد',
+                              value: profile.yearOfBirth?.toString() ?? '—',
+                              onEdit: () => _requestEdit(
+                                context,
+                                label: 'سنة الميلاد',
+                                currentValue:
+                                    profile.yearOfBirth?.toString() ?? '',
+                                kind: EditKind.year,
+                                field: 'yearOfBirth',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
-                const SectionHeader(
-                  icon: Icons.manage_accounts_outlined,
-                  title: 'الحساب',
-                ),
-                const SizedBox(height: 8),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  onTap: () => _switchAccount(context),
-                  child: Row(
+                RaqimReveal(
+                  index: 2,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const IconTile(
-                        icon: Icons.swap_horiz,
-                        color: AppColors.teal,
-                        size: 38,
-                        iconSize: 20,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'تبديل الحساب',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: RaqimType.styleOf(
-                            RaqimType.body,
-                            color: AppColors.textPrimary,
-                          ),
+                      SectionHeader(
+                        icon: Icons.phone_outlined,
+                        title: 'أرقام الهاتف',
+                        trailing: _iconAction(
+                          tooltip: 'إضافة رقم',
+                          icon: Icons.add,
+                          onPressed: () => _addOrEditPhone(context),
                         ),
                       ),
-                      const Icon(
-                        Icons.chevron_left,
-                        color: AppColors.textMuted,
+                      const SizedBox(height: 8),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        child: Column(
+                          children: [
+                            if (profile.phones.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                child: Text(
+                                  'لا أرقام مسجلة',
+                                  style: RaqimType.styleOf(
+                                    RaqimType.bodySm,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              )
+                            else
+                              for (
+                                var i = 0;
+                                i < profile.phones.length;
+                                i++
+                              ) ...[
+                                if (i > 0) _divider(),
+                                _phoneRow(
+                                  context,
+                                  profile.phones[i],
+                                  onEdit: () => _addOrEditPhone(
+                                    context,
+                                    editing: profile.phones[i],
+                                  ),
+                                ),
+                              ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                AppButton(
-                  label: 'خروج',
-                  variant: AppButtonVariant.dangerOutline,
-                  icon: Icons.logout,
-                  onPressed: () => _confirmLogout(context),
+                const SizedBox(height: 16),
+                RaqimReveal(
+                  index: 3,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SectionHeader(
+                        icon: Icons.manage_accounts_outlined,
+                        title: 'الحساب',
+                      ),
+                      const SizedBox(height: 8),
+                      AppCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        onTap: () => _switchAccount(context),
+                        child: Row(
+                          children: [
+                            const IconTile(
+                              icon: Icons.swap_horiz,
+                              color: AppColors.teal,
+                              size: 38,
+                              iconSize: 20,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'تبديل الحساب',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: RaqimType.styleOf(
+                                  RaqimType.body,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_left,
+                              color: AppColors.textMuted,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      AppButton(
+                        label: 'خروج',
+                        variant: AppButtonVariant.dangerOutline,
+                        icon: Icons.logout,
+                        onPressed: () => _confirmLogout(context),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 24),
               ],
@@ -319,7 +357,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Confirms before ending the session (student side).
   Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showRaqimDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('تسجيل الخروج'),
@@ -358,7 +396,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             color: AppColors.teal,
             size: 44,
             iconSize: 26,
-            borderRadius: 14,
+            borderRadius: RaqimRadii.r1,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -784,13 +822,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
 enum EditKind { text, year }
 
-/// Cover content for `b7-profile`: amber avatar, name, `barcode ? mosque`,
-/// last-seen pill and the `think` character (sway slow).
+/// Cover content for `b7-profile`: amber avatar, name, last-seen meta line and
+/// the `think` character (sway slow).
 class _ProfileCover extends StatelessWidget {
-  const _ProfileCover({required this.profile, required this.mosqueName});
+  const _ProfileCover({required this.profile});
 
   final StudentProfileModel? profile;
-  final String? mosqueName;
+
+  static const double _charWidth = 94;
 
   @override
   Widget build(BuildContext context) {
@@ -802,7 +841,6 @@ class _ProfileCover extends StatelessWidget {
     final lastSeen = seen == null
         ? '?'
         : '${formatDate(seen)} ${formatTime(seen)}';
-    final mosque = (mosqueName ?? '').trim();
     return Stack(
       children: [
         Positioned.fill(
@@ -832,7 +870,7 @@ class _ProfileCover extends StatelessWidget {
                           color: AppColors.sun,
                           shape: BoxShape.circle,
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.5),
+                            color: RaqimSurface.green.on,
                             width: 3,
                           ),
                         ),
@@ -846,51 +884,21 @@ class _ProfileCover extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            RaqimCoverTitle(text: name, maxLines: 2),
-                            const SizedBox(height: 2),
-                            Row(
-                              children: [
-                                Text(
-                                  p.barcode,
-                                  textDirection: TextDirection.ltr,
-                                  style: RaqimType.styleOf(
-                                    RaqimType.bodySm,
-                                    color: Colors.white.withValues(alpha: 0.88),
-                                  ).copyWith(fontWeight: FontWeight.w500),
-                                ),
-                                if (mosque.isNotEmpty) ...[
-                                  Text(
-                                    ' ? ',
-                                    style: RaqimType.styleOf(
-                                      RaqimType.bodySm,
-                                      color: Colors.white.withValues(
-                                        alpha: 0.88,
-                                      ),
-                                    ),
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      mosque,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: RaqimType.styleOf(
-                                        RaqimType.bodySm,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.88,
-                                        ),
-                                      ).copyWith(fontWeight: FontWeight.w500),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            RaqimCoverBadge(label: 'آخر ظهور: $lastSeen'),
-                          ],
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            end: _charWidth,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              RaqimCoverTitle(text: name, maxLines: 2),
+                              RaqimCoverSub(
+                                text: 'آخر ظهور: $lastSeen',
+                                maxLines: 1,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -899,7 +907,8 @@ class _ProfileCover extends StatelessWidget {
         ),
         const RaqimCoverCharacter(
           pose: RaqimPose.think,
-          size: RaqimCoverCharSize.xs,
+          width: _charWidth,
+          bottom: 32,
           motion: RaqimCharacterMotion.sway,
           slow: true,
           semanticLabel: 'شخصية رقيم',
