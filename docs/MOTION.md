@@ -1,7 +1,7 @@
 # الحركة في التطبيق — «حركة ز»
 
 > **المرجع البرمجي:** `lib/core/theme/raqim_motion.dart` (`RaqimMotion`).
-> **الاختبارات:** `test/raqim_motion_test.dart`، `test/raqim_motion_kit_test.dart`، `test/raqim_page_transitions_test.dart`، `test/raqim_route_duration_test.dart`، إضافة إلى اختبارات Element Motion الجديدة: `test/raqim_toast_test.dart`، `test/raqim_button_chip_motion_test.dart`، `test/raqim_list_row_stat_tile_motion_test.dart`، `test/raqim_banner_skeleton_motion_test.dart`، `test/raqim_empty_state_motion_test.dart`، `test/raqim_quran_attendance_stars_motion_test.dart`، `test/raqim_charts_confetti_splash_motion_test.dart`.
+> **الاختبارات:** `test/raqim_motion_test.dart`، `test/raqim_motion_kit_test.dart`، `test/raqim_page_transitions_test.dart`، `test/raqim_route_duration_test.dart`، إضافة إلى اختبارات Element Motion الجديدة: `test/raqim_toast_test.dart`، `test/raqim_button_chip_motion_test.dart`، `test/raqim_list_row_stat_tile_motion_test.dart`، `test/raqim_banner_skeleton_motion_test.dart`، `test/raqim_empty_state_motion_test.dart`، `test/raqim_quran_attendance_stars_motion_test.dart`، `test/raqim_charts_confetti_splash_motion_test.dart`، `test/raqim_dock_motion_test.dart`، `test/raqim_shell_dock_hosting_test.dart`.
 > **التوست:** `lib/core/widgets/raqim_toast.dart` (`RaqimToast.show` / `RaqimToast.dismiss`) — بديل `SnackBar` في كل التطبيق.
 > مرجع التصميم: خطة الحركة التفاعلية `ui-lab/haraka.html` + `ui-lab/tajriba-motion.js` في مجلد المشروع.
 > **تحديث الجولة 8 (قرار المالك 2026-12-28):** «5 مدد فقط» لم يعد صحيحًا — أُضيفت ثوابت المدد الحرفية المسمّاة من البروتوتايب، وعاد **الظل الخفيف** كجزء من الهوية عبر رموز `RaqimShadows` فقط (بديلًا عن قاعدة «لا ظلال» السابقة).
@@ -81,17 +81,18 @@ AnimatedContainer(
 - `RaqimSlidingTabs.indicatorMove = 460ms` (`spring`) · `indicatorWidth = 420ms` (`soft`).
 - `kRaqimGrowStaggerStep = 30ms` (`RaqimGrow`/`ProgressBar`: `growDelay + index.clamp(0,8) * 30ms`).
 - خطوات الاهتزاز: `shakeStep = 60ms` × مراحل المفاتيح ضمن 420ms.
+- ثوابت الدوك الداخلية (`responsive_shell.dart`): الشريحة 420ms (`spring`) · نافذة اللون 250ms · التسمية 400ms · نبض الأيقونة 300ms (`0.92→1`) · تبديل الأيقونة 250ms (crossfade عند اختلاف `selectedIconName`) · ضغط 320ms (`scale .93`).
 
 ## 4) قواعد التكوين البصري
 
 - الورقة السفلية تتحرك بمعامل **1×**، خلفية الشاشة الخضراء **0.40×**، غطاء الرأس (cover) **0.16×** مع تلاشٍ إلى **82%** عندما تنزلق الورقة فوقه (إطار `RaqimCoverScaffold`).
-- الدوك والزر العائم يدخلان مرة واحدة (`dockIn` 620ms، `fabIn` 600ms + تأخير 120ms) ويختفيان عند النزول بالتمرير (الدوك `118%` 480ms + opacity 280ms؛ FAB `146px` 460ms + opacity 260ms). الدوك داخل شريط `Scaffold` لتفادي قفزات التمرير.
+- الدوك والزر العائم يدخلان مرة واحدة (`dockIn` 620ms، `fabIn` 600ms + تأخير 120ms) ويختفيان عند النزول بالتمرير (الدوك `118%` 480ms + opacity 280ms؛ FAB `146px` 460ms + opacity 260ms). على الشاشات الجذرية المستقلة يبقى الدوك في `Scaffold`/`bottomBar` لتفادي قفزات التمرير؛ وعلى الشلز المدمجة يُستضاف كطبقة overlay ثابتة فوق الصفحة (`RaqimDockHost` + `Stack`) بنفس مدخل `dockIn`/إخفاء النزول دون أن يستهلك تخطيطًا إضافيًا.
 - **الظل الخفيف (قرار الجولة 8):** ظل مسطّح خفيف من `RaqimShadows` فقط (`card`, `stat`, `ticket`, `sheet`, `dock`, `dockOn`, `cta`, `ctaSm`, `sticker`, `bell`, `wordmark`, `dot`) على الأسطح المعتمدة. **ممنوع** `BoxShadow` يدوي، **ممنوع** التوهّج/الهالة (الزر العائم `RaqimFab` يبقى بلا ظل/هالة)، وممنوع `BackdropFilter`/التدرجات.
 - ضغط العناصر: لا تُضاف ظلال عند الضغط. `AppButton`: ضغط `scale(.955) + translateY(1px)` خلال 70ms (`RaqimMotion.snap`) ثم ارتداد `spring` خلال 320ms (`t3`)؛ `AppButton.danger`: مستوٍ 90ms (`press`) بلا تكبير/ارتداد؛ مؤشر التحميل: دورة 0.8s خطية. (قاعدة «إزاحة 2px فقط» القديمة لم تعد صحيحة.)
 
 ## 5) تقليل الحركة (Reduced Motion) والوضع المحيط (Ambient)
 
-النظام قد يطلب إيقاف الحركة (`MediaQuery.disableAnimations` أو `accessibleNavigation`). كل حركة يجب أن تمرّ عبر:
+النظام قد يطلب إيقاف الحركة عبر **`MediaQuery.disableAnimations` وحده** (إزالة الحركة في النظام: Android `animator_duration_scale == 0` / `remove_animations`، iOS/macOS Reduce Motion، الويب `prefers-reduced-motion: reduce`). لا يُستخدم `accessibleNavigation` لهذا القرار (انظر أدناه). كل حركة يجب أن تمرّ عبر:
 
 ```dart
 if (RaqimMotion.reduced(context)) {
@@ -101,7 +102,8 @@ final d = RaqimMotion.duration(context, RaqimMotion.t4); // Duration.zero عند
 ```
 
 **قاعدتان منفصلتان في `RaqimMotion`:**
-- `RaqimMotion.reduced(context)` → `true` عند `disableAnimations || accessibleNavigation`. تُستخدم لكل الحركات (بما فيها الاستجابة لمرة واحدة). `RaqimMotion.duration(context, base)` ترجع `Duration.zero` عندها.
+- `RaqimMotion.reduced(context)` → `true` عند `MediaQuery.disableAnimations` **فقط**. تُستخدم لكل الحركات (بما فيها الاستجابة لمرة واحدة). `RaqimMotion.duration(context, base)` ترجع `Duration.zero` عندها.
+  - **لماذا يُتجاهل `accessibleNavigation`؟** على Android يصبح `accessibleNavigation = true` بمجرد تفعيل **أي** خدمة وصول (TalkBack، قارئ شاشة، مدير كلمات مرور…) حتى عندما يكون مقياس حركة النظام `animator_duration_scale = 1.0` و`remove_animations = 0`؛ فكان اعتباره تقليل حركة يعطّل **كل** حركة رقيم بصمت لهؤلاء المستخدمين (تختفي حركة الدوك والأغلفة والانتقالات). طلب إزالة الحركة الحقيقي على Android يصل عبر `disableAnimations` (المشتق من `remove_animations` / مقياس الحركة الصفري)، وعلى iOS/الويب عبر `prefers-reduced-motion`، لذا تبقى الحركة محترمة لمن طلب إزالتها فعلًا. الاختبارات الحارسة: `test/raqim_motion_test.dart` و`test/raqim_cover_primitives_test.dart` (تُثبت أن `accessibleNavigation` وحده لا يجمّد الحركة، وأن `disableAnimations` يجمّدها ولو مع `accessibleNavigation`).
 - `RaqimMotion.ambient(context)` → `true` فقط إذا لم يكن `reduced` **و** التطبيق ليس تحت اختبار (`flutter test`/`integration_test`، يُكتشف وقت التشغيل عبر `TestPlatformDispatcher` + `isFlutterTest` const) **أو** كان `RaqimMotion.debugAmbientInTests = true` (اختبار يريد فحص المسار المحيط؛ يُعاد إلى `false` في `addTearDown`، ولا يُضبط في كود الإنتاج). `reduced` تغلب دائمًا على `debugAmbientInTests`.
 - **الحلقات الزخرفية** (طفو/ميل الشخصية، مسح `RaqimScanLine`، نبضات الخمول) تشترط `ambient(context)`؛ **ردود الفعل لمرة واحدة** (Reveal/CountUp/Grow/FadePop/Shake/الأوراق/الحوارات/الحلقة/الرسم) تشترط `reduced` فقط.
 - لا حلقات زخرفية على مسار التمرير؛ وكل `Ticker` يتوقف عند اكتمال الحركة ويُحرَّر في `dispose`.
@@ -115,6 +117,7 @@ final d = RaqimMotion.duration(context, RaqimMotion.t4); // Duration.zero عند
 | `RaqimFadePop` | 450ms `spring`: opacity 0→1 + scale .9→1 + translateY 8→0 | الإطار النهائي بلا ticker |
 | `RaqimShake` | 420ms عند تغيّر `trigger` بمفاتيح `0,-6,5,-4,3,0` | يُتخطّى بلا Controller |
 | `RaqimSlidingTabs` | مؤشر 460ms `spring` + عرض 420ms `soft` | `Duration.zero` |
+| `RaqimDock` | شريحة 420ms `spring` (ارتداد خفيف) + نافذة لون 250ms + تسمية 400ms + نبض أيقونة 300ms + crossfade 250ms + ضغط `.93`/320ms | انتقال فوري والشريحة في مكانها الجديد بلا ticker (لا تهتز ولا تتلاشى) |
 | `RaqimScanLine` | مسح 2200ms ذهابًا وعودة بشرط `active && ambient` | خط ثابت في المنتصف بلا ticker |
 | `showRaqimSheet` | slide 106%→0 بـ 560 `soft`؛ خروج 280 `inCurve`؛ حاجز 300 | مدة صفر |
 | `showRaqimDialog` | scale .86→1 بـ 460 `spring` + تلاشي 220 (عكسي 220) | فوري |
@@ -150,8 +153,18 @@ final d = RaqimMotion.duration(context, RaqimMotion.t4); // Duration.zero عند
 | `DistributionBars` | أعمدة `scaleY` من الأسفل 600ms `soft` + تباعد 50ms (مع تأخير بدء 100ms من `RaqimMotion.growDelay` — متبقٍّ للتوافق مع `raqim_motion_kit_test.dart` وليس في CSS البروتوتايب)؛ تحت `reduced` ارتفاع كامل فورًا. |
 | `RaqimConfetti` | انطلاق 750ms (26 قصاصة، `CustomPainter` واحد) ثم يزيل نفسه؛ تحت `reduced` لا يفعل شيئًا. |
 | `SplashScreen` | دخول الشاشة: تلاشٍ + `scale(.96→1)` خلال 500ms `out`؛ `splashPop` للشعار/الشخصية/العنوان/العنوان الفرعي/التذييل (0/120/250/350/450ms)؛ الفقاعات ونبض النقاط زخرفية مشروطة بـ `ambient`/`debugAmbientLoopsInTests` وتتوقف تحت `reduced`. |
+| `RaqimDock` | **دوك منزلق بفتحات متساوية:** كل التبويبات بعرض متساوٍ (أيقونة فوق تسمية ظاهرة دائمًا)، وشريحة نشطة واحدة ثابتة الشكل `AppColors.greenDeep` (squircle `r4`، بلا تدرّج/تلوين) تنزلق أفقيًا بين الفتحات خلال 420ms بمنحنى `RaqimMotion.spring` (ارتداد خفيف يتجاوز الهدف ثم يستقر) عبر `AlignmentDirectional` فيعمل RTL/LTR بالاتجاه الصحيح. ظل `RaqimShadows.dockOn` يظهر **فقط عند الاستقرار** (`settled`) ولا يسافر مع الشريحة (بلا ظل أثناء الطيران)؛ ظل `RaqimShadows.dock` على الإطار الخارجي `r7` لا يُقصّ. أثناء الانزلاق: نافذة تلوين المحتوى 250ms (`ease`)، تسمية التبويب الجديد تظهر بتلاشٍ + إزاحة 4px خلال 400ms (`out`)، أيقونته تنبض `0.92→1` خلال 300ms (`spring`)، وعند اختلاف `selectedIconName` عن `iconName` تعبر الأيقونتان بـ `AnimatedSwitcher` 250ms. الضغط يخفض التبويب إلى `.93` ويرتد خلال 320ms (`spring`). تحت `reduced`: لا ticker ولا انتقالات — الشريحة تقفز فورًا والظل حاضر. يتسع لـ 5 تبويبات على 320px مع textScale 1.3 بلا overflow. |
 
-> سلامة الحركة: ما سبق يحترم `reduced` و`ambient`، وتغطيه 7 ملفات اختبار جديدة + الاختبارات الحارسة المحدّثة (`raqim_controls_test`، `raqim_shadow_squircle_rules_test`، `widget_test`). آخر تحقق: `flutter analyze --no-pub` نظيف و`flutter test --no-pub` → 1370 اختبارًا ناجحًا.
+### الدوك العائم المستضاف (Persistent Hosted Dock)
+
+- **المشكلة:** كل شاشة جذرية كانت تملك `StudentDock`/`TeacherDock`/`AdminDock` محليًا، فيُعاد تركيب الدوك مع كل انتقال تبويب وتُفقد الشريحة الانزلاق بين التبويبات.
+- **الحل:** `RaqimDockHost` (`lib/core/widgets/raqim_dock_scope.dart`) علم `InheritedWidget` (`isHosted(context)`، افتراضي `false`). على النافذة الضيقة يلفّ `AdminShell`/`StudentShell`/`TeacherShell` صفحات **التبويبات الجذرية فقط** (مطابقة تامة للمسار عبر `studentRootIndexForPath`/`teacherRootIndexForPath`/`adminIndexForPath`) بـ `RaqimDockHost(hosted: true)` ويعرض دوكًا واحدًا ثابتًا في `Stack` فوق الصفحة (`Positioned(bottom: 0)`، بلا استهلاك تخطيط)؛ فيبقى الدوك حيًّا وتنزلق شريحته بين التبويبات. **صفحات التفاصيل تحصل على `hosted: false` وبلا دوك.**
+- **الشاشات الجذرية:** تقرأ `compact && RaqimDockHost.isHosted(context)`؛ عند الاستضافة تُسقط دوكها المحلي وتُمرّر `RaqimCoverScaffold.reserveDock: true` (يحتفظ بممر الدوك 118px في حشوة الورقة، ويرفع شريط التحديد الجماعي المحلي إلى `86 + MediaQuery.padding.bottom`). عند التركيب المستقل (اختبارات الشاشات/المسارات المباشرة خارج الشل) يبقى الدوك المحلي كما هو ويعمل `reserveDock` تلقائيًا عند وجود `bottomBar`.
+- **ذاكرة الاختيار عبر إعادة التركيب (للمستقل):** `RaqimDock` يحفظ آخر فهرس مختار لكل مجموعة وجهات (مفتاح المسارات المضمومة) في `_lastSelected`، فينزلق الدوك الجديد من التبويب السابق بدل الوميض من الصفر؛ `RaqimDock.debugResetSelectionMemory()` للاختبارات فقط.
+- **تدقيق الأيقونات:** كل `iconName`/`selectedIconName` في تنقّل الإدارة (grid/users/folder→layers/sliders→shield/user) والطالب (book/medal/scroll/team/user) والمعلم (calendar→calendarCheck/users/user) ثوابت `RaqimIcons.*` موجودة في `lib/core/icons/raqim_icons.dart` ولها ملفات SVG مقابلة في `assets/icons/`؛ يحرسه اختبار «every navigation tab icon is a RaqimIcons constant with an asset» في `test/raqim_dock_motion_test.dart`.
+- **الاختبارات:** `test/raqim_dock_motion_test.dart` (13 اختبارًا: الاستقرار الأولي، الانزلاق من المحفوظ، الفتحات المتساوية والفهارس، الضغط والارتداد، reduced remount، 320px@1.3x، ظل `dockOn` عند السكون فقط ولا يسافر، اختيار null/فارغ/خارج النطاق، تدقيق الأيقونات، crossfade أيقونات الإدارة، أيقونات الطالب والمعلم) و`test/raqim_shell_dock_hosting_test.dart` (9 اختبارات: مطابقة الجذور التامة للطالب/المعلم/الإدارة، افتراضي `RaqimDockHost` وتتبعه، دوك واحد مستضاف عبر تبويبات كل شل، وبقاء الدوك المحلي للشاشة المستقلة) + تحديث `test/raqim_shell_test.dart` و`test/raqim_shadow_squircle_rules_test.dart` و`test/raqim_cover_primitives_test.dart`.
+
+> سلامة الحركة: ما سبق يحترم `reduced` و`ambient`، وتغطيه ملفات اختبار Element Motion الجديدة + الاختبارات الحارسة المحدّثة (`raqim_controls_test`، `raqim_shadow_squircle_rules_test`، `raqim_shell_test`، `raqim_dock_motion_test`، `raqim_shell_dock_hosting_test`، `widget_test`). آخر تحقق: `flutter analyze --no-pub` نظيف و`flutter test --no-pub` → 1392 اختبارًا ناجحًا (1370 سابقًا + 22 اختبارًا جديدًا: 13 للدوك و9 للاستضافة).
 
 ### المتبقي الاختياري (P2)
 

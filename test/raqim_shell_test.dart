@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:raqim/core/theme/app_colors.dart';
 import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/theme/raqim_contrast.dart';
+import 'package:raqim/core/theme/raqim_radii.dart';
+import 'package:raqim/core/theme/raqim_shadows.dart';
 import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/responsive_scope.dart';
 import 'package:raqim/core/widgets/responsive_shell.dart';
@@ -81,7 +83,7 @@ void main() {
       expect(tapped, 1);
     });
 
-    testWidgets('active pill fill is greenDeep, never greenFab', (
+    testWidgets('active pill is a single static greenDeep indicator, never greenFab', (
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
@@ -92,17 +94,59 @@ void main() {
       await tester.pumpWidget(_shellApp(size: const Size(390, 844)));
       await tester.pumpAndSettle();
 
+      final dock = find.byType(RaqimDock);
       final fills = tester
-          .widgetList<AnimatedContainer>(
-            find.descendant(
-              of: find.byType(RaqimDock),
-              matching: find.byType(AnimatedContainer),
-            ),
+          .widgetList<DecoratedBox>(
+            find.descendant(of: dock, matching: find.byType(DecoratedBox)),
           )
           .map((c) => (c.decoration as ShapeDecoration?)?.color)
           .toList();
       expect(fills.where((c) => c == AppColors.greenDeep), hasLength(1));
       expect(fills, isNot(contains(AppColors.greenFab)));
+      // The outer paper surface is the only other fill.
+      expect(fills.where((c) => c == AppColors.paper), hasLength(1));
+
+      // The active pill is one static r4 squircle carrying dockOn at rest.
+      final active = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: dock, matching: find.byType(DecoratedBox)),
+          )
+          .where((c) {
+            final d = c.decoration;
+            return d is ShapeDecoration && d.color == AppColors.greenDeep;
+          })
+          .single;
+      final indicator = active.decoration as ShapeDecoration;
+      expect(indicator.shadows, RaqimShadows.dockOn);
+      expect(indicator.shape, isA<RoundedSuperellipseBorder>());
+      expect(
+        (indicator.shape as RoundedSuperellipseBorder).borderRadius,
+        BorderRadius.circular(RqDockSizes.itemRadius),
+      );
+      expect(RqDockSizes.itemRadius, RaqimRadii.r4);
+
+      // Outer dock is the r7 squircle with the static dock shadow.
+      final outer = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: dock, matching: find.byType(DecoratedBox)),
+          )
+          .map((c) => c.decoration)
+          .whereType<ShapeDecoration>()
+          .where((d) => d.color == AppColors.paper)
+          .single;
+      expect(outer.shadows, RaqimShadows.dock);
+      expect(
+        (outer.shape as RoundedSuperellipseBorder).borderRadius,
+        BorderRadius.circular(RaqimRadii.r7),
+      );
+
+      // The pill decoration is static (no AnimatedContainer interpolating
+      // shadows or geometry); only transform/opacity/colour animate.
+      expect(
+        find.descendant(of: dock, matching: find.byType(AnimatedContainer)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('five tabs fit a 320px screen at 1.3x text scale', (
@@ -119,6 +163,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.byType(RaqimDock), findsOneWidget);
+      const labels = ['الرئيسية', 'القرآن', 'التحصيل', 'حلقاتي', 'الملف'];
+      for (final label in labels) {
+        expect(find.text(label), findsOneWidget);
+        // 320 - 16 outer (tight) - 12 inner padding = 292 → 58.4 per slot.
+        expect(
+          tester.getSize(find.bySemanticsLabel(label)).width,
+          closeTo(58.4, 0.01),
+        );
+      }
     });
 
     testWidgets('reduced motion and hidden navigation behave', (

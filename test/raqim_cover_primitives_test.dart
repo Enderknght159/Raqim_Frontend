@@ -350,16 +350,34 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0, reason: '$variant');
       }
 
-      // accessibleNavigation also counts as reduced motion.
-      await _pumpBackdrop(
-        tester,
-        coverHeight: 300,
-        scrollOffset: 120,
-        accessibleNavigation: true,
-      );
-      expect(tester.takeException(), isNull);
-      _expectOffsets(_backdropOffsets(tester), List.filled(6, Offset.zero));
-      expect(tester.binding.transientCallbackCount, 0);
+      // accessibleNavigation alone is NOT reduced motion: on Android it can
+      // be true whenever any accessibility service is enabled even with
+      // animations fully on, so parallax must keep matching the normal case.
+      for (final variant in RaqimBackdropVariant.values) {
+        await _pumpBackdrop(
+          tester,
+          variant: variant,
+          coverHeight: 300,
+          scrollOffset: 120,
+        );
+        final expected = _backdropOffsets(tester);
+
+        await _pumpBackdrop(
+          tester,
+          variant: variant,
+          coverHeight: 300,
+          scrollOffset: 120,
+          accessibleNavigation: true,
+        );
+        expect(tester.takeException(), isNull, reason: '$variant');
+        final actual = _backdropOffsets(tester);
+        _expectOffsets(actual, expected);
+        expect(
+          actual.any((o) => o != Offset.zero),
+          isTrue,
+          reason: '$variant should not freeze under accessibleNavigation',
+        );
+      }
     });
   });
 

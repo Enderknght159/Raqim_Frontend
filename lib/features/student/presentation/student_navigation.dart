@@ -80,6 +80,23 @@ int studentIndexForPath(String path) {
   return 0;
 }
 
+/// Index of the tab whose root path exactly matches [path] (an optional
+/// trailing slash is ignored), or `null` for detail pages such as
+/// `/my-progress/courses/1`.
+///
+/// Unlike [studentIndexForPath] (which falls back to tab 0 for the rail on
+/// detail pages), this only matches the five root tabs, so the persistent
+/// compact dock is hosted on root tabs only.
+int? studentRootIndexForPath(String path) {
+  final normalized = path.length > 1 && path.endsWith('/')
+      ? path.substring(0, path.length - 1)
+      : path;
+  for (var i = 0; i < studentTabs.length; i++) {
+    if (studentTabs[i].path == normalized) return i;
+  }
+  return null;
+}
+
 /// Floating dock shown inside each student root screen's
 /// `RaqimCoverScaffold.bottomBar` on compact windows.
 class StudentDock extends StatelessWidget {

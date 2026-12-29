@@ -20,6 +20,7 @@ import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
@@ -139,6 +140,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
   /// [AsyncSection]s.
   Widget _frame({required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     final profile = currentProfile(context);
     // Standalone tests without an AuthCubit (profile == null) fall back to
     // the admin identity, matching the prototype's default role range.
@@ -184,7 +186,10 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         staffName: staffName,
       ),
       onRefresh: _refresh,
-      bottomBar: compact ? const AdminDock(selectedPath: '/admin/courses') : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const AdminDock(selectedPath: '/admin/courses') : null),
+      reserveDock: hostedDock,
       floatingActionButton: canEditModule(context, 'courses')
           ? RaqimFab(
               tooltip: 'دورة جديدة',
@@ -391,7 +396,10 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         color: AppColors.greenDeep,
       ),
     ];
-    Widget tile(int index, ({String label, int value, String icon, Color color}) item) {
+    Widget tile(
+      int index,
+      ({String label, int value, String icon, Color color}) item,
+    ) {
       return RaqimReveal(
         index: index,
         child: _KpiStat(
@@ -408,9 +416,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
         minItemWidth: 100,
         maxColumns: 6,
         spacing: 8,
-        children: [
-          for (var i = 0; i < items.length; i++) tile(i, items[i]),
-        ],
+        children: [for (var i = 0; i < items.length; i++) tile(i, items[i])],
       );
     }
     return _statsCompactWrap(context, [
@@ -496,10 +502,7 @@ class _AdminCoursesScreenState extends State<AdminCoursesScreen> {
             iconName: RaqimIcons.calendarCheck,
             title: 'آخر جلسة مضافة',
             trailing: _sameDay(session.date, DateTime.now())
-                ? const _SectionNote(
-                    'مفتوحة اليوم',
-                    color: AppColors.greenDeep,
-                  )
+                ? const _SectionNote('مفتوحة اليوم', color: AppColors.greenDeep)
                 : null,
           ),
         ),
@@ -773,7 +776,12 @@ class _CoursesCover extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: FutureBuilder<List<AdminCourseSummary>>(

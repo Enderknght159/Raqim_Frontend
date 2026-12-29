@@ -16,6 +16,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
@@ -56,7 +57,8 @@ class AdminSystemScreen extends StatelessWidget {
     final canTeachers = canViewModule(context, 'teams');
     final isAdmin = profile == null || profile.isAdmin;
     // Sync/kiosk is an admin tool, or granted through the `kiosk` ability.
-    final canSync = profile == null || profile.isAdmin || profile.hasKioskAbility;
+    final canSync =
+        profile == null || profile.isAdmin || profile.hasKioskAbility;
 
     final tools = <_Tool>[
       if (canExcel)
@@ -141,6 +143,7 @@ class AdminSystemScreen extends StatelessWidget {
         : rawName.characters.first;
     final roleLabel = isAdmin ? 'المدير' : 'المشرف';
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
 
     return RaqimCoverScaffold(
       coverHeight: 308,
@@ -161,9 +164,10 @@ class AdminSystemScreen extends StatelessWidget {
         ),
       ],
       cover: _SystemCover(roleLabel: roleLabel),
-      bottomBar: compact
-          ? const AdminDock(selectedPath: '/admin/system')
-          : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const AdminDock(selectedPath: '/admin/system') : null),
+      reserveDock: hostedDock,
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         if (tools.isNotEmpty) ...[
@@ -208,7 +212,12 @@ class _SystemCover extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: RaqimCoverHello(
@@ -380,76 +389,76 @@ class _HubCard extends StatelessWidget {
           onTap: () => context.push(tool.path),
           customBorder: shape,
           child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 148),
-          child: Padding(
-            padding: const EdgeInsets.all(11),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    IconTile(
-                      iconName: tool.icon,
-                      color: tool.color,
-                      size: 42,
-                      iconSize: 21,
-                    ),
-                    const Spacer(),
-                    const RaqimIcon(
-                      RaqimIcons.chevLeft,
-                      size: 17,
+            constraints: const BoxConstraints(minHeight: 148),
+            child: Padding(
+              padding: const EdgeInsets.all(11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      IconTile(
+                        iconName: tool.icon,
+                        color: tool.color,
+                        size: 42,
+                        iconSize: 21,
+                      ),
+                      const Spacer(),
+                      const RaqimIcon(
+                        RaqimIcons.chevLeft,
+                        size: 17,
+                        color: AppColors.textMuted,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    tool.label,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.bodySm,
+                      color: AppColors.textPrimary,
+                    ).copyWith(fontWeight: FontWeight.w800, height: 1.4),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    tool.subtitle,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: RaqimType.styleOf(
+                      RaqimType.micro,
                       color: AppColors.textMuted,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  tool.label,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: RaqimType.styleOf(
-                    RaqimType.bodySm,
-                    color: AppColors.textPrimary,
-                  ).copyWith(fontWeight: FontWeight.w800, height: 1.4),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  tool.subtitle,
-                  maxLines: 4,
-                  overflow: TextOverflow.ellipsis,
-                  style: RaqimType.styleOf(
-                    RaqimType.micro,
-                    color: AppColors.textMuted,
-                  ).copyWith(fontWeight: FontWeight.w600, height: 1.55),
-                ),
-                if (badge != null)
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.bottomStart,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
-                          decoration: ShapeDecoration(
-                            color: AppColors.greenTint,
-                            shape: RaqimRadii.squircle(RaqimRadii.pill),
-                          ),
-                          child: Text(
-                            badge,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: RaqimType.styleOf(
-                              RaqimType.micro,
-                              color: AppColors.greenDeep,
-                            ).copyWith(fontWeight: FontWeight.w800),
+                    ).copyWith(fontWeight: FontWeight.w600, height: 1.55),
+                  ),
+                  if (badge != null)
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.bottomStart,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(8, 3, 8, 4),
+                            decoration: ShapeDecoration(
+                              color: AppColors.greenTint,
+                              shape: RaqimRadii.squircle(RaqimRadii.pill),
+                            ),
+                            child: Text(
+                              badge,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: RaqimType.styleOf(
+                                RaqimType.micro,
+                                color: AppColors.greenDeep,
+                              ).copyWith(fontWeight: FontWeight.w800),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           ),
         ),
       ),

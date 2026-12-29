@@ -46,6 +46,7 @@ class RaqimCoverScaffold extends StatefulWidget {
     this.sheetPadding,
     this.onRefresh,
     this.bottomBar,
+    this.reserveDock = false,
     this.floatingActionButton,
     this.background = AppColors.surfacePage,
     this.resizeToAvoidBottomInset = true,
@@ -99,6 +100,14 @@ class RaqimCoverScaffold extends StatefulWidget {
 
   /// Dock pinned to the bottom; hides while scrolling down.
   final Widget? bottomBar;
+
+  /// True when a root shell hosts the compact dock as an overlay above this
+  /// page (`RaqimDockHost.isHosted`) instead of this scaffold's [bottomBar].
+  ///
+  /// Keeps the 118 px dock lane in the sheet's bottom padding and, when a
+  /// local [bottomBar] exists (the bulk selection bar), lifts it above the
+  /// external dock lane so the two never overlap.
+  final bool reserveDock;
 
   /// Floating button pinned above the dock; hides while scrolling down.
   final Widget? floatingActionButton;
@@ -166,12 +175,11 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
       _solid.value = _isSolid ? 1 : 0;
       return;
     }
-    _solidCtl =
-        AnimationController(
-          vsync: this,
-          duration: _solidDuration,
-          value: _isSolid ? 1 : 0,
-        )..addListener(_onSolidTick);
+    _solidCtl = AnimationController(
+      vsync: this,
+      duration: _solidDuration,
+      value: _isSolid ? 1 : 0,
+    )..addListener(_onSolidTick);
     if (_entrancePlayed) {
       _dockCtl = AnimationController(
         vsync: this,
@@ -263,18 +271,17 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
     final bottomPad =
         (widget.flush
             ? 40.0
-            : (widget.bottomBar == null && widget.floatingActionButton == null
-                  ? 44.0
-                  : 118.0)) +
+            : (widget.reserveDock ||
+                      widget.bottomBar != null ||
+                      widget.floatingActionButton != null
+                  ? 118.0
+                  : 44.0)) +
         media.bottom;
 
     Widget scrollView = CustomScrollView(
       controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: <Widget>[
-        _buildCoverSliver(),
-        _buildSheetSliver(bottomPad),
-      ],
+      slivers: <Widget>[_buildCoverSliver(), _buildSheetSliver(bottomPad)],
     );
     final onRefresh = widget.onRefresh;
     if (onRefresh != null) {
@@ -307,7 +314,9 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
             Positioned(
               left: 0,
               right: 0,
-              bottom: 0,
+              // A hosted external dock occupies the bottom lane; a local bar
+              // (bulk selection) sits above it instead of overlapping.
+              bottom: widget.reserveDock ? 86 + media.bottom : 0,
               // Flush: the bottom bar brings its own insets (`RaqimDock` pads
               // itself 12 / 10 + safe area, matching `.pa-dockwrap`).
               child: _buildHiding(
@@ -457,11 +466,11 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
         ),
       ),
       sliver: SliverPadding(
-        padding: widget.sheetPadding ?? EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
+        padding:
+            widget.sheetPadding ?? EdgeInsets.fromLTRB(16, 12, 16, bottomPad),
         sliver: SliverMainAxisGroup(
           slivers: <Widget>[
-            if (!widget.noGrip)
-              const SliverToBoxAdapter(child: _SheetGrip()),
+            if (!widget.noGrip) const SliverToBoxAdapter(child: _SheetGrip()),
             ...widget.slivers,
           ],
         ),
@@ -501,9 +510,7 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
           final titleOpacity = always
               ? 1.0
               : Curves.easeOut.transform(s).clamp(0.0, 1.0);
-          final titleY = always
-              ? 0.0
-              : 6 * (1 - RaqimMotion.soft.transform(s));
+          final titleY = always ? 0.0 : 6 * (1 - RaqimMotion.soft.transform(s));
 
           return RaqimCoverBarState(
             solid: s,
@@ -550,11 +557,14 @@ class _RaqimCoverScaffoldState extends State<RaqimCoverScaffold>
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
-                              for (var i = 0; i < widget.actions.length; i++)
-                                ...<Widget>[
-                                  if (i > 0) const SizedBox(width: 6),
-                                  widget.actions[i],
-                                ],
+                              for (
+                                var i = 0;
+                                i < widget.actions.length;
+                                i++
+                              ) ...<Widget>[
+                                if (i > 0) const SizedBox(width: 6),
+                                widget.actions[i],
+                              ],
                             ],
                           ),
                         ],

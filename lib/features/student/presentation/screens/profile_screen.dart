@@ -22,6 +22,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_toast.dart';
@@ -102,6 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     List<Widget> slivers = const <Widget>[],
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     final name = profile?.name.trim() ?? '';
     final letter = name.isEmpty ? 'ع' : name.characters.first;
     return RaqimCoverScaffold(
@@ -124,7 +126,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
       cover: _ProfileCover(profile: profile),
       onRefresh: _refresh,
-      bottomBar: compact ? const StudentDock(selectedIndex: 4) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const StudentDock(selectedIndex: 4) : null),
+      reserveDock: hostedDock,
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         if (sheet != null)

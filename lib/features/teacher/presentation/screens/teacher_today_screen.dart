@@ -23,6 +23,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_icon.dart';
@@ -480,6 +481,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
 
   Widget _frame({required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     final selection = _selection;
     final teacherName = _teacherFirstName(context);
     final barSub = selection == null
@@ -505,15 +507,17 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
       ],
       cover: _TodayCover(teacherName: teacherName, roster: _roster),
       onRefresh: _refresh,
-      bottomBar: compact ? const TeacherDock(selectedIndex: 0) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const TeacherDock(selectedIndex: 0) : null),
+      reserveDock: hostedDock,
       floatingActionButton: RaqimFab(
         tooltip: 'إضافة سجل',
         actions: [
           RaqimFabAction(
             label: 'تسميع حفظ',
             iconName: RaqimIcons.book,
-            onPressed: () =>
-                _openComposer(kind: TeacherRecordKind.quranTasmi),
+            onPressed: () => _openComposer(kind: TeacherRecordKind.quranTasmi),
           ),
           RaqimFabAction(
             label: 'معاملة',
@@ -821,12 +825,13 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
                             TextSpan(text: '${selection.courseName} · '),
                             TextSpan(
                               text: selection.dateLabel,
-                              style: RaqimType.styleOf(
-                                RaqimType.caption,
-                                color: AppColors.textSecondary,
-                              ).copyWith(
-                                fontFeatures: RaqimType.tabularFigures,
-                              ),
+                              style:
+                                  RaqimType.styleOf(
+                                    RaqimType.caption,
+                                    color: AppColors.textSecondary,
+                                  ).copyWith(
+                                    fontFeatures: RaqimType.tabularFigures,
+                                  ),
                             ),
                           ],
                         ),
@@ -1113,7 +1118,12 @@ class _TodayCover extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: RaqimCoverHello(
@@ -1344,8 +1354,7 @@ class _StatTile extends StatelessWidget {
                     countOnce: true,
                     style: valueStyle,
                   ),
-                  if (suffixText != null)
-                    Text(suffixText, style: suffixStyle),
+                  if (suffixText != null) Text(suffixText, style: suffixStyle),
                 ],
               ),
             )

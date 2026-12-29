@@ -11,6 +11,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/raqim_tabs.dart';
 import '../../../../core/widgets/responsive_scope.dart';
@@ -210,6 +211,7 @@ class _AdminContentScreenState extends State<AdminContentScreen> {
         ? _selected
         : (kinds.isEmpty ? null : kinds.first);
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
 
     final profile = adminProfileOf(context);
     final rawName = profile?.name.trim() ?? '';
@@ -238,9 +240,10 @@ class _AdminContentScreenState extends State<AdminContentScreen> {
       ],
       cover: _ContentCover(counts: _counts),
       onRefresh: kinds.isEmpty ? null : () => _load(isRefresh: true),
-      bottomBar: compact
-          ? const AdminDock(selectedPath: '/admin/content')
-          : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const AdminDock(selectedPath: '/admin/content') : null),
+      reserveDock: hostedDock,
       slivers: _slivers(context, kinds, selected),
     );
   }

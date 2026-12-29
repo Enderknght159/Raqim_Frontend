@@ -15,6 +15,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
@@ -122,6 +123,7 @@ class _QuranScreenState extends State<QuranScreen> {
   Widget build(BuildContext context) {
     final repo = StudentRepositoryScope.of(context);
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     return RaqimCoverScaffold(
       coverHeight: 308,
       backdrop: RaqimBackdropVariant.green,
@@ -264,7 +266,10 @@ class _QuranScreenState extends State<QuranScreen> {
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
       onRefresh: _refresh,
-      bottomBar: compact ? const StudentDock(selectedIndex: 1) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const StudentDock(selectedIndex: 1) : null),
+      reserveDock: hostedDock,
     );
   }
 }

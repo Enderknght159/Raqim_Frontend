@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/widgets/raqim_dock_scope.dart';
 import '../../../core/widgets/responsive_scope.dart';
 import '../../../core/widgets/responsive_shell.dart';
 import '../data/admin_repository.dart';
@@ -30,9 +31,10 @@ class AdminRepositoryScope extends InheritedWidget {
 /// Admin/supervision shell: tabs filtered by the account's server capabilities
 /// (a scoped supervisor sees only the sections they may access).
 ///
-/// On compact windows it adds nothing but the responsive scope: every admin
-/// root screen owns its prototype cover, floating app bar and `AdminDock`.
-/// Detail pages own their `RaqimCoverScaffold` too. On landscape/tablet/web a
+/// On compact windows the shell hosts one persistent `AdminDock` overlay
+/// (`RaqimDockHost(hosted: true)`) above root-tab pages so its indicator slides
+/// between tabs; root screens drop their local dock and reserve the lane.
+/// Detail pages get no dock (`hosted: false`). On landscape/tablet/web a
 /// RTL-aware rail stays visible while a detail page is open.
 class AdminShell extends StatelessWidget {
   const AdminShell({super.key, required this.child});
@@ -62,7 +64,29 @@ class AdminShell extends StatelessWidget {
         final index = adminIndexForPath(path, tabs);
 
         if (data.isCompact) {
-          return ResponsiveScope(data: data, child: child);
+          // Root tabs host one persistent dock above the page so its green
+          // indicator survives tab changes; detail pages (index < 0) get none.
+          final hosted = index >= 0;
+          return ResponsiveScope(
+            data: data,
+            child: RaqimDockHost(
+              hosted: hosted,
+              child: hosted
+                  ? Stack(
+                      fit: StackFit.expand,
+                      children: <Widget>[
+                        child,
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: AdminDock(selectedPath: path),
+                        ),
+                      ],
+                    )
+                  : child,
+            ),
+          );
         }
 
         return ResponsiveScope(

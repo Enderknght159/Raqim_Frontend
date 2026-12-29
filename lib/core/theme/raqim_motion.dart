@@ -178,10 +178,21 @@ abstract final class RaqimMotion {
   }
 
   /// True when the platform/user asked for reduced motion.
+  ///
+  /// Follows the platform's remove-animations signal only
+  /// (`MediaQuery.disableAnimations`: Android `animator_duration_scale == 0`,
+  /// iOS/macOS Reduce Motion, web `prefers-reduced-motion: reduce`).
+  ///
+  /// Deliberately ignores `MediaQuery.accessibleNavigation`: on Android that
+  /// flag turns true merely because *any* accessibility service is enabled,
+  /// even while animations are fully on (`animator_duration_scale == 1.0`).
+  /// Treating it as reduced motion silently disabled every Raqim animation
+  /// for those users, so accessibility services that do not remove
+  /// animations must not lose motion.
   static bool reduced(BuildContext context) {
     final mq = MediaQuery.maybeOf(context);
     if (mq == null) return false;
-    return mq.disableAnimations || mq.accessibleNavigation;
+    return mq.disableAnimations;
   }
 
   /// [base] duration, or [Duration.zero] under reduced motion.

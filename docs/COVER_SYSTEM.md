@@ -106,7 +106,7 @@
 - `margin-top: -24px` (تطفو فوق الغلاف)، خلفية `var(--bg)` = `AppColors.surfacePage` (#F8F6F0).
 - الحواف العلوية: `border-radius: 39.2px 39.2px 0 0` (`RoundedSuperellipseBorder` أعلى فقط، `RaqimRadii.r7` = 39.2؛ وهذا شكل ورقة `RaqimCoverScaffold`؛ الورقة السفلية في `app_theme` و`AdaptiveSheet` تستخدم `squircleTop(RaqimRadii.r8)` = 56، وحوار `AdaptiveSheet` مركزي `r7` = 39.2).
 - الظل: `RaqimShadows.sheet` (`--sh-sheet`: `0x80023626`, `(0,-10)`, blur 16.5, spread -22) على `ShapeDecoration` الخاص بشرائح الورقة/الورقة المنبثقة؛ الظل العلوي يظهر فوق الغلاف ولا يُقصّ.
-- الحشوة: `12px 16px 118px` (مع دوك أو FAB)، أو أسفل 44 إن لا دوك ولا FAB، و`.flush` أسفل 40. أضف `MediaQuery.padding.bottom` عند الحاجة.
+- الحشوة: `12px 16px 118px` (مع دوك أو FAB، وكذلك مع `reserveDock: true` حين يستضيف الشل الدوك كطبقة overlay خارجية فوق الصفحة فيبقى ممر الدوك 118px محفوظًا)، أو أسفل 44 إن لا دوك ولا FAB ولا استضافة، و`.flush` أسفل 40. أضف `MediaQuery.padding.bottom` عند الحاجة.
 - `.pa-grip`: 42×5، radius 999، لون `var(--line3)` (#CBE0D8)، `margin: 2px auto 14px`.
 - `min-height: 380px` للمحتوى.
 
@@ -239,12 +239,14 @@ class RaqimCoverScaffold extends StatefulWidget {
     this.sheetPadding,
     this.onRefresh,
     this.bottomBar,
+    this.reserveDock = false,
     this.floatingActionButton,
     this.background = AppColors.surfacePage,
     this.resizeToAvoidBottomInset = true,
   });
 }
 ```
+- `reserveDock` (جديد): `true` عندما يستضيف الشل المدمج الدوك كطبقة overlay خارجية فوق الصفحة (`RaqimDockHost.isHosted`، انظر `docs/MOTION.md` §6) بدل `bottomBar` المحلي؛ يحتفظ بممر الدوك **118px** في حشوة الورقة، وإذا وُجد `bottomBar` محلي (شريط التحديد الجماعي) يرفعه إلى `86 + MediaQuery.padding.bottom` فوق الدوك المستضاف فلا يتداخلان.
 - يبني `Scaffold` داخليًا (للـ keyboard insets والـ directionality) وخلفيته `background`، والجسم `Stack`:
   1. `Positioned.fill(child: IgnorePointer(child: RaqimBackdrop(variant:, coverHeight:, scrollOffset: sy)))`.
   2. `CustomScrollView` (مع `RefreshIndicator` إن وُجد `onRefresh`) يحتوي: غلافًا بارتفاع `coverHeight` (مع تجاوز 24px تحت الورقة: `SizedBox(height: coverHeight - 24)` + `OverflowBox` بارتفاع `coverHeight` + `Transform.translate(y: sy*0.16)` + `Opacity(1 - p*1.08)` حول `cover`) ثم `DecoratedSliver` بخلفية الورقة (`ShapeDecoration`، أعلى `RoundedSuperellipseBorder` 39.2، وظل `RaqimShadows.sheet`) وحشوتها + grip + `slivers`.
@@ -342,10 +344,11 @@ class RaqimFabAction { const RaqimFabAction({required this.label, required this.
 - `RaqimMotion`: تصحيح `soft`, `spring`, `snap`, `inCurve` للقيم الحرفية أعلاه وتحديث `test/raqim_motion_test.dart` و`docs/MOTION.md`.
 
 ### 3.7 تكامل الشاشات الجذرية مع الهيكل (الطالب كنموذجًا)
-- `StudentShell` (`lib/features/student/presentation/student_shell.dart`) لم يعد يملك شريطًا علويًا ولا عنوانًا ولا دوكًا: على الضيق يعيد `ResponsiveScope(child)` فقط، وعلى العريض يضيف `ResponsiveShell` بالـ rail.
-- الشاشة الجذرية تبني الإطار كاملًا:
+- `AdminShell`/`StudentShell`/`TeacherShell`: على العريض يضيفون `ResponsiveShell` بالـ rail. على الضيق يستضيفون **دوكًا واحدًا ثابتًا** فوق صفحات التبويبات الجذرية فقط: `RaqimDockHost(hosted: true)` + `Stack` يعرض `StudentDock`/`TeacherDock`/`AdminDock` في `Positioned(bottom: 0)` (طبقة overlay لا تستهلك تخطيطًا؛ تبقى شريحتها الخضراء منزلقة بين التبويبات). صفحات التفاصيل تحصل على `hosted: false` وبلا دوك. لا شريط علوي ولا عنوان من الشل.
+- الشاشة الجذرية تبني الإطار كاملًا وتُسقط دوكها المحلي عند الاستضافة (مع بقائه للتركيب المستقل):
 ```dart
 final compact = ResponsiveScope.of(context).isCompact;
+final hostedDock = compact && RaqimDockHost.isHosted(context);
 RaqimCoverScaffold(
   coverHeight: 298,                 // المعادلة: even(round(oldBase × 1.185)) clamp [260, 324]
   title: '...',
@@ -359,11 +362,15 @@ RaqimCoverScaffold(
     const RaqimCoverCharacter(pose: RaqimPose.readRug, width: 148, bottom: 30),
   ]),
   slivers: [SliverToBoxAdapter(child: ConnectivityBanner()), ...],
-  bottomBar: compact ? const StudentDock(selectedIndex: 0) : null,
+  bottomBar: hostedDock
+      ? null
+      : (compact ? const StudentDock(selectedIndex: 0) : null),
+  reserveDock: hostedDock,          // يحفظ ممر 118px ويرفع شريط التحديد إلى 86+inset
 );
 ```
-- التبويبات ومساراتها في `lib/features/student/presentation/student_navigation.dart` (`studentTabs`، `studentDestinations`، `StudentDock`).
-- `bottomBar` يُوضع ملتصقًا بأسفل الشاشة (بلا حشوة من الإطار)؛ `RaqimDock` يوفّر حشوته الخاصة (12/10 + SafeArea)، وظلّه `RaqimShadows.dock` والعنصر النشط `RaqimShadows.dockOn`، وحوافه `r7` والأيقونة الداخلية `r4`.
+- التبويبات ومساراتها في `lib/features/student/presentation/student_navigation.dart` (`studentTabs`، `studentDestinations`، `StudentDock`، `studentRootIndexForPath` للمطابقة التامة للجذور؛ ونظيراتها في `teacher_navigation.dart` و`admin_navigation.dart`).
+- الشاشات الجذرية الثلاث عشرة (5 إدارة + 5 طالب + 3 معلم) كلها تتبع النمط أعلاه؛ على التركيب المستقل (اختبارات/مسار مباشر) يبقى الدوك المحلي.
+- `bottomBar` يُوضع ملتصقًا بأسفل الشاشة (بلا حشوة من الإطار)؛ `RaqimDock` يوفّر حشوته الخاصة (12/10 + SafeArea)، وظلّه `RaqimShadows.dock`، وشريحة نشطة واحدة `AppColors.greenDeep` بحواف `r4` عليها `RaqimShadows.dockOn` فقط عند السكون، وحواف الإطار `r7`. حركته الكاملة (انزلاق 420ms `spring`، نوافذ اللون/التسمية/الأيقونة، الضغط `.93`، reduced فوري) في `docs/MOTION.md` §6.
 - `ConnectivityBanner`: `gap = 12` ثابت داخل الفرع offline فقط (`Padding(bottom: gap)`)؛ عند الاتصال `SizedBox.shrink` فينهار الفراغ عبر `AnimatedSize` (لا فراغ محجوز ولا حاجة إلى `SizedBox(height:12)` عند الاستدعاء). الشكل `RaqimRadii.squircle(r1)` بإطار amber.
 - اختبار قياس الشريط السفلي: `test/raqim_cover_scaffold_test.dart`.
 

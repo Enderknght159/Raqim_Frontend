@@ -146,7 +146,8 @@ void main() {
 
         late BuildContext normal;
         late BuildContext reduced;
-        late BuildContext a11yReduced;
+        late BuildContext bothReduced;
+        late BuildContext accessibleOnly;
 
         await tester.pumpWidget(
           MaterialApp(
@@ -168,10 +169,22 @@ void main() {
                   ),
                 ),
                 MediaQuery(
+                  data: const MediaQueryData(
+                    disableAnimations: true,
+                    accessibleNavigation: true,
+                  ),
+                  child: Builder(
+                    builder: (context) {
+                      bothReduced = context;
+                      return const SizedBox();
+                    },
+                  ),
+                ),
+                MediaQuery(
                   data: const MediaQueryData(accessibleNavigation: true),
                   child: Builder(
                     builder: (context) {
-                      a11yReduced = context;
+                      accessibleOnly = context;
                       return const SizedBox();
                     },
                   ),
@@ -190,14 +203,26 @@ void main() {
         RaqimMotion.debugAmbientInTests = true;
         expect(RaqimMotion.ambient(normal), isTrue);
 
-        // …but reduced motion always wins.
+        // …but disableAnimations (remove animations) always wins.
         expect(RaqimMotion.ambient(reduced), isFalse);
         expect(RaqimMotion.reduced(reduced), isTrue);
-        expect(RaqimMotion.ambient(a11yReduced), isFalse);
+        expect(RaqimMotion.ambient(bothReduced), isFalse);
+        expect(RaqimMotion.reduced(bothReduced), isTrue);
+
+        // …while accessibleNavigation alone is NOT reduced motion: on Android
+        // it is true whenever any accessibility service is enabled, even with
+        // animations fully on, so motion must keep running.
+        expect(RaqimMotion.reduced(accessibleOnly), isFalse);
+        expect(
+          RaqimMotion.duration(accessibleOnly, RaqimMotion.t3),
+          RaqimMotion.t3,
+        );
+        expect(RaqimMotion.ambient(accessibleOnly), isTrue);
 
         // Turning the flag back off restores the test gate.
         RaqimMotion.debugAmbientInTests = false;
         expect(RaqimMotion.ambient(normal), isFalse);
+        expect(RaqimMotion.ambient(accessibleOnly), isFalse);
       },
     );
   });

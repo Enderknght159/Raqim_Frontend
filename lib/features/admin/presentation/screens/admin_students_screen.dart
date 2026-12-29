@@ -21,6 +21,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
@@ -150,9 +151,9 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   /// Decorative: a failure simply keeps the loaded counts.
   Future<void> _loadStats() async {
     try {
-      final stats = await AdminRepositoryScope.of(context)
-          .generalStats()
-          .timeout(const Duration(seconds: 10));
+      final stats = await AdminRepositoryScope.of(
+        context,
+      ).generalStats().timeout(const Duration(seconds: 10));
       if (!mounted) return;
       setState(() => _stats = stats);
     } catch (_) {}
@@ -493,6 +494,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
   /// compact dock, students FAB and every sheet sliver.
   Widget _frame(BuildContext context, {required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     final segments = _segments(context);
     final selected = segments.contains(_segment)
         ? _segment
@@ -542,7 +544,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         sheetPadding: selected == AdminPeopleSegment.teams
             ? _teamsSheetPadding(context, compact)
             : null,
-        bottomBar: _bottomBar(context, compact, selected),
+        bottomBar: _bottomBar(context, compact, selected, hostedDock),
+        reserveDock: hostedDock,
         floatingActionButton:
             !_selection.active &&
                 selected == AdminPeopleSegment.students &&
@@ -570,7 +573,8 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     }
     final String teams;
     if (totalTeams != null && totalTeams > shownTeams) {
-      teams = '${formatNumber(shownTeams)} من ${formatNumber(totalTeams)} حلقات';
+      teams =
+          '${formatNumber(shownTeams)} من ${formatNumber(totalTeams)} حلقات';
     } else {
       teams = '${formatNumber(shownTeams)} حلقات';
     }
@@ -591,8 +595,11 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
     BuildContext context,
     bool compact,
     AdminPeopleSegment? selected,
+    bool hostedDock,
   ) {
-    final dock = compact
+    // When the shell hosts the dock, only the selection bar is local and the
+    // scaffold lifts it above the hosted dock lane.
+    final dock = compact && !hostedDock
         ? const AdminDock(selectedPath: '/admin/students')
         : null;
     final bar = selected == AdminPeopleSegment.students && _selection.active
@@ -1010,10 +1017,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: SectionError(
-              onRetry: _reload,
-              message: 'تعذر تحميل الطلاب',
-            ),
+            child: SectionError(onRetry: _reload, message: 'تعذر تحميل الطلاب'),
           ),
         ),
       ];
@@ -1080,7 +1084,10 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
       RaqimType.label,
       color: tokens.textMuted,
     ).copyWith(fontWeight: FontWeight.w700);
-    final noteStyle = RaqimType.styleOf(RaqimType.caption, color: tokens.textMuted);
+    final noteStyle = RaqimType.styleOf(
+      RaqimType.caption,
+      color: tokens.textMuted,
+    );
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
       child: Row(

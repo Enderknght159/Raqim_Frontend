@@ -17,6 +17,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
@@ -146,6 +147,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     List<TeacherRosterEntry>? roster,
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     return RaqimCoverScaffold(
       coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
@@ -165,22 +167,24 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       ],
       cover: _StudentsCover(roster: roster),
       onRefresh: _refresh,
-      bottomBar: _bottomBar(context, compact),
+      bottomBar: _bottomBar(context, compact, hostedDock),
+      reserveDock: hostedDock,
       slivers: slivers,
     );
   }
 
   /// The multi-select action bar (when it has anything to show) above the
   /// dock on compact windows.
-  Widget? _bottomBar(BuildContext context, bool compact) {
+  Widget? _bottomBar(BuildContext context, bool compact, bool hostedDock) {
     final bar = _selectionBar(context);
-    final dock = compact ? const TeacherDock(selectedIndex: 1) : null;
+    // When the shell hosts the dock, only the selection bar is local and the
+    // scaffold lifts it above the hosted dock lane.
+    final dock = compact && !hostedDock
+        ? const TeacherDock(selectedIndex: 1)
+        : null;
     if (bar == null) return dock;
     if (dock == null) return bar;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [bar, dock],
-    );
+    return Column(mainAxisSize: MainAxisSize.min, children: [bar, dock]);
   }
 
   List<Widget> _loadingSlivers() => [
@@ -359,7 +363,9 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
     return [
       const SliverToBoxAdapter(child: ConnectivityBanner()),
-      SliverToBoxAdapter(child: _header(teams: teams, footer: footer)),
+      SliverToBoxAdapter(
+        child: _header(teams: teams, footer: footer),
+      ),
       if (roster.isEmpty)
         const SliverToBoxAdapter(
           child: _ScrollableEmpty(
@@ -402,10 +408,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                         ),
                   onLongPress: selecting
                       ? () {}
-                      : () => _selection.begin(
-                          entry.student.id,
-                          entry.student,
-                        ),
+                      : () => _selection.begin(entry.student.id, entry.student),
                 ),
               ),
             );
@@ -538,8 +541,7 @@ class _StudentsCover extends StatelessWidget {
       }
     }
     final items = [
-      for (final e in names.entries)
-        (name: e.value, count: counts[e.key] ?? 0),
+      for (final e in names.entries) (name: e.value, count: counts[e.key] ?? 0),
     ];
     items.sort((a, b) {
       final byCount = b.count.compareTo(a.count);
@@ -559,7 +561,12 @@ class _StudentsCover extends StatelessWidget {
       children: [
         Positioned.fill(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(18, topInset + kRaqimCoverTopGap, 18, 30),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              topInset + kRaqimCoverTopGap,
+              18,
+              30,
+            ),
             child: SingleChildScrollView(
               physics: const NeverScrollableScrollPhysics(),
               child: RaqimCoverHello(

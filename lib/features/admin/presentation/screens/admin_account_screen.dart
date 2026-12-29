@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_toast.dart';
@@ -81,6 +82,7 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
     final username = profile?.username?.trim() ?? '';
     final mosqueName = profile?.mosqueName?.trim() ?? '';
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
 
     return RaqimCoverScaffold(
       coverHeight: 284,
@@ -103,9 +105,10 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
         isAdmin: isGeneralSupervisor,
       ),
       onRefresh: _refresh,
-      bottomBar: compact
-          ? const AdminDock(selectedPath: '/admin/account')
-          : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const AdminDock(selectedPath: '/admin/account') : null),
+      reserveDock: hostedDock,
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         SliverToBoxAdapter(
@@ -229,7 +232,10 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
               ),
               const SizedBox(height: 8),
               AppCard(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
                 borderColor: AppColors.line2,
                 child: Column(
                   children: [
@@ -473,10 +479,7 @@ class _AccountCover extends StatelessWidget {
               decoration: BoxDecoration(
                 color: avatarBg,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: RaqimSurface.greenDeep.on,
-                  width: 3,
-                ),
+                border: Border.all(color: RaqimSurface.greenDeep.on, width: 3),
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,

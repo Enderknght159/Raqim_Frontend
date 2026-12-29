@@ -43,24 +43,40 @@ const List<TeacherTab> teacherTabs = <TeacherTab>[
 ];
 
 /// [teacherTabs] as shell destinations.
-List<ResponsiveDestination> get teacherDestinations =>
-    <ResponsiveDestination>[
-      for (final t in teacherTabs)
-        ResponsiveDestination(
-          icon: t.icon,
-          selectedIcon: t.selectedIcon,
-          iconName: t.iconName,
-          selectedIconName: t.selectedIconName,
-          label: t.label,
-          path: t.path,
-        ),
-    ];
+List<ResponsiveDestination> get teacherDestinations => <ResponsiveDestination>[
+  for (final t in teacherTabs)
+    ResponsiveDestination(
+      icon: t.icon,
+      selectedIcon: t.selectedIcon,
+      iconName: t.iconName,
+      selectedIconName: t.selectedIconName,
+      label: t.label,
+      path: t.path,
+    ),
+];
 
 /// Index of the tab whose prefix matches [path] (0 = اليوم).
 int teacherIndexForPath(String path) {
   if (path.startsWith('/teacher/students')) return 1;
   if (path.startsWith('/teacher/account')) return 2;
   return 0;
+}
+
+/// Index of the tab whose root path exactly matches [path] (an optional
+/// trailing slash is ignored), or `null` for detail pages such as
+/// `/teacher/students/7`.
+///
+/// Unlike [teacherIndexForPath] (which falls back to tab 0 for the rail on
+/// detail pages), this only matches the three root tabs, so the persistent
+/// compact dock is hosted on root tabs only.
+int? teacherRootIndexForPath(String path) {
+  final normalized = path.length > 1 && path.endsWith('/')
+      ? path.substring(0, path.length - 1)
+      : path;
+  for (var i = 0; i < teacherTabs.length; i++) {
+    if (teacherTabs[i].path == normalized) return i;
+  }
+  return null;
 }
 
 /// Floating dock shown inside each teacher root screen's

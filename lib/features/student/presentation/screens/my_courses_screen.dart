@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_scope.dart';
@@ -75,6 +76,7 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
 
   Widget _frame({required List<Widget> slivers}) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     return RaqimCoverScaffold(
       coverHeight: 298,
       backdrop: RaqimBackdropVariant.green,
@@ -101,7 +103,10 @@ class _MyCoursesScreenState extends State<MyCoursesScreen> {
       ],
       cover: _CoursesCover(overviews: _future, profile: _profile),
       onRefresh: _refresh,
-      bottomBar: compact ? const StudentDock(selectedIndex: 0) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const StudentDock(selectedIndex: 0) : null),
+      reserveDock: hostedDock,
       slivers: slivers,
     );
   }

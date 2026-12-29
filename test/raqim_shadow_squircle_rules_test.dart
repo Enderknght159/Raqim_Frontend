@@ -473,25 +473,47 @@ void main() {
       );
       expect(outerBox, findsWidgets);
 
-      final items = tester.widgetList<AnimatedContainer>(
+      // A single static indicator pill (a DecoratedBox, never
+      // AnimatedContainer) carries the r4 squircle and the dockOn shadow at
+      // rest; inactive tabs draw no fill of their own.
+      expect(
         find.descendant(of: dock, matching: find.byType(AnimatedContainer)),
+        findsNothing,
       );
-      final active = items
-          .map((c) => c.decoration! as ShapeDecoration)
-          .where((d) => d.color == AppColors.greenDeep)
+      final itemRadius = BorderRadius.circular(RaqimRadii.r4);
+      final items = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(of: dock, matching: find.byType(DecoratedBox)),
+          )
+          .map((c) => c.decoration)
+          .whereType<ShapeDecoration>()
+          .where((d) {
+            final shape = d.shape;
+            return shape is RoundedSuperellipseBorder &&
+                shape.borderRadius == itemRadius;
+          })
           .toList();
-      expect(active, hasLength(1));
-      expect(active.single.shadows, RaqimShadows.dockOn);
-      _expectSquircle(active.single.shape, RaqimRadii.r4);
+      expect(items, hasLength(1));
+      final active = items.single;
+      expect(active.color, AppColors.greenDeep);
+      expect(active.shadows, RaqimShadows.dockOn);
+      _expectSquircle(active.shape, RaqimRadii.r4);
 
-      final inactive = items
-          .map((c) => c.decoration! as ShapeDecoration)
-          .where((d) => d.color != AppColors.greenDeep)
-          .toList();
-      expect(inactive, isNotEmpty);
-      for (final d in inactive) {
-        expect(d.shadows, isEmpty);
-      }
+      // Inactive tabs are flat (no decoration fill, no shadow).
+      expect(
+        find.descendant(
+          of: dock,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is DecoratedBox &&
+                w.decoration is ShapeDecoration &&
+                (w.decoration as ShapeDecoration).color !=
+                    AppColors.paper &&
+                (w.decoration as ShapeDecoration).color != AppColors.greenDeep,
+          ),
+        ),
+        findsNothing,
+      );
     });
   });
 

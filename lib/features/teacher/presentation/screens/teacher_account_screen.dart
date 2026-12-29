@@ -21,6 +21,7 @@ import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
@@ -99,6 +100,7 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
     required List<Widget> slivers,
   }) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     return RaqimCoverScaffold(
       coverHeight: 292,
       backdrop: RaqimBackdropVariant.deep,
@@ -114,7 +116,10 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
       ],
       cover: _AccountCover(profile: profile),
       onRefresh: _refresh,
-      bottomBar: compact ? const TeacherDock(selectedIndex: 2) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const TeacherDock(selectedIndex: 2) : null),
+      reserveDock: hostedDock,
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         ...slivers,
@@ -177,9 +182,7 @@ class _TeacherAccountScreenState extends State<TeacherAccountScreen> {
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
-        SliverToBoxAdapter(
-          child: RaqimReveal(index: 2, child: _teamsCard()),
-        ),
+        SliverToBoxAdapter(child: RaqimReveal(index: 2, child: _teamsCard())),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
         const SliverToBoxAdapter(
           child: RaqimReveal(
@@ -567,10 +570,7 @@ class _AccountCover extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: AppColors.teal,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: RaqimSurface.teal.on,
-                        width: 3,
-                      ),
+                      border: Border.all(color: RaqimSurface.teal.on, width: 3),
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,

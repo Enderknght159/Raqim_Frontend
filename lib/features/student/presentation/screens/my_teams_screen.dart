@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_character.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
+import '../../../../core/widgets/raqim_dock_scope.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/responsive_grid.dart';
@@ -68,6 +69,7 @@ class _MyTeamsScreenState extends State<MyTeamsScreen> {
 
   Widget _frame({required Widget sheet, bool sheetIsSliver = false}) {
     final compact = ResponsiveScope.of(context).isCompact;
+    final hostedDock = compact && RaqimDockHost.isHosted(context);
     return RaqimCoverScaffold(
       coverHeight: 306,
       backdrop: RaqimBackdropVariant.green,
@@ -94,7 +96,10 @@ class _MyTeamsScreenState extends State<MyTeamsScreen> {
       ],
       cover: _TeamsCover(teams: _teams!),
       onRefresh: _refresh,
-      bottomBar: compact ? const StudentDock(selectedIndex: 3) : null,
+      bottomBar: hostedDock
+          ? null
+          : (compact ? const StudentDock(selectedIndex: 3) : null),
+      reserveDock: hostedDock,
       slivers: [
         const SliverToBoxAdapter(child: ConnectivityBanner()),
         if (sheetIsSliver) sheet else SliverToBoxAdapter(child: sheet),
