@@ -30,6 +30,7 @@ import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_grow.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../auth/presentation/cubits/auth_cubit.dart';
 import '../../../auth/presentation/cubits/auth_state.dart';
@@ -765,9 +766,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     _AttendanceData data,
   ) async {
     if (absentees.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('لا غياب في هذه الجلسة')));
+      RaqimToast.show(context, 'لا غياب في هذه الجلسة');
       return;
     }
     final repo = AdminRepositoryScope.of(context);
@@ -780,16 +779,13 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       members: _roster(data),
     );
     if (count == null || !mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('أُرسل $count إشعار غياب')));
+    RaqimToast.show(context, 'أُرسل $count إشعار غياب');
   }
 
   Future<void> _exportBarcodes() async {
     if (_exportingBarcodes) return;
     setState(() => _exportingBarcodes = true);
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final bundle = await _loadBundle();
       final members = bundle.roster;
@@ -817,18 +813,13 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _exportingBarcodes = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل طلاب الجلسة')),
-        );
+      RaqimToast.show(context, 'تعذّر تحميل طلاب الجلسة');
     }
   }
 
   Future<void> _sendSessionSummaryWhatsApp(_AttendanceData data) async {
     if (_sessionSummaryLoading) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _sessionSummaryLoading = true);
     try {
       final row = _sessionData ?? (await _loadBundle()).session;
@@ -847,9 +838,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       );
       if (!mounted) return;
       if (groups.isEmpty) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('لا يوجد رقم مؤهل')));
+        RaqimToast.show(context, 'لا يوجد رقم مؤهل');
         return;
       }
       setState(() => _sessionSummaryLoading = false);
@@ -862,11 +851,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       );
     } on Object catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذر تجهيز ملخص واتساب: $error')),
-        );
+      RaqimToast.show(context, 'تعذر تجهيز ملخص واتساب: $error');
     } finally {
       if (mounted && _sessionSummaryLoading) {
         setState(() => _sessionSummaryLoading = false);
@@ -1257,7 +1242,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     final rows = _selection.selectedRows;
     if (rows.isEmpty) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final missing = [
         for (final row in rows)
@@ -1284,11 +1268,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل باركودات المحددين')),
-        );
+      RaqimToast.show(context, 'تعذّر تحميل باركودات المحددين');
     }
   }
 
@@ -1522,34 +1502,24 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
   }
 
   Future<void> _editRecord(AdminSessionRecord record) async {
-    final messenger = ScaffoldMessenger.of(context);
     final saved = await showSessionRecordEditSheet(context, record: record);
     if (saved != true || !mounted) return;
     _reload();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('تم تعديل السجل')));
+    RaqimToast.show(context, 'تم تعديل السجل');
   }
 
   Future<void> _deleteRecord(AdminSessionRecord record) async {
     final confirmed = await confirmDeleteSessionRecord(context, record);
     if (!confirmed || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await deleteSessionRecord(repo, record);
       if (!mounted) return;
       _reload();
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('تم حذف السجل')));
+      RaqimToast.show(context, 'تم حذف السجل');
     } catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(sessionRecordErrorText(error))),
-        );
+      RaqimToast.show(context, sessionRecordErrorText(error));
     }
   }
 
@@ -1638,7 +1608,6 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
     );
     if (action == null || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _pendingMembers.add(m.studentId));
     try {
       switch (action) {
@@ -1646,9 +1615,7 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
           await repo.addManualAttendance(widget.sessionId, m.studentId);
           if (!mounted) return;
           _reload();
-          messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text('سُجّل حضور ${m.name}')));
+          RaqimToast.show(context, 'سُجّل حضور ${m.name}');
         case 'time':
           final base = m.arrivalTime ?? _sessionDate ?? DateTime.now();
           final picked = await showTimePicker(
@@ -1671,31 +1638,23 @@ class _AdminSessionScreenState extends State<AdminSessionScreen> {
           await repo.removeAttendance(widget.sessionId, m.studentId);
           if (!mounted) return;
           _reload();
-          messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              SnackBar(
-                content: Text('أُزيل حضور ${m.name}'),
-                duration: const Duration(seconds: 6),
-                action: SnackBarAction(
-                  label: 'تراجع',
-                  onPressed: () async {
-                    await repo.addManualAttendance(
-                      widget.sessionId,
-                      m.studentId,
-                      time: oldTime,
-                    );
-                    _reload();
-                  },
-                ),
-              ),
-            );
+          RaqimToast.show(
+            context,
+            'أُزيل حضور ${m.name}',
+            actionLabel: 'تراجع',
+            onAction: () async {
+              await repo.addManualAttendance(
+                widget.sessionId,
+                m.studentId,
+                time: oldTime,
+              );
+              _reload();
+            },
+          );
       }
     } catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('تعذر تحديث الحضور: $error')));
+      RaqimToast.show(context, 'تعذر تحديث الحضور: $error');
     } finally {
       if (mounted) {
         setState(() => _pendingMembers.remove(m.studentId));

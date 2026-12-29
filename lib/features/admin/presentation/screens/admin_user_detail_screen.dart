@@ -20,6 +20,7 @@ import '../../../../core/widgets/raqim_backdrop.dart';
 import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -564,11 +565,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: password));
               if (!dialogContext.mounted) return;
-              ScaffoldMessenger.of(dialogContext)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  const SnackBar(content: Text('نُسخت كلمة المرور')),
-                );
+              RaqimToast.show(dialogContext, 'نُسخت كلمة المرور');
             },
             icon: const Icon(Icons.copy, size: 18),
             label: const Text('نسخ'),
@@ -623,9 +620,7 @@ class _AdminUserDetailScreenState extends State<AdminUserDetailScreen> {
   }
 
   void _notice(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   Future<void> _confirmAction({

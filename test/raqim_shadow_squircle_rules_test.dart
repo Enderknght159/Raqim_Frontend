@@ -284,7 +284,9 @@ void main() {
       _expectSquircle(secondary.shape, RaqimRadii.r3);
     });
 
-    testWidgets('primary keeps the 2px press translate', (tester) async {
+    testWidgets('primary keeps the 1px press translate and .955 scale', (
+      tester,
+    ) async {
       await _pump(
         tester,
         AppButton(
@@ -304,7 +306,10 @@ void main() {
           matching: find.byType(AnimatedContainer),
         ),
       );
-      expect(container.transform!.storage[13], 2);
+      // Haraka spec: press = scale(.955) translateY(1px) over 70ms.
+      expect(container.transform!.storage[13], 1);
+      expect(container.transform!.storage[0], closeTo(0.955, 0.0001));
+      expect(container.transform!.storage[5], closeTo(0.955, 0.0001));
 
       await gesture.up();
       await tester.pump();
@@ -315,6 +320,8 @@ void main() {
         ),
       );
       expect(container.transform!.storage[13], 0);
+      expect(container.transform!.storage[0], 1);
+      expect(container.transform!.storage[5], 1);
     });
   });
 

@@ -7,6 +7,7 @@ import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
 import '../../data/admin_repository.dart';
@@ -282,9 +283,7 @@ class _TeamTypesSheetState extends State<TeamTypesSheet> {
   }
 
   void _notice(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   String _friendly(Object error) {

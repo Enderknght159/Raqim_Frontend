@@ -216,13 +216,20 @@ class AttendanceDonut extends PercentDonut {
   });
 }
 
+/// Prototype `hdBars` column growth (`.6s` on `--e-soft`, `haraka.html`).
+const Duration _kBarGrow = Duration(milliseconds: 600);
+
+/// Prototype column stagger between consecutive bars (`50ms`).
+const Duration _kBarStagger = Duration(milliseconds: 50);
+
 /// Vertical bar distribution (e.g. exam mark buckets). No text is drawn; the
 /// caller supplies accessible labels/tooltips if needed.
 ///
 /// Each bucket grows from the bottom edge via `scaleY` (paint-only, no layout
-/// animation) over [RaqimMotion.grow] (780 ms) on [RaqimMotion.soft] after
-/// [RaqimMotion.growDelay] (100 ms), plus an optional [stagger] per bar. Under
-/// [RaqimMotion.reduced] the bars are shown at full height immediately.
+/// animation) over [_kBarGrow] (600 ms) on [RaqimMotion.soft] after
+/// [RaqimMotion.growDelay] (100 ms), plus a [_kBarStagger] (50 ms) stagger per
+/// bar. Under [RaqimMotion.reduced] the bars are shown at full height
+/// immediately.
 class DistributionBars extends StatefulWidget {
   const DistributionBars({
     super.key,
@@ -231,7 +238,7 @@ class DistributionBars extends StatefulWidget {
     this.color,
     this.barWidth = 14,
     this.gap = 8,
-    this.stagger = Duration.zero,
+    this.stagger = _kBarStagger,
   });
 
   final List<double> values;
@@ -240,7 +247,8 @@ class DistributionBars extends StatefulWidget {
   final double barWidth;
   final double gap;
 
-  /// Extra delay between consecutive bars (e.g. [RaqimMotion.stagger], 42 ms).
+  /// Delay between consecutive bars (defaults to 50 ms, the prototype
+  /// `hdBars` stagger; callers may pass e.g. [RaqimMotion.stagger] to opt out).
   final Duration stagger;
 
   @override
@@ -257,7 +265,7 @@ class _DistributionBarsState extends State<DistributionBars>
     final steps = n > 1 ? n - 1 : 0;
     return RaqimMotion.growDelay.inMicroseconds +
         widget.stagger.inMicroseconds * steps +
-        RaqimMotion.grow.inMicroseconds;
+        _kBarGrow.inMicroseconds;
   }
 
   @override
@@ -304,7 +312,7 @@ class _DistributionBarsState extends State<DistributionBars>
 
   double _barScale(double raw, int i) {
     final totalUs = _totalUs;
-    final growUs = RaqimMotion.grow.inMicroseconds;
+    final growUs = _kBarGrow.inMicroseconds;
     if (totalUs <= 0 || growUs <= 0) return 1;
     final delayUs =
         RaqimMotion.growDelay.inMicroseconds +

@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../admin_navigation.dart';
 import '../admin_shell.dart';
 
@@ -327,10 +328,9 @@ class _AdminAuditScreenState extends State<AdminAuditScreen> {
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.restore, size: 20),
               color: AppColors.teal,
-              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('الاسترجاع يتطلب الخادم (مؤجّل تجريبيًا)'),
-                ),
+              onPressed: () => RaqimToast.show(
+                context,
+                'الاسترجاع يتطلب الخادم (مؤجّل تجريبيًا)',
               ),
             ),
           ],

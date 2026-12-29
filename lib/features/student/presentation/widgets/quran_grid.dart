@@ -68,7 +68,15 @@ class JuzSlider extends StatelessWidget {
 
 /// One Quran page cell (square, R10 squircle): filled by state — memorized,
 /// in progress, or not started — with a battery bar for partial unit mastery.
-class PageGridCell extends StatelessWidget {
+///
+/// Haraka `qcells`:
+/// - battery bar width follows the completed-units ratio and eases over
+///   [batteryDuration] (440 ms);
+/// - tapping pulses the cell to [pulseScale] (1.15×) and back over
+///   [pulseDuration] (460 ms, `popBox` spring) before calling [onTap].
+/// Under [RaqimMotion.reduced] the bar jumps to its value and the pulse is
+/// skipped (no controller or ticker).
+class PageGridCell extends StatefulWidget {
   const PageGridCell({
     super.key,
     required this.page,
@@ -82,24 +90,88 @@ class PageGridCell extends StatelessWidget {
   final double progress; // 0..1 units done on this page
   final VoidCallback? onTap;
 
+  /// Peak scale of the tap pulse (`الخلية تنبض 1.15×`).
+  static const double pulseScale = 1.15;
+
+  /// Tap pulse duration (`hd-pop` / `popBox` 460 ms).
+  static const Duration pulseDuration = Duration(milliseconds: 460);
+
+  /// Battery bar width transition (`عرض ثابت 440ms`).
+  static const Duration batteryDuration = Duration(milliseconds: 440);
+
+  @override
+  State<PageGridCell> createState() => _PageGridCellState();
+}
+
+class _PageGridCellState extends State<PageGridCell>
+    with SingleTickerProviderStateMixin {
+  static final Animatable<double> _pulseTween = TweenSequence<double>([
+    TweenSequenceItem<double>(
+      tween: Tween<double>(
+        begin: 1,
+        end: PageGridCell.pulseScale,
+      ).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 45,
+    ),
+    TweenSequenceItem<double>(
+      tween: Tween<double>(
+        begin: PageGridCell.pulseScale,
+        end: 1,
+      ).chain(CurveTween(curve: Curves.easeInOut)),
+      weight: 55,
+    ),
+  ]);
+
+  AnimationController? _pulse;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _pulse?.stop();
+    } else if (_pulse == null || wasReduced) {
+      _pulse ??= AnimationController(
+        vsync: this,
+        duration: PageGridCell.pulseDuration,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse?.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (!_reduced) {
+      _pulse?.forward(from: 0);
+    }
+    widget.onTap?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rated = rating != null;
-    final p = progress.clamp(0.0, 1.0);
+    final rated = widget.rating != null;
+    final p = widget.progress.clamp(0.0, 1.0);
     final partial = !rated && p > 0;
 
     final Color fill;
     final Color content;
     final Color accent;
-    if (rating != null && rating! >= 3) {
+    if (widget.rating != null && widget.rating! >= 3) {
       fill = AppColors.greenDeep;
       content = RaqimSurface.greenDeep.on;
       accent = RaqimSurface.greenDeep.on;
-    } else if (rating == 2) {
+    } else if (widget.rating == 2) {
       fill = AppColors.greenTint;
       content = AppColors.greenDeep;
       accent = AppColors.greenDeep;
-    } else if (rating == 1 || partial) {
+    } else if (widget.rating == 1 || partial) {
       fill = AppColors.amberTint;
       content = AppColors.rewardText;
       accent = AppColors.rewardText;
@@ -110,59 +182,176 @@ class PageGridCell extends StatelessWidget {
     }
     final border = rated || partial ? fill : AppColors.borderStructural;
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: ShapeDecoration(
-          color: fill,
-          shape: RaqimRadii.squircle(
-            RaqimRadii.r1,
-            side: BorderSide(color: border, width: 1),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            // Battery-style fill from the bottom.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 4,
-              child: FractionallySizedBox(
-                alignment: AlignmentDirectional.centerStart,
-                widthFactor: p,
-                child: Container(height: 4, color: accent),
-              ),
+    final bar = Container(height: 4, color: accent);
+    final batteryKey = ValueKey('quran-cell-battery-${widget.page}');
+    final battery = _reduced
+        ? Transform.scale(
+            key: batteryKey,
+            scaleX: p,
+            alignment: AlignmentDirectional.centerStart,
+            child: bar,
+          )
+        : TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: p),
+            duration: PageGridCell.batteryDuration,
+            curve: RaqimMotion.out,
+            builder: (context, value, child) => Transform.scale(
+              key: batteryKey,
+              scaleX: value,
+              alignment: AlignmentDirectional.centerStart,
+              child: child,
             ),
-            Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$page',
-                      maxLines: 1,
-                      textDirection: TextDirection.ltr,
-                      style: RaqimType.styleOf(
-                        RaqimType.label,
-                        color: content,
-                      ).copyWith(fontFeatures: RaqimType.tabularFigures),
-                    ),
-                    if (rated && rating! >= 3)
-                      Icon(
-                        Icons.star,
-                        size: 10,
-                        color: RaqimSurface.greenDeep.on,
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            child: bar,
+          );
+
+    Widget cell = Container(
+      decoration: ShapeDecoration(
+        color: fill,
+        shape: RaqimRadii.squircle(
+          RaqimRadii.r1,
+          side: BorderSide(color: border, width: 1),
         ),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        children: [
+          // Battery-style fill from the bottom.
+          Positioned(left: 0, right: 0, bottom: 0, height: 4, child: battery),
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '${widget.page}',
+                    maxLines: 1,
+                    textDirection: TextDirection.ltr,
+                    style: RaqimType.styleOf(
+                      RaqimType.label,
+                      color: content,
+                    ).copyWith(fontFeatures: RaqimType.tabularFigures),
+                  ),
+                  if (rated && widget.rating! >= 3)
+                    Icon(
+                      Icons.star,
+                      size: 10,
+                      color: RaqimSurface.greenDeep.on,
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final pulse = _pulse;
+    if (!_reduced && pulse != null) {
+      cell = AnimatedBuilder(
+        animation: pulse,
+        child: cell,
+        builder: (context, child) => Transform.scale(
+          key: ValueKey('quran-cell-pulse-${widget.page}'),
+          scale: _pulseTween.transform(pulse.value),
+          child: child,
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: widget.onTap == null ? null : _handleTap,
+      child: cell,
+    );
+  }
+}
+
+/// Haraka `qcells` entrance: each map cell fades in while scaling
+/// `.7 → 1` and rising `8px → 0` over [QuranGrid.cellEnter] (380 ms) on
+/// [RaqimMotion.spring], staggered by [QuranGrid.cellStagger] (22 ms) per
+/// index (capped at index 12). Under [RaqimMotion.reduced] the cell renders
+/// at its final frame immediately with no controller or ticker.
+class _CellEntrance extends StatefulWidget {
+  const _CellEntrance({
+    required this.page,
+    required this.index,
+    required this.child,
+  });
+
+  final int page;
+  final int index;
+  final Widget child;
+
+  @override
+  State<_CellEntrance> createState() => _CellEntranceState();
+}
+
+class _CellEntranceState extends State<_CellEntrance>
+    with SingleTickerProviderStateMixin {
+  static const double _fromScale = 0.7;
+  static const double _rise = 8;
+
+  AnimationController? _controller;
+  bool _reduced = false;
+
+  Duration get _delay => QuranGrid.cellStagger * widget.index.clamp(0, 12);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _controller?.stop();
+    } else if (_controller == null || wasReduced) {
+      _play();
+    }
+  }
+
+  void _play() {
+    final total = _delay + QuranGrid.cellEnter;
+    final controller = _controller ??= AnimationController(vsync: this);
+    controller.duration = total;
+    controller.value = 0;
+    controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (_reduced || controller == null) return widget.child;
+    final totalUs = (_delay + QuranGrid.cellEnter).inMicroseconds;
+    final delayUs = _delay.inMicroseconds;
+    final enterUs = QuranGrid.cellEnter.inMicroseconds;
+    return AnimatedBuilder(
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) {
+        final local = enterUs <= 0
+            ? 1.0
+            : ((controller.value * totalUs - delayUs) / enterUs)
+                  .clamp(0.0, 1.0)
+                  .toDouble();
+        final t = RaqimMotion.spring.transform(local);
+        return Opacity(
+          opacity: local,
+          child: Transform.translate(
+            offset: Offset(0, _rise * (1 - t)),
+            child: Transform.scale(
+              key: ValueKey('quran-cell-enter-${widget.page}'),
+              scale: _fromScale + (1 - _fromScale) * t,
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -186,6 +375,12 @@ class QuranGrid extends StatelessWidget {
   final ValueChanged<int>? onPageTap;
 
   static const double spacing = 8;
+
+  /// Haraka `qcells` entrance stagger per cell (22 ms, capped at index 12).
+  static const Duration cellStagger = Duration(milliseconds: 22);
+
+  /// Haraka `qcells` entrance duration (`scale(.7→1) · 380ms spring`).
+  static const Duration cellEnter = Duration(milliseconds: 380);
 
   static int startPageOf(int juz) => juzStartPage(juz);
 
@@ -227,11 +422,15 @@ class QuranGrid extends StatelessWidget {
             itemBuilder: (context, index) {
               final page = pages[index];
               final status = pageStatus[page];
-              return PageGridCell(
+              return _CellEntrance(
                 page: page,
-                rating: status?.rating,
-                progress: status?.progress ?? 0,
-                onTap: onPageTap == null ? null : () => onPageTap!(page),
+                index: index,
+                child: PageGridCell(
+                  page: page,
+                  rating: status?.rating,
+                  progress: status?.progress ?? 0,
+                  onTap: onPageTap == null ? null : () => onPageTap!(page),
+                ),
               );
             },
           ),

@@ -21,6 +21,7 @@ import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/raqim_reveal.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_models.dart';
@@ -102,9 +103,7 @@ class _WhatsAppLogScreenState extends State<WhatsAppLogScreen> {
     await WhatsAppStore.instance.clearLog();
     if (!mounted) return;
     _reload();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('تم مسح السجل')));
+    RaqimToast.show(context, 'تم مسح السجل');
   }
 
   /// Shared `d9-messages` cover frame: loading, empty and loaded states all

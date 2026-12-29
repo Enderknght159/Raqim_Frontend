@@ -3,6 +3,7 @@ import 'package:raqim/core/theme/app_theme.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/raqim_logo.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/features/links/data/public_app_api.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -162,9 +163,7 @@ class _DeepLinkScreenState extends State<DeepLinkScreen> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   @override

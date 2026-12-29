@@ -19,6 +19,7 @@ import 'package:raqim/core/widgets/raqim_cover_character.dart';
 import 'package:raqim/core/widgets/raqim_cover_scaffold.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/raqim_reveal.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/core/widgets/responsive_page.dart';
 import 'package:raqim/core/widgets/section_header.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
@@ -145,9 +146,7 @@ class _SettingsFormState extends State<_SettingsForm> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   Future<void> _pickQuietTime({required bool start}) async {

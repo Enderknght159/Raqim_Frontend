@@ -5,6 +5,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/excel_repository.dart';
 import '../../domain/excel_labels.dart';
@@ -130,9 +131,7 @@ class _ExcelImportHistoryState extends State<ExcelImportHistory> {
       await widget.repository.undoImport(entry.id);
       if (!mounted) return;
       setState(() => _undoingId = null);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('تم التراجع عن الاستيراد')));
+      RaqimToast.show(context, 'تم التراجع عن الاستيراد');
       _reload();
     } catch (error) {
       if (!mounted) return;

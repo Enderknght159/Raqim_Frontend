@@ -139,38 +139,114 @@ class _SplashScreenState extends State<SplashScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.brand,
-      body: Stack(
-        children: <Widget>[
-          const Positioned.fill(child: _SplashBlobs()),
-          PositionedDirectional(
-            top: topInset + 24,
-            start: 22,
-            child: const _SplashPop(child: _WhiteLogo()),
-          ),
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              topInset + 38,
-              24,
-              bottomInset + 30,
+      body: _SplashEnter(
+        child: Stack(
+          children: <Widget>[
+            const Positioned.fill(child: _SplashBlobs()),
+            PositionedDirectional(
+              top: topInset + 24,
+              start: 22,
+              child: const _SplashPop(child: _WhiteLogo()),
             ),
-            child: Column(
-              children: <Widget>[
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.topCenter,
-                    child: SingleChildScrollView(
-                      clipBehavior: Clip.none,
-                      child: mid,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                24,
+                topInset + 38,
+                24,
+                bottomInset + 30,
+              ),
+              child: Column(
+                children: <Widget>[
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.topCenter,
+                      child: SingleChildScrollView(
+                        clipBehavior: Clip.none,
+                        child: mid,
+                      ),
                     ),
                   ),
-                ),
-                foot,
-              ],
+                  foot,
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+}
+
+/// Root entrance for the splash (`haraka.html` root transition:
+/// «Splash → Welcome → Login → Home: تلاشٍ وتكبير هادئ»): fade + gentle
+/// `scale(.96→1)` over [RaqimMotion.page] (500 ms) on [RaqimMotion.out].
+/// One-shot; under [RaqimMotion.reduced] the child renders immediately with no
+/// controller or ticker. Only `Opacity` + `Transform.scale` are animated and
+/// the wrappers drop out once settled.
+class _SplashEnter extends StatefulWidget {
+  const _SplashEnter({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SplashEnter> createState() => _SplashEnterState();
+}
+
+class _SplashEnterState extends State<_SplashEnter>
+    with SingleTickerProviderStateMixin {
+  static const Duration _duration = RaqimMotion.page;
+  static const double _fromScale = 0.96;
+
+  AnimationController? _controller;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = RaqimMotion.reduced(context);
+    final wasReduced = _reduced;
+    _reduced = reduced;
+    if (reduced) {
+      _controller?.stop();
+      return;
+    }
+    final controller = _controller ??= AnimationController(
+      vsync: this,
+      duration: _duration,
+    );
+    if (wasReduced || controller.value == 0) {
+      controller.value = 0;
+      controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (_reduced || controller == null) return widget.child;
+    return AnimatedBuilder(
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) {
+        if (controller.value >= 1) return child!;
+        final t = RaqimMotion.out
+            .transform(controller.value)
+            .clamp(0.0, 1.0)
+            .toDouble();
+        return Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scale: _fromScale + (1 - _fromScale) * t,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

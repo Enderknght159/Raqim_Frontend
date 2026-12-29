@@ -24,6 +24,7 @@ import 'package:raqim/core/widgets/raqim_feedback.dart';
 import 'package:raqim/core/widgets/raqim_grow.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
 import 'package:raqim/core/widgets/raqim_reveal.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/phone_normalizer.dart';
@@ -281,27 +282,20 @@ class _WhatsAppQueueScreenState extends State<WhatsAppQueueScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   void _showFailure(Uri uri) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text(WhatsAppStrings.launchFailed),
-          action: SnackBarAction(
-            label: WhatsAppStrings.copyLink,
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: uri.toString()));
-              _showMessage(WhatsAppStrings.linkCopied);
-            },
-          ),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      WhatsAppStrings.launchFailed,
+      actionLabel: WhatsAppStrings.copyLink,
+      onAction: () async {
+        await Clipboard.setData(ClipboardData(text: uri.toString()));
+        _showMessage(WhatsAppStrings.linkCopied);
+      },
+    );
   }
 
   @override
@@ -688,16 +682,8 @@ class _QueueCard extends StatelessWidget {
   final VoidCallback onNext;
 
   void _copy(BuildContext context, String message) {
-    final messenger = ScaffoldMessenger.of(context);
     Clipboard.setData(ClipboardData(text: message)).ignore();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('نُسخ نص الرسالة'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+    RaqimToast.show(context, 'نُسخ نص الرسالة');
   }
 
   @override
@@ -1330,17 +1316,9 @@ class _MessageSheet extends StatelessWidget {
   final String link;
 
   void _copy(BuildContext context) {
-    final messenger = ScaffoldMessenger.of(context);
     Clipboard.setData(ClipboardData(text: message)).ignore();
+    RaqimToast.show(context, 'تم نسخ الرسالة');
     Navigator.of(context).pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('تم نسخ الرسالة'),
-          duration: Duration(seconds: 2),
-        ),
-      );
   }
 
   @override

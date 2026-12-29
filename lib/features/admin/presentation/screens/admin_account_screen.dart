@@ -20,6 +20,7 @@ import '../../../../core/widgets/raqim_confetti.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../auth/domain/models/app_role.dart';
@@ -313,9 +314,7 @@ class _AdminAccountScreenState extends State<AdminAccountScreen> {
   }
 
   void _notice(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   void _changePassword(BuildContext context) {

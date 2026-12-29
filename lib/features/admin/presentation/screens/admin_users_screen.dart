@@ -21,6 +21,7 @@ import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_tabs.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../shared/permissions.dart';
 import '../../data/admin_refresh.dart';
 import '../../domain/admin_models.dart';
@@ -764,9 +765,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('تعذّر إنشاء الحساب: $error')));
+      RaqimToast.show(context, 'تعذّر إنشاء الحساب: $error');
     } finally {
       if (mounted) setState(() => _creatingAccount = false);
     }

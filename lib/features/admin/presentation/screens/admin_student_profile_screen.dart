@@ -28,6 +28,7 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_grow.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -768,25 +769,18 @@ class _AdminStudentProfileScreenState
     );
     if (confirm != true || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     await repo.removePhone(phone.id);
     if (!mounted) return;
     _reload();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('أُزيل الرقم ${phone.phone}'),
-          duration: const Duration(seconds: 6),
-          action: SnackBarAction(
-            label: 'تراجع',
-            onPressed: () async {
-              await repo.addPhone(p.profile.id, phone.phone, phone.type);
-              if (mounted) _reload();
-            },
-          ),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      'أُزيل الرقم ${phone.phone}',
+      actionLabel: 'تراجع',
+      onAction: () async {
+        await repo.addPhone(p.profile.id, phone.phone, phone.type);
+        if (mounted) _reload();
+      },
+    );
   }
 
   Future<void> _phoneSheet(

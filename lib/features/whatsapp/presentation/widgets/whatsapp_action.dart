@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:raqim/core/theme/app_colors.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/features/whatsapp/data/whatsapp_store.dart';
 import 'package:raqim/features/whatsapp/domain/phone_normalizer.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_link_builder.dart';
@@ -95,30 +96,20 @@ class _WhatsAppActionState extends State<WhatsAppAction> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   void _showLaunchFailed(Uri uri) {
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text(WhatsAppStrings.launchFailed),
-          action: SnackBarAction(
-            label: WhatsAppStrings.copyLink,
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: uri.toString()));
-              if (!messenger.mounted) return;
-              messenger.showSnackBar(
-                const SnackBar(content: Text(WhatsAppStrings.linkCopied)),
-              );
-            },
-          ),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      WhatsAppStrings.launchFailed,
+      actionLabel: WhatsAppStrings.copyLink,
+      onAction: () async {
+        await Clipboard.setData(ClipboardData(text: uri.toString()));
+        if (!mounted) return;
+        RaqimToast.show(context, WhatsAppStrings.linkCopied);
+      },
+    );
   }
 
   @override

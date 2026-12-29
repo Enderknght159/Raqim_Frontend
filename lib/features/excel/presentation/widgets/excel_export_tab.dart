@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_page_transitions.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/excel_file_io.dart';
 import '../../data/excel_repository.dart';
@@ -305,9 +306,7 @@ class _ExcelExportTabState extends State<ExcelExportTab> {
         }
       });
       if (fromHistory) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('تم تنزيل الملف: $name')));
+        RaqimToast.show(context, 'تم تنزيل الملف: $name');
         _reloadHistory();
       }
     } catch (error) {

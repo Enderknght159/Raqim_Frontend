@@ -24,6 +24,7 @@ import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -661,12 +662,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                     ).requestChange(field: field, requestedValue: newValue);
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'تم إرسال طلب التعديل — بانتظار الموافقة',
-                        ),
-                      ),
+                    RaqimToast.show(
+                      context,
+                      'تم إرسال طلب التعديل — بانتظار الموافقة',
                     );
                     Navigator.of(context).pop();
                   } catch (e) {
@@ -770,14 +768,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       requestedValue: newPhone,
                     );
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          editing == null
-                              ? 'تم إرسال طلب إضافة الرقم'
-                              : 'تم إرسال طلب تعديل الرقم',
-                        ),
-                      ),
+                    RaqimToast.show(
+                      context,
+                      editing == null
+                          ? 'تم إرسال طلب إضافة الرقم'
+                          : 'تم إرسال طلب تعديل الرقم',
                     );
                     Navigator.of(context).pop();
                   } catch (e) {
@@ -791,9 +786,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   label: 'إزالة هذا الرقم',
                   variant: AppButtonVariant.destructive,
                   onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تم إرسال طلب إزالة الرقم')),
-                    );
+                    RaqimToast.show(context, 'تم إرسال طلب إزالة الرقم');
                     Navigator.of(context).pop();
                   },
                 ),

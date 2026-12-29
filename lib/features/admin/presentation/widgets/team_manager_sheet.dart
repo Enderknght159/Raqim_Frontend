@@ -7,6 +7,7 @@ import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/sheet_search_field.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
@@ -226,9 +227,7 @@ class _TeamManagerSheetState extends State<TeamManagerSheet> {
       AdminRefresh.instance.teamsChanged();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('تعذّر تعديل معلم الحلقة: $e')));
+      RaqimToast.show(context, 'تعذّر تعديل معلم الحلقة: $e');
     }
   }
 

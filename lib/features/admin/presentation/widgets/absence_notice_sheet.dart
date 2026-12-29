@@ -4,6 +4,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/utils/date_time_utils.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/sheet_search_field.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../data/admin_repository.dart';
@@ -102,7 +103,6 @@ class _AbsenceNoticeSheetState extends State<AbsenceNoticeSheet> {
   Future<void> _sendWhatsApp() async {
     if (_selected.isEmpty || _whatsAppLoading || _loading) return;
     setState(() => _whatsAppLoading = true);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final repo = widget.repository;
       final row = widget.sessionRow ?? await repo.sessionRow(widget.sessionId);
@@ -130,9 +130,7 @@ class _AbsenceNoticeSheetState extends State<AbsenceNoticeSheet> {
       );
       if (!mounted) return;
       if (groups.isEmpty) {
-        messenger
-          ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('لا يوجد رقم مؤهل')));
+        RaqimToast.show(context, 'لا يوجد رقم مؤهل');
         return;
       }
       setState(() => _whatsAppLoading = false);
@@ -145,11 +143,7 @@ class _AbsenceNoticeSheetState extends State<AbsenceNoticeSheet> {
       );
     } on Object catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذر تجهيز رسائل واتساب: $error')),
-        );
+      RaqimToast.show(context, 'تعذر تجهيز رسائل واتساب: $error');
     } finally {
       if (mounted && _whatsAppLoading) {
         setState(() => _whatsAppLoading = false);

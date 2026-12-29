@@ -23,6 +23,7 @@ import '../../../../core/widgets/raqim_logo.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_scan_line.dart';
 import '../../../../core/widgets/raqim_tabs.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import 'kiosk_palette.dart';
@@ -69,11 +70,7 @@ class _AdminSyncKioskScreenState extends State<AdminSyncKioskScreen> {
   }
 
   void _showSnack(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   void _toggleOnline() {

@@ -28,6 +28,7 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../domain/admin_models.dart';
@@ -241,9 +242,7 @@ class _AdminExamScreenState extends State<AdminExamScreen> {
               subjects: subjects,
               onSaved: () {
                 _reload();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تم حفظ تعديلات الامتحان')),
-                );
+                RaqimToast.show(context, 'تم حفظ تعديلات الامتحان');
               },
               onDeleted: () => Navigator.of(context).pop(true),
             ),

@@ -11,6 +11,7 @@ import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
 import 'package:raqim/core/widgets/raqim_icon.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/core/widgets/sheet_search_field.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/domain/whatsapp_message_data.dart';
@@ -37,6 +38,7 @@ Future<void> showWhatsAppSendSheet(
     context: context,
     maxWidth: 640,
     builder: (sheetContext) => _WhatsAppSendSheet(
+      hostContext: context,
       recipients: List<WhatsAppRecipient>.unmodifiable(recipients),
       groups: groups,
       title: title,
@@ -50,6 +52,7 @@ Future<void> showWhatsAppSendSheet(
 
 class _WhatsAppSendSheet extends StatefulWidget {
   const _WhatsAppSendSheet({
+    required this.hostContext,
     required this.recipients,
     required this.groups,
     required this.title,
@@ -59,6 +62,7 @@ class _WhatsAppSendSheet extends StatefulWidget {
     required this.launcher,
   });
 
+  final BuildContext hostContext;
   final List<WhatsAppRecipient> recipients;
   final List<WhatsAppGroupMessageData>? groups;
   final String title;
@@ -230,7 +234,7 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
     if (selected.length == 1) {
       final recipient = selected.single;
       final text = recipient.message?.trim() ?? '';
-      final messenger = ScaffoldMessenger.maybeOf(context);
+      final hostContext = widget.hostContext;
       Navigator.of(context).pop();
       Uri uri;
       try {
@@ -238,18 +242,14 @@ class _WhatsAppSendSheetState extends State<_WhatsAppSendSheet> {
             ? WhatsAppLinkBuilder.chat(recipient.phoneE164)
             : WhatsAppLinkBuilder.message(recipient.phoneE164, text);
       } on ArgumentError {
-        messenger
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('رقم غير صالح')));
+        if (hostContext.mounted) {
+          RaqimToast.show(hostContext, 'رقم غير صالح');
+        }
         return;
       }
       final opened = await (widget.launcher ?? WhatsAppLauncher.open)(uri);
-      if (!opened) {
-        messenger
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(content: Text(WhatsAppStrings.launchFailed)),
-          );
+      if (!opened && hostContext.mounted) {
+        RaqimToast.show(hostContext, WhatsAppStrings.launchFailed);
       }
       return;
     }

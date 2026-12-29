@@ -20,7 +20,15 @@ enum AppButtonVariant {
 /// Identity «و» app button: squircle radius [RaqimRadii.r3] (25.2), min-height
 /// 52, no bottom bar. The filled [AppButtonVariant.primary] variant carries
 /// the soft [RaqimShadows.cta] light shadow; every other (outlined/secondary)
-/// variant stays flat. Press translates down 2px; disabled dims to 0.42.
+/// variant stays flat. Disabled dims to 0.42.
+///
+/// Motion («حركة ز» — `ui-lab/haraka.html` buttons):
+/// - press: `scale(.955) translateY(1px)` over 70ms ([RaqimMotion.snap]);
+/// - release: spring bounce [RaqimMotion.spring] over 320ms ([RaqimMotion.t3]);
+/// - danger ([AppButtonVariant.destructive]/[AppButtonVariant.dangerOutline]):
+///   flat 1px translate, no scale and no bounce, 90ms ([RaqimMotion.press]);
+/// - loading: spinner rotates 0.8s linear, taps blocked;
+/// - reduced motion: no transform and no animation (immediate state).
 /// Solid fills carry white content; `amber` carries ink.
 class AppButton extends StatefulWidget {
   const AppButton({
@@ -51,29 +59,65 @@ class AppButton extends StatefulWidget {
 }
 
 class _AppButtonState extends State<AppButton> {
-  static const Duration _pressDuration = RaqimMotion.press;
+  /// Haraka press: `scale(.955) translateY(1px)` in 70ms.
+  static const Duration pressDuration = Duration(milliseconds: 70);
+
+  /// Haraka release: spring bounce over 320ms.
+  static const Duration releaseDuration = RaqimMotion.t3;
+
+  /// Haraka danger: flat, no bounce, 90ms.
+  static const Duration dangerDuration = RaqimMotion.press;
+
+  static const double pressScale = 0.955;
+  static const double pressOffset = 1;
 
   bool _pressed = false;
 
   bool get _enabled => widget.onPressed != null && !widget.loading;
 
+  bool get _isDanger =>
+      widget.variant == AppButtonVariant.destructive ||
+      widget.variant == AppButtonVariant.dangerOutline;
+
+  Matrix4 _transform({required bool active, required bool danger}) {
+    final m = Matrix4.identity();
+    if (!active) return m;
+    if (!danger) {
+      m.setEntry(0, 0, pressScale);
+      m.setEntry(1, 1, pressScale);
+    }
+    m.setEntry(1, 3, pressOffset);
+    return m;
+  }
+
   @override
   Widget build(BuildContext context) {
     final (bg, fg, side) = _colors();
-    final duration = RaqimMotion.reduced(context)
-        ? Duration.zero
-        : _pressDuration;
+    final reduced = RaqimMotion.reduced(context);
+    final active = _pressed && _enabled && !reduced;
+
+    final Duration duration;
+    final Curve curve;
+    if (reduced) {
+      duration = Duration.zero;
+      curve = RaqimMotion.snap;
+    } else if (_isDanger) {
+      duration = dangerDuration;
+      curve = RaqimMotion.snap;
+    } else if (active) {
+      duration = pressDuration;
+      curve = RaqimMotion.snap;
+    } else {
+      duration = releaseDuration;
+      curve = RaqimMotion.spring;
+    }
 
     final content = Row(
       mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (widget.loading)
-          SizedBox(
-            width: 19,
-            height: 19,
-            child: CircularProgressIndicator(strokeWidth: 2, color: fg),
-          )
+          _ButtonLoadingSpinner(color: fg)
         else ...[
           if (widget.iconName != null) ...[
             RaqimIcon(widget.iconName!, size: 19, color: fg),
@@ -113,7 +157,9 @@ class _AppButtonState extends State<AppButton> {
         onTap: _enabled ? widget.onPressed : null,
         child: AnimatedContainer(
           duration: duration,
-          transform: Matrix4.translationValues(0, _pressed ? 2 : 0, 0),
+          curve: curve,
+          transform: _transform(active: active, danger: _isDanger),
+          transformAlignment: Alignment.center,
           constraints: const BoxConstraints(minHeight: 52),
           padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
           decoration: ShapeDecoration(
@@ -164,5 +210,58 @@ class _AppButtonState extends State<AppButton> {
           BorderSide.none,
         );
     }
+  }
+}
+
+/// Haraka loading indicator: the spinner rotates one turn every 0.8s, linear.
+/// Under reduced motion it stays static (no ticker).
+class _ButtonLoadingSpinner extends StatefulWidget {
+  const _ButtonLoadingSpinner({required this.color});
+
+  final Color color;
+
+  static const Duration rotation = Duration(milliseconds: 800);
+
+  @override
+  State<_ButtonLoadingSpinner> createState() => _ButtonLoadingSpinnerState();
+}
+
+class _ButtonLoadingSpinnerState extends State<_ButtonLoadingSpinner>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: _ButtonLoadingSpinner.rotation,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (RaqimMotion.reduced(context)) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final indicator = SizedBox(
+      width: 19,
+      height: 19,
+      child: CircularProgressIndicator(
+        value: 0.72,
+        strokeWidth: 2,
+        color: widget.color,
+      ),
+    );
+    if (RaqimMotion.reduced(context)) return indicator;
+    return RotationTransition(turns: _controller, child: indicator);
   }
 }

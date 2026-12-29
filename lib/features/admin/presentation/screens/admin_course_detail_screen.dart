@@ -28,6 +28,7 @@ import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_page_transitions.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_tabs.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../core/widgets/skeleton.dart';
@@ -565,9 +566,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     }
     final course = summary;
     if (course == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('تعذر تحميل بيانات الدورة')));
+      RaqimToast.show(context, 'تعذر تحميل بيانات الدورة');
       return;
     }
     final result = await showCourseEditorSheet(context, course: course);
@@ -586,10 +585,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     if (_loadingMessages) return;
     setState(() => _loadingMessages = true);
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    void notify(String text) => messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(text)));
+    void notify(String text) => RaqimToast.show(context, text);
     try {
       final summary =
           ScreenCache.instance.read<AdminCourseSummary>(_overviewKey) ??
@@ -629,7 +625,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     if (_exportingBarcodes) return;
     setState(() => _exportingBarcodes = true);
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final board = await repo.leaderboard(widget.courseId);
       final codes = await repo.barcodesFor([
@@ -652,11 +647,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _exportingBarcodes = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل طلاب الدورة')),
-        );
+      RaqimToast.show(context, 'تعذّر تحميل طلاب الدورة');
     }
   }
 
@@ -987,7 +978,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
     );
     if (confirmed != true || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     final snapshot = await repo.deleteSessionsWithRecords(ids);
     if (!mounted) return;
     setState(() {
@@ -995,21 +985,15 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       _selectedSessions.clear();
     });
     _bumpRevision();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('حُذفت ${ids.length} جلسة وسجلاتها'),
-          duration: const Duration(seconds: 8),
-          action: SnackBarAction(
-            label: 'تراجع',
-            onPressed: () async {
-              await repo.restoreSessions(snapshot);
-              _bumpRevision();
-            },
-          ),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      'حُذفت ${ids.length} جلسة وسجلاتها',
+      actionLabel: 'تراجع',
+      onAction: () async {
+        await repo.restoreSessions(snapshot);
+        _bumpRevision();
+      },
+    );
   }
 
   Widget _examsSection(BuildContext context, AdminRepository repo) {
@@ -1954,7 +1938,6 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
   Future<void> _showBarcodesFor(List<({int id, String name})> students) async {
     if (students.isEmpty || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final codes = await repo.barcodesFor([
         for (final student in students) student.id,
@@ -1977,11 +1960,7 @@ class _AdminCourseDetailScreenState extends State<AdminCourseDetailScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل بيانات الطلاب')),
-        );
+      RaqimToast.show(context, 'تعذّر تحميل بيانات الطلاب');
     }
   }
 

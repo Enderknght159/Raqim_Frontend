@@ -8,6 +8,7 @@ import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_grow.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../data/excel_file_io.dart';
 import '../../data/excel_repository.dart';
@@ -126,9 +127,7 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
       await widget.saver.save(fileName: fileName, bytes: bytes);
       if (!mounted) return;
       setState(() => _templateBusy = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('تم تنزيل القالب: $fileName')));
+      RaqimToast.show(context, 'تم تنزيل القالب: $fileName');
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -380,9 +379,7 @@ class _ExcelImportWizardState extends State<ExcelImportWizard> {
       await widget.saver.save(fileName: fileName, bytes: bytes);
       if (!mounted) return;
       setState(() => _downloadingErrors = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تم تنزيل ملف الأخطاء: $fileName')),
-      );
+      RaqimToast.show(context, 'تم تنزيل ملف الأخطاء: $fileName');
     } catch (error) {
       if (!mounted) return;
       setState(() {

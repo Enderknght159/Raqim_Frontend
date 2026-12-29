@@ -10,6 +10,7 @@ import 'package:raqim/core/widgets/adaptive_sheet.dart';
 import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/core/widgets/status_badge.dart';
 import 'package:raqim/features/whatsapp/data/credentials_api.dart';
 import 'package:raqim/features/whatsapp/data/credentials_message_builder.dart';
@@ -174,9 +175,7 @@ class _CredentialsSendSheetState extends State<CredentialsSendSheet> {
   }
 
   void _snack(String message) {
-    ScaffoldMessenger.maybeOf(context)
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   @override

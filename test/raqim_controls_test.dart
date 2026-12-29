@@ -209,6 +209,9 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
+    // StatTile counts up 0 -> value over 900 ms (RaqimMotion.countUp).
+    await tester.pump(const Duration(milliseconds: 950));
+
     final value = tester.widget<Text>(find.text('42'));
     expect(value.style?.color, AppColors.textPrimary);
     expect(value.style?.fontWeight, FontWeight.w800);
@@ -238,7 +241,7 @@ void main() {
     );
     expect(message.style?.color, AppColors.textSecondary);
     expect(
-      find.widgetWithText(FilledButton, 'إضافة إعلان'),
+      find.widgetWithText(AppButton, 'إضافة إعلان'),
       findsOneWidget,
     );
   });

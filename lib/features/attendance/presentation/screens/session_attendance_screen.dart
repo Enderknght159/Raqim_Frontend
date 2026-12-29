@@ -24,6 +24,7 @@ import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
 import '../../../../core/widgets/raqim_scan_line.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../shared/permissions.dart';
 import '../../../admin/domain/admin_models.dart';
@@ -137,11 +138,7 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
         ]);
       case AttendanceEventKind.failed:
         _hideBanner();
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(content: Text(event.message ?? 'تعذر تسجيل الحضور')),
-          );
+        RaqimToast.show(context, event.message ?? 'تعذر تسجيل الحضور');
     }
   }
 
@@ -604,7 +601,6 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
     final rows = _selection.selectedRows;
     if (rows.isEmpty) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final missing = [
         for (final row in rows)
@@ -627,11 +623,8 @@ class _SessionAttendanceViewState extends State<_SessionAttendanceView> {
         ],
       );
     } catch (_) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل باركودات المحددين')),
-        );
+      if (!mounted) return;
+      RaqimToast.show(context, 'تعذّر تحميل باركودات المحددين');
     }
   }
 

@@ -27,6 +27,7 @@ import '../../../../core/widgets/raqim_count_up.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../core/widgets/status_badge.dart';
@@ -286,28 +287,18 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
     }
   }
 
-  /// Small floating snackbar showing the recorded time plus a one-tap
+  /// Small floating toast showing the recorded time plus a one-tap
   /// «تعديل الوقت» action (same affordance as the supervisor attendance mode).
   void _showAttendanceBanner(TeacherRosterEntry entry, AdminAttendanceRow row) {
     final time = row.arrivalTime;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 8),
-          content: Text(
-            time == null
-                ? 'سُجّل حضور ${entry.student.name}'
-                : 'سُجّل حضور ${entry.student.name} · ${formatTime(time)}',
-          ),
-          action: SnackBarAction(
-            label: 'تعديل الوقت',
-            onPressed: () => _editAttendanceTime(entry, current: time),
-          ),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      time == null
+          ? 'سُجّل حضور ${entry.student.name}'
+          : 'سُجّل حضور ${entry.student.name} · ${formatTime(time)}',
+      actionLabel: 'تعديل الوقت',
+      onAction: () => _editAttendanceTime(entry, current: time),
+    );
   }
 
   Future<void> _editAttendanceTime(
@@ -459,9 +450,7 @@ class _TeacherTodayScreenState extends State<TeacherTodayScreen> {
   }
 
   void _notice(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   List<TeacherRosterEntry> get _visibleRoster {

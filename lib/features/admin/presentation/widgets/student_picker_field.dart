@@ -6,6 +6,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_loading.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../domain/admin_models.dart';
 import '../admin_shell.dart';
 
@@ -57,17 +58,13 @@ class _StudentPickerFieldState extends State<StudentPickerField> {
           .firstOrNull;
       if (match == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('لا يوجد طالب بالباركود $code')));
+        RaqimToast.show(context, 'لا يوجد طالب بالباركود $code');
         return;
       }
       widget.onChanged(match);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('تعذّر البحث: $e')));
+      RaqimToast.show(context, 'تعذّر البحث: $e');
     }
   }
 

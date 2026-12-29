@@ -24,6 +24,7 @@ import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_fab.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/search_picker_field.dart';
 import '../../../../shared/mode_switcher.dart';
@@ -1486,9 +1487,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
   void _snack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   void _showStudentBarcode(BuildContext context, AdminStudentRow student) {

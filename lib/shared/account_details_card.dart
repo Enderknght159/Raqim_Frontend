@@ -5,6 +5,7 @@ import '../core/network/api_exception.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/app_button.dart';
 import '../core/widgets/app_card.dart';
+import '../core/widgets/raqim_toast.dart';
 import '../features/auth/domain/models/user_profile.dart';
 import '../features/auth/presentation/cubits/auth_cubit.dart';
 import '../features/auth/presentation/cubits/auth_state.dart';
@@ -156,9 +157,7 @@ class _AccountDetailsCardState extends State<AccountDetailsCard> {
         phone: widget.showPhone ? phone : null,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('تم حفظ البيانات')));
+      RaqimToast.show(context, 'تم حفظ البيانات');
       final profile = _readProfile();
       if (profile != null) widget.onSaved?.call(profile);
     } on ApiException catch (e) {

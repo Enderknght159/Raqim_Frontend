@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/status_badge.dart';
 import '../../../../shared/permissions.dart';
 import '../../domain/admin_models.dart';
@@ -87,7 +88,6 @@ class _StudentSessionRecordsSheetState
     if (_pendingAttendance) return;
     setState(() => _pendingAttendance = true);
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await repo.addManualAttendance(widget.sessionId, widget.studentId);
       if (!mounted) return;
@@ -96,15 +96,12 @@ class _StudentSessionRecordsSheetState
         _pendingAttendance = false;
       });
       await _reload();
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('سُجّل حضور ${widget.studentName}')));
+      if (!mounted) return;
+      RaqimToast.show(context, 'سُجّل حضور ${widget.studentName}');
     } catch (error) {
       if (!mounted) return;
       setState(() => _pendingAttendance = false);
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('تعذر تحديث الحضور: $error')));
+      RaqimToast.show(context, 'تعذر تحديث الحضور: $error');
     }
   }
 
@@ -146,34 +143,26 @@ class _StudentSessionRecordsSheetState
   }
 
   Future<void> _edit(AdminSessionRecord record) async {
-    final messenger = ScaffoldMessenger.of(context);
     final saved = await showSessionRecordEditSheet(context, record: record);
     if (saved != true || !mounted) return;
     await _reload();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('تم تعديل السجل')));
+    if (!mounted) return;
+    RaqimToast.show(context, 'تم تعديل السجل');
   }
 
   Future<void> _delete(AdminSessionRecord record) async {
     final confirmed = await confirmDeleteSessionRecord(context, record);
     if (!confirmed || !mounted) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await deleteSessionRecord(repo, record);
       if (!mounted) return;
       await _reload();
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text('تم حذف السجل')));
+      if (!mounted) return;
+      RaqimToast.show(context, 'تم حذف السجل');
     } catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text(sessionRecordErrorText(error))),
-        );
+      RaqimToast.show(context, sessionRecordErrorText(error));
     }
   }
 

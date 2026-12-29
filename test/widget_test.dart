@@ -47,6 +47,8 @@ void main() {
       ),
     );
     expect(find.text('الطلاب'), findsOneWidget);
+    // StatTile counts up 0 -> value over 900 ms (RaqimMotion.countUp).
+    await tester.pump(const Duration(milliseconds: 950));
     expect(find.text('42'), findsOneWidget); // Western numerals (design rule)
   });
 }

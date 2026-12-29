@@ -5,6 +5,7 @@ import '../../../../core/theme/raqim_radii.dart';
 import '../../../../core/theme/raqim_type.dart';
 import '../../../../core/widgets/adaptive_sheet.dart';
 import '../../../../core/widgets/app_button.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/sheet_search_field.dart';
 import '../data/barcode_exporter.dart';
 import '../data/barcode_pdf_builder.dart';
@@ -19,11 +20,7 @@ Future<void> showBarcodeExportSheet(
 }) async {
   final rows = BarcodeStudent.clean(students);
   if (rows.isEmpty) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(content: Text('لا يوجد طلاب بباركود للطباعة')),
-      );
+    RaqimToast.show(context, 'لا يوجد طلاب بباركود للطباعة');
     return;
   }
   await showAppSheet<void>(
@@ -120,7 +117,6 @@ class _BarcodeExportSheetState extends State<_BarcodeExportSheet> {
 
   Future<void> _export({required bool share}) async {
     if (_busy || _selected.isEmpty) return;
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
       final pdf = await const BarcodePdfBuilder().build(
@@ -135,20 +131,13 @@ class _BarcodeExportSheetState extends State<_BarcodeExportSheet> {
         await exporter.print(pdf.bytes);
       }
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text('${exporter.fileName()} · ${pdf.pageCount} صفحة'),
-          ),
-        );
+      RaqimToast.show(
+        context,
+        '${exporter.fileName()} · ${pdf.pageCount} صفحة',
+      );
     } catch (error) {
       if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذّر إنشاء ملف الباركودات: $error')),
-        );
+      RaqimToast.show(context, 'تعذّر إنشاء ملف الباركودات: $error');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

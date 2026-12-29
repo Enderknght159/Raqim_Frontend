@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../shared/permissions.dart';
 import '../../../excel/data/excel_api_repository.dart';
 import '../../../excel/data/excel_file_io.dart';
@@ -631,9 +632,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   }
 
   void _notice(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    RaqimToast.show(context, message);
   }
 
   Future<void> _confirmDelete(BuildContext context) async {

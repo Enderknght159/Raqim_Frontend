@@ -19,8 +19,8 @@ const List<Color> _palette = <Color>[
   AppColors.tealTint, // #DCEEF5
 ];
 
-/// Longest flight (particles live 850–1270 ms).
-const Duration _flight = Duration(milliseconds: 1400);
+/// Whole celebration burst (`haraka.html`: «26 قصاصة مسطّحة … خلال 750ms»).
+const Duration _flight = Duration(milliseconds: 750);
 
 /// Per-segment ease `cubic-bezier(.15,.62,.3,1)`.
 const Curve _ease = Cubic(0.15, 0.62, 0.3, 1);
@@ -33,8 +33,8 @@ const double _midKey = 0.38;
 ///
 /// [show] inserts one non-interactive layer into the root [Overlay], paints
 /// [count] particles around `(x, y)` (fractions of the screen) with a single
-/// [CustomPaint], removes the layer when the flight ends and completes when it
-/// is gone. Under [RaqimMotion.reduced] it does nothing.
+/// [CustomPaint], removes the layer when the 750 ms flight ends and completes
+/// when it is gone. Under [RaqimMotion.reduced] it does nothing.
 class RaqimConfetti {
   RaqimConfetti._();
 
@@ -236,7 +236,7 @@ class _Particle {
   /// Total spin in degrees.
   final double rotation;
 
-  /// Flight length in milliseconds (850–1270 ms).
+  /// Flight length in milliseconds (≈465–750 ms, inside the 750 ms burst).
   final double duration;
 
   factory _Particle.spawn(int index) {
@@ -244,6 +244,7 @@ class _Particle {
     final size = 6 + rnd.nextDouble() * 6;
     final angle = (-160 + rnd.nextDouble() * 140) * math.pi / 180;
     final speed = 90 + rnd.nextDouble() * 150;
+    final flightMs = _flight.inMilliseconds.toDouble();
     return _Particle(
       left: (rnd.nextDouble() - 0.5) * 34,
       top: (rnd.nextDouble() - 0.5) * 12,
@@ -256,7 +257,7 @@ class _Particle {
       fall: 130 + rnd.nextDouble() * 130,
       rotation:
           (rnd.nextDouble() > 0.5 ? 1 : -1) * (180 + rnd.nextDouble() * 360),
-      duration: 850 + rnd.nextDouble() * 420,
+      duration: flightMs * (0.62 + rnd.nextDouble() * 0.38),
     );
   }
 }

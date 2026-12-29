@@ -21,6 +21,7 @@ import '../../../../core/widgets/raqim_cover.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../student/domain/models/student_models.dart';
 import '../../../student/domain/transaction_type_style.dart';
 import '../../../student/presentation/widgets/transaction_type_badge.dart';
@@ -255,13 +256,10 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
     final repo = AdminRepositoryScope.of(context);
     final ok = await repo.undoRecord(n.kind, n.recordId!);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(ok ? 'تم التراجع وحُذف السجل' : 'تعذّر التراجع'),
-        ),
-      );
+    RaqimToast.show(
+      context,
+      ok ? 'تم التراجع وحُذف السجل' : 'تعذّر التراجع',
+    );
     _reload();
   }
 }

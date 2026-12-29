@@ -20,6 +20,7 @@ import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_icon.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_scope.dart';
 import '../../../../core/widgets/skeleton.dart';
 import '../../../../shared/mode_switcher.dart';
@@ -114,13 +115,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 
   void _showScanHint() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('المسح متاح من شاشة الجلسة (تسجيل الحضور)'),
-        ),
-      );
+    RaqimToast.show(context, 'المسح متاح من شاشة الجلسة (تسجيل الحضور)');
   }
 
   @override
@@ -467,7 +462,6 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     final rows = _selection.selectedRows;
     if (rows.isEmpty) return;
     final repo = AdminRepositoryScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       final missing = [
         for (final row in rows)
@@ -490,11 +484,8 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         ],
       );
     } catch (_) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('تعذّر تحميل باركودات المحددين')),
-        );
+      if (!mounted) return;
+      RaqimToast.show(context, 'تعذّر تحميل باركودات المحددين');
     }
   }
 

@@ -18,6 +18,7 @@ import '../../../../core/widgets/raqim_cover_character.dart';
 import '../../../../core/widgets/raqim_cover_scaffold.dart';
 import '../../../../core/widgets/raqim_feedback.dart';
 import '../../../../core/widgets/raqim_reveal.dart';
+import '../../../../core/widgets/raqim_toast.dart';
 import '../../../../core/widgets/responsive_grid.dart';
 import '../../../../core/widgets/section_header.dart';
 import '../../../../shared/permissions.dart';
@@ -315,22 +316,15 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       teams = await repo.teams();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذّر التحقق من استخدام النوع: $error')),
-        );
+      RaqimToast.show(context, 'تعذّر التحقق من استخدام النوع: $error');
       return;
     }
     if (!mounted) return;
     final inUse = teams.where((t) => t.typeName == ty.name).length;
     if (inUse > 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'النوع «${ty.name}» مستخدم في $inUse حلقة — انقله أولًا',
-          ),
-        ),
+      RaqimToast.show(
+        context,
+        'النوع «${ty.name}» مستخدم في $inUse حلقة — انقله أولًا',
       );
       return;
     }
@@ -650,11 +644,7 @@ class _AdminTeamsScreenState extends State<AdminTeamsScreen> {
       _reload();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(content: Text('تعذّر فتح نموذج الحلقة: $error')),
-        );
+      RaqimToast.show(context, 'تعذّر فتح نموذج الحلقة: $error');
     } finally {
       if (mounted) setState(() => _addingTeam = false);
     }

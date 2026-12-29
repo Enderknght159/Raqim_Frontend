@@ -11,6 +11,7 @@ import 'package:raqim/core/widgets/app_button.dart';
 import 'package:raqim/core/widgets/app_card.dart';
 import 'package:raqim/core/widgets/app_chip.dart';
 import 'package:raqim/core/widgets/icon_tile.dart';
+import 'package:raqim/core/widgets/raqim_toast.dart';
 import 'package:raqim/features/admin/data/admin_repository.dart';
 import 'package:raqim/features/admin/domain/admin_models.dart';
 import 'package:raqim/features/whatsapp/data/credentials_api.dart';
@@ -52,9 +53,7 @@ Future<void> showCustomMessageSheet(
   var recipients = students;
   if (recipients.length > maxCustomRecipients) {
     recipients = recipients.take(maxCustomRecipients).toList(growable: false);
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(const SnackBar(content: Text('الحد 200 طالب لكل رسالة')));
+    RaqimToast.show(context, 'الحد 200 طالب لكل رسالة');
   }
   final hostContext = context;
   // One book for the composer and the follow-up sheet: resolving phones twice
@@ -167,9 +166,7 @@ Future<void> _routeCustomMessage({
 }
 
 void _customMessageSnack(BuildContext context, String message) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(message)));
+  RaqimToast.show(context, message);
 }
 
 class CustomMessageSheet extends StatefulWidget {
